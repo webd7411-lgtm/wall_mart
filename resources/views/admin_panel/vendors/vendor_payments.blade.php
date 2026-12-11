@@ -14,7 +14,7 @@
                 </div>
                 <div class="page-btn d-flex justify-content-end col-lg-6">
                     @canany(['vendor.payments.create', 'vendors.create'])
-                        <button class="btn btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#paymentModal" onclick="clearPaymentForm()">Add Payment</button>
+                        <button type="button" class="btn btn-outline-primary mb-2" data-toggle="modal" data-target="#paymentModal" onclick="clearPaymentForm()">Add Payment</button>
                     @endcanany
                 </div>
             </div>
@@ -63,7 +63,10 @@
     <div class="modal-dialog">
         <form action="{{ route('vendor.payments.store') }}" method="POST">@csrf
             <div class="modal-content">
-                <div class="modal-header"><h5 class="modal-title">Add Vendor Payment</h5></div>
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Vendor Payment</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
                 <div class="modal-body">
                <div class="mb-2">
     <label>Vendor</label>
@@ -107,7 +110,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-primary">Submit</button>
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Submit</button>
                 </div>
             </div>
         </form>
@@ -115,19 +119,32 @@
 </div>
 
 @endsection
-    <script src="{{ asset('assets/js/jquery.min.js') }}"></script>
 
-
+@push('scripts')
 <script>
+function clearPaymentForm() {
+    $('#paymentModal select[name="vendor_id"]').val('');
+    $('#paymentModal input[name="payment_date"]').val('{{ date('Y-m-d') }}');
+    $('#paymentModal input[name="amount"]').val('');
+    $('#paymentModal select[name="adjustment_type"]').val('minus');
+    $('#paymentModal input[name="payment_method"]').val('Cash');
+    $('#paymentModal textarea[name="note"]').val('');
+    $('#vendor_stock').val('');
+}
+
 $(document).ready(function () {
+    if ($.fn.DataTable && !$.fn.DataTable.isDataTable('.datanew')) {
+        $('.datanew').DataTable();
+    }
+
     $('#vendor_id').on('change', function () {
         var vendorId = $(this).val();
         if (vendorId) {
             $.ajax({
-                url: '/get-vendor-balance/' + vendorId,
+                url: '{{ url("/vendor") }}/' + vendorId + '/balance',
                 type: 'GET',
                 success: function (data) {
-                    $('#vendor_stock').val(data.closing_balance);
+                    $('#vendor_stock').val(data.closing_balance ?? 0);
                 },
                 error: function () {
                     $('#vendor_stock').val('0');
@@ -139,3 +156,4 @@ $(document).ready(function () {
     });
 });
 </script>
+@endpush

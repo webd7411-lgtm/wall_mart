@@ -145,6 +145,12 @@
                     </a>
                 </li>
                 <li class="m-nav-item">
+                    <a href="{{ route('pay_outs.index') }}" class="m-nav-link {{ request()->is('pay-outs*') ? 'active' : '' }}">
+                        <i class="fas fa-money-bill-wave m-nav-icon text-warning"></i>
+                        <span class="m-nav-text">Pay Out</span>
+                    </a>
+                </li>
+                <li class="m-nav-item">
                     <a href="{{ route('view_all') }}" class="m-nav-link {{ request()->is('view_all*') || request()->is('accounts*') ? 'active' : '' }}">
                         <i class="fas fa-university m-nav-icon text-primary"></i>
                         <span class="m-nav-text">Accounts</span>
@@ -168,7 +174,9 @@
                     <ul class="m-submenu collapse" id="mSubSettingsStaff">
                         @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update'])
                         <li><a href="{{ route('settings.index') }}"><i class="fas fa-sliders-h text-secondary"></i> POS Settings</a></li>
+                        @if(config('features.website_control'))
                         <li><a href="{{ route('website_settings.index') }}"><i class="fas fa-globe text-primary"></i> Website Control</a></li>
+                        @endif
                         @endcanany
                         @can('users.view')
                         <li><a href="{{ route('users.index') }}"><i class="fas fa-users text-primary"></i> Branch Users</a></li>
@@ -368,6 +376,7 @@
                         @endcan
                         @can('sale.report.view')
                             <li><a href="{{ route('report.sale') }}"><i class="fas fa-receipt"></i> Sale Report</a></li>
+                            <li><a href="{{ route('report.sale_calendar') }}"><i class="fas fa-calendar-alt"></i> Sale Calendar Report</a></li>
                             <li><a href="{{ route('report.product_sale_customer_wise') }}"><i class="fas fa-users-between-lines"></i> Product Sale (Customer)</a></li>
                         @endcan
                         @can('customer.ledger.view')

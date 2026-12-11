@@ -12,6 +12,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\InwardgatepassController;
 use App\Http\Controllers\NarrationController;
+use App\Http\Controllers\PayOutController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProductBookingController;
 use App\Http\Controllers\ProductController;
@@ -45,20 +46,21 @@ use Illuminate\Support\Facades\Route;
     |
     */
 
-// 1. MUNCH FRIED CHICKEN Official Customer-Facing Website
-Route::get('/', [\App\Http\Controllers\RestaurantWebsiteController::class, 'index'])->name('website');
-Route::get('/menu', [\App\Http\Controllers\RestaurantWebsiteController::class, 'index'])->name('website.menu');
-
-
-// 2. /software: Software Login Page (or Dashboard if already logged in)
-Route::get('/software', function () {
+// 1. Root URL: Software Login Page (or Dashboard if already logged in)
+Route::get('/', function () {
     if (auth()->check()) {
         return redirect()->route('home');
     }
     return view('auth.login');
 })->name('software');
 
-Route::post('/software', [\App\Http\Controllers\Auth\AuthenticatedSessionController::class, 'store'])->name('software.login');
+Route::post('/', [\App\Http\Controllers\Auth\AuthenticatedSessionController::class, 'store'])->name('software.login');
+
+// Redirect legacy /software URL to root /
+Route::get('/software', function () {
+    return redirect('/');
+});
+Route::post('/software', [\App\Http\Controllers\Auth\AuthenticatedSessionController::class, 'store']);
 
 Route::get('/home', [HomeController::class, 'index'])->middleware('auth')->name('home');
 Route::post('/admin/sync-to-cloud', [SyncController::class, 'syncToCloud'])->middleware('auth')->name('admin.sync_to_cloud');
@@ -475,6 +477,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/update_expense_voucher/{id}', [VoucherController::class, 'update_expense_voucher'])->name('update_expense_voucher');
     Route::get('/expenseprint/{id}', [VoucherController::class, 'expenseprint'])->name('expenseprint');
 
+    // Pay Outs (Finance)
+    Route::get('/pay-outs', [PayOutController::class, 'index'])->name('pay_outs.index');
+    Route::post('/pay-outs/store', [PayOutController::class, 'store'])->name('pay_outs.store');
+    Route::post('/pay-outs/update/{id}', [PayOutController::class, 'update'])->name('pay_outs.update');
+    Route::delete('/pay-outs/{id}', [PayOutController::class, 'destroy'])->name('pay_outs.destroy');
+    Route::get('/pay-outs/print/{id}', [PayOutController::class, 'print'])->name('pay_outs.print');
+
     // AJAX helpers for vouchers
     Route::get('/get-accounts-by-head/{id}', [VoucherController::class, 'getAccountsByHead'])->name('get.accounts.by.head');
     Route::get('/getOpeningBalance/{type}/{id}', [VoucherController::class, 'getOpeningBalance'])->name('get.opening.balance');
@@ -517,6 +526,9 @@ Route::middleware('auth')->group(function () {
     Route::get('report/sale', [ReportingController::class, 'sale_report'])->middleware('permission:sale.report.view')->name('report.sale');
     Route::get('report/sale/fetch', [ReportingController::class, 'fetchsaleReport'])->middleware('permission:sale.report.view')->name('report.sale.fetch');
 
+    Route::get('report/sale-calendar', [ReportingController::class, 'sale_calendar_report'])->middleware('permission:sale.report.view')->name('report.sale_calendar');
+    Route::get('report/sale-calendar/fetch', [ReportingController::class, 'fetchSaleCalendar'])->middleware('permission:sale.report.view')->name('report.sale_calendar.fetch');
+
     Route::get('report/product-sale-customer-wise', [ReportingController::class, 'product_sale_customer_wise_report'])->middleware('permission:sale.report.view')->name('report.product_sale_customer_wise');
     Route::get('report/product-sale-customer-wise/fetch', [ReportingController::class, 'fetchProductSaleCustomerWise'])->middleware('permission:sale.report.view')->name('report.product_sale_customer_wise.fetch');
 
@@ -540,12 +552,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings', [App\Http\Controllers\SettingsController::class, 'index'])->middleware('permission:settings.view|settings.read')->name('settings.index');
     Route::post('/settings', [App\Http\Controllers\SettingsController::class, 'update'])->middleware('permission:settings.edit|settings.update')->name('settings.update');
 
-    // Complete Website Control / CMS Management
-    Route::get('/website-control', [App\Http\Controllers\WebsiteSettingsController::class, 'index'])->middleware('permission:settings.view')->name('website_settings.index');
-    Route::post('/website-control', [App\Http\Controllers\WebsiteSettingsController::class, 'update'])->middleware('permission:settings.edit|settings.update')->name('website_settings.update');
-
     // Website Control Routes (Controlled by ENABLE_WEBSITE_CONTROL in .env)
     Route::middleware(['feature:website_control'])->group(function () {
+
+        // Complete Website Control / CMS Management
+        Route::get('/website-control', [App\Http\Controllers\WebsiteSettingsController::class, 'index'])->middleware('permission:settings.view')->name('website_settings.index');
+        Route::post('/website-control', [App\Http\Controllers\WebsiteSettingsController::class, 'update'])->middleware('permission:settings.edit|settings.update')->name('website_settings.update');
 
         // Web Orders
         Route::get('/web-orders', [App\Http\Controllers\WebOrderController::class, 'index'])->middleware('permission:web_orders.view|web_orders.read')->name('web_orders.index');

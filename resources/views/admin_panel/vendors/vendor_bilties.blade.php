@@ -12,7 +12,7 @@
                     <h6>Manage Transport & Delivery Records</h6>
                 </div>
                 <div class="page-btn d-flex justify-content-end col-lg-6">
-                    <button class="btn btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#biltyModal" onclick="clearBiltyForm()">Add Bilty</button>
+                    <button type="button" class="btn btn-outline-primary mb-2" data-toggle="modal" data-target="#biltyModal" onclick="clearBiltyForm()">Add Bilty</button>
                 </div>
             </div>
 
@@ -62,7 +62,10 @@
     <div class="modal-dialog">
         <form action="{{ route('vendor.bilties.store') }}" method="POST">@csrf
             <div class="modal-content">
-                <div class="modal-header"><h5 class="modal-title">Add Vendor Bilty</h5></div>
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Vendor Bilty</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
                 <div class="modal-body">
                     <div class="mb-2">
                         <label>Vendor</label>
@@ -89,7 +92,8 @@
                     <div class="mb-2"><textarea class="form-control" name="note" placeholder="Note (optional)"></textarea></div>
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-primary">Save</button>
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
                 </div>
             </div>
         </form>

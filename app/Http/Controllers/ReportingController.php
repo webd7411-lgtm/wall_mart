@@ -2908,4 +2908,107 @@ class ReportingController extends Controller
             'customers' => array_values($grouped)
         ]);
     }
+
+    public function sale_calendar_report()
+    {
+        return view('admin_panel.reporting.sale_calendar_report');
+    }
+
+    public function fetchSaleCalendar(Request $request)
+    {
+        $baseQuery = \App\Models\Sale::query()
+            ->where(function ($q) {
+                $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+            })
+            ->where(function ($q) {
+                $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+            });
+
+        if ($request->filled('order_type')) {
+            $baseQuery->where('order_type', $request->order_type);
+        }
+
+        // Single-day drill-down for modal
+        if ($request->filled('date')) {
+            $date = \Carbon\Carbon::parse($request->date)->format('Y-m-d');
+            $orders = (clone $baseQuery)
+                ->with(['customer_relation', 'user'])
+                ->whereDate('created_at', $date)
+                ->orderBy('created_at', 'desc')
+                ->get()
+                ->map(function ($s) {
+                    $customerName = $s->customer_relation->customer_name ?? $s->walkin_name ?? 'Walk-in Customer';
+                    return [
+                        'id' => $s->id,
+                        'invoice_no' => $s->invoice_no ?? ('INV-' . $s->id),
+                        'order_type' => $s->order_type ? ucwords(str_replace('_', ' ', $s->order_type)) : 'POS',
+                        'customer' => $customerName,
+                        'cashier' => $s->user->name ?? '-',
+                        'time' => $s->created_at ? $s->created_at->format('h:i A') : '-',
+                        'total_net' => (float) ($s->total_net ?? 0),
+                    ];
+                });
+
+            return response()->json([
+                'date' => $date,
+                'formatted_date' => \Carbon\Carbon::parse($date)->format('d M Y (l)'),
+                'total_sales' => $orders->sum('total_net'),
+                'orders_count' => $orders->count(),
+                'orders' => $orders,
+            ]);
+        }
+
+        $month = (int) $request->input('month', now()->month);
+        $year = (int) $request->input('year', now()->year);
+        $month = max(1, min(12, $month));
+        $year = max(2000, min(2100, $year));
+
+        $dailyRows = (clone $baseQuery)
+            ->whereYear('created_at', $year)
+            ->whereMonth('created_at', $month)
+            ->selectRaw('DATE(created_at) as sale_date, COUNT(*) as orders_count, COALESCE(SUM(total_net), 0) as total_sales')
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->get()
+            ->keyBy('sale_date');
+
+        $days = [];
+        $monthTotal = 0;
+        $monthOrders = 0;
+        $bestDay = null;
+
+        foreach ($dailyRows as $dateStr => $row) {
+            $sales = (float) $row->total_sales;
+            $count = (int) $row->orders_count;
+            $days[$dateStr] = [
+                'total_sales' => $sales,
+                'orders_count' => $count,
+            ];
+            $monthTotal += $sales;
+            $monthOrders += $count;
+            if ($bestDay === null || $sales > $bestDay['total_sales']) {
+                $bestDay = [
+                    'date' => \Carbon\Carbon::parse($dateStr)->format('d M'),
+                    'total_sales' => $sales,
+                ];
+            }
+        }
+
+        $activeDays = count(array_filter($days, fn ($d) => $d['total_sales'] > 0 || $d['orders_count'] > 0));
+
+        return response()->json([
+            'month' => $month,
+            'year' => $year,
+            'month_name' => \Carbon\Carbon::createFromDate($year, $month, 1)->format('F Y'),
+            'days_in_month' => \Carbon\Carbon::createFromDate($year, $month, 1)->daysInMonth,
+            'first_day_of_week' => \Carbon\Carbon::createFromDate($year, $month, 1)->dayOfWeek, // 0 = Sun .. 6 = Sat
+            'days' => $days,
+            'summary' => [
+                'month_total' => $monthTotal,
+                'month_orders' => $monthOrders,
+                'active_days' => $activeDays,
+                'daily_avg' => $activeDays > 0 ? ($monthTotal / $activeDays) : 0,
+                'best_day' => $bestDay,
+            ],
+        ]);
+    }
 }

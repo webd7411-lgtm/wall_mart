@@ -1272,68 +1272,6 @@
 
                         <!-- Stacked on mobile: Branch Dropdown on top, Notification Bell underneath -->
                         <div class="header-branch-bell-wrapper">
-                            <!-- Branch Switcher Dropdown (Top on mobile, 2nd on desktop) -->
-                            @if(!empty($can_switch_branch))
-                                <div class="dropdown position-relative" id="branchSwitcherDropdownContainer">
-                                    <a class="d-flex align-items-center text-white rounded text-decoration-none shadow-sm dropdown-toggle"
-                                       href="javascript:void(0)"
-                                       id="branchDropdown"
-                                       data-toggle="dropdown"
-                                       data-display="static"
-                                       aria-haspopup="true"
-                                       aria-expanded="false"
-                                       style="background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.3); font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                                        <i class="fas fa-store mr-1 text-warning branch-btn-icon"></i>
-                                        <span id="activeBranchLabel">
-                                            @if(!empty($is_all_branches))
-                                                All Branches
-                                            @else
-                                                {{ !empty($current_branch) ? $current_branch->name : 'Branch ' . ($current_branch_id ?? '') }}
-                                            @endif
-                                        </span>
-                                        <i class="fas fa-chevron-down ml-1" style="font-size: 9px; opacity: 0.8;"></i>
-                                    </a>
-                                    <div class="dropdown-menu dropdown-menu-right border-0 shadow-lg p-2"
-                                         id="branchDropdownMenu"
-                                         aria-labelledby="branchDropdown"
-                                         style="border-radius: 12px; margin-top: 10px; min-width: 240px; z-index: 1050; position: absolute; right: 0; left: auto;">
-                                        <div class="px-2 py-1 mb-1 border-bottom">
-                                            <small class="text-uppercase font-weight-bold text-muted" style="font-size: 10px; letter-spacing: 0.5px;">Switch Active Branch</small>
-                                        </div>
-                                        <a class="dropdown-item d-flex align-items-center py-2 px-2 rounded mb-1 {{ !empty($is_all_branches) ? 'bg-primary text-white font-weight-bold' : 'text-dark' }}"
-                                           href="javascript:void(0)" onclick="handleBranchSwitch('all')" style="font-size: 13px; cursor: pointer;">
-                                            <i class="fas fa-globe mr-2 {{ !empty($is_all_branches) ? 'text-white' : 'text-primary' }}"></i>
-                                            <span class="flex-grow-1">All Branches (Combined)</span>
-                                            @if(!empty($is_all_branches))
-                                                <i class="fas fa-check text-white ml-2"></i>
-                                            @endif
-                                        </a>
-                                        @if(!empty($available_branches))
-                                            @foreach($available_branches as $ab)
-                                                @php
-                                                    $isSelected = empty($is_all_branches) && ($current_branch_id == $ab->id);
-                                                    $icon = ($ab->type === 'restaurant') ? 'fa-utensils' : 'fa-shopping-cart';
-                                                @endphp
-                                                <a class="dropdown-item d-flex align-items-center py-2 px-2 rounded mb-1 {{ $isSelected ? 'bg-primary text-white font-weight-bold' : 'text-dark' }}"
-                                                   href="javascript:void(0)" onclick="handleBranchSwitch({{ $ab->id }})" style="font-size: 13px; cursor: pointer;">
-                                                    <i class="fas {{ $icon }} mr-2 {{ $isSelected ? 'text-white' : 'text-info' }}"></i>
-                                                    <span class="flex-grow-1">{{ $ab->name }}</span>
-                                                    <small class="mr-2 {{ $isSelected ? 'text-white-50' : 'text-muted' }}" style="font-size: 10px;">({{ ucfirst($ab->type) }})</small>
-                                                    @if($isSelected)
-                                                        <i class="fas fa-check text-white ml-1"></i>
-                                                    @endif
-                                                </a>
-                                            @endforeach
-                                        @endif
-                                    </div>
-                                </div>
-                            @else
-                                <div class="d-flex align-items-center text-white px-2 py-1 rounded shadow-sm header-static-branch-badge"
-                                     style="background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); font-weight: 500;">
-                                    <i class="fas fa-map-marker-alt mr-1 text-warning branch-btn-icon"></i>
-                                    <span id="activeBranchLabel">{{ !empty($current_branch) ? $current_branch->name : 'Branch' }}</span>
-                                </div>
-                            @endif
 
                             <!-- Notification Bell (Bottom on mobile, 1st on desktop) -->
                             <div class="dropdown position-relative" id="notificationLi">
@@ -1593,20 +1531,6 @@
                             </li>
                             @endcan
 
-                            {{-- 5.1 Online Orders (Website) --}}
-                            @php
-                                $livePendingCount = \App\Models\EcommerceOrder::where('order_status', 'pending')->count();
-                            @endphp
-                            <li class="nav-item {{ request()->is('restaurant/online-orders*') ? 'active' : '' }}">
-                                <a href="{{ route('restaurant.online_orders') }}" class="nav-link font-weight-bold" style="{{ $livePendingCount > 0 ? 'background: #fef3c7 !important; color: #92400e !important; border: 1px solid #f59e0b !important;' : '' }}">
-                                    <i class="menu_icon fas fa-globe text-primary"></i>
-                                    <span class="menu-title font-weight-bold">Online Orders</span>
-                                    @if($livePendingCount > 0)
-                                        <span class="badge badge-danger ml-1" style="background: #ef4444; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 10px;">{{ $livePendingCount }}</span>
-                                    @endif
-                                </a>
-                            </li>
-
                             <li class="nav-item-divider d-none d-md-block"></li>
 
                             {{-- 6. Menu & Catalog Dropdown --}}
@@ -1649,11 +1573,6 @@
                                 <div class="submenu">
                                     <ul class="submenu-item">
                                         <li>
-                                            <a href="{{ route('restaurant.online_orders') }}">
-                                                <i class="fas fa-globe text-primary"></i> Website Online Orders
-                                            </a>
-                                        </li>
-                                        <li>
                                             <a href="{{ url('sale') }}">
                                                 <i class="fas fa-receipt text-warning"></i> Sales / Orders History
                                             </a>
@@ -1663,6 +1582,13 @@
                                                 <i class="fas fa-chart-line text-info"></i> Sale Report &amp; Analytics
                                             </a>
                                         </li>
+                                        @can('sale.report.view')
+                                        <li>
+                                            <a href="{{ route('report.sale_calendar') }}">
+                                                <i class="fas fa-calendar-alt text-success"></i> Sale Calendar Report
+                                            </a>
+                                        </li>
+                                        @endcan
                                         @can('customer.ledger.view')
                                         <li>
                                             <a href="{{ route('report.customer.ledger') }}">
@@ -1675,8 +1601,8 @@
                             </li>
 
                             {{-- 7.1 Customers Dropdown --}}
-                            @can('customers.view')
-                            <li class="nav-item has-dropdown {{ request()->is('customer*') || request()->is('salecustomers*') || request()->is('report/customer*') ? 'active' : '' }}">
+                            @canany(['customers.view', 'vendors.view'])
+                            <li class="nav-item has-dropdown {{ request()->is('customer*') || request()->is('salecustomers*') || request()->is('report/customer*') || request()->is('vendor*') || request()->is('report/vendor*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-users text-primary"></i>
                                     <span class="menu-title">Customers</span>
@@ -1684,11 +1610,13 @@
                                 </a>
                                 <div class="submenu">
                                     <ul class="submenu-item">
+                                        @can('customers.view')
                                         <li>
                                             <a href="{{ route('customers.index') }}">
                                                 <i class="fas fa-user-friends text-primary"></i> Customers List
                                             </a>
                                         </li>
+                                        @endcan
                                         @can('customers.create')
                                         <li>
                                             <a href="{{ route('customers.create') }}">
@@ -1710,13 +1638,34 @@
                                             </a>
                                         </li>
                                         @endcanany
+                                        @can('vendors.view')
+                                        <li>
+                                            <a href="{{ route('vendors.index') }}">
+                                                <i class="fas fa-truck text-warning"></i> Suppliers / Vendors
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @canany(['vendor.payments.view', 'vendors.view'])
+                                        <li>
+                                            <a href="{{ route('vendor.payments') }}">
+                                                <i class="fas fa-hand-holding-usd text-success"></i> Vendor Payments
+                                            </a>
+                                        </li>
+                                        @endcanany
+                                        @can('vendor.ledger.view')
+                                        <li>
+                                            <a href="{{ route('report.vendor.ledger') }}">
+                                                <i class="fas fa-file-invoice text-info"></i> Vendor Ledger Report
+                                            </a>
+                                        </li>
+                                        @endcan
                                     </ul>
                                 </div>
                             </li>
-                            @endcan
+                            @endcanany
 
                             {{-- 8. Finance Dropdown --}}
-                            <li class="nav-item has-dropdown {{ request()->is('*expense*') || request()->is('view_all*') || request()->is('accounts*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('*expense*') || request()->is('view_all*') || request()->is('accounts*') || request()->is('pay-outs*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-wallet text-danger"></i>
                                     <span class="menu-title">Finance</span>
@@ -1727,6 +1676,11 @@
                                         <li>
                                             <a href="{{ route('all_expense_vochers') }}">
                                                 <i class="fas fa-file-invoice-dollar text-danger"></i> Expense Vouchers
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('pay_outs.index') }}">
+                                                <i class="fas fa-money-bill-wave text-warning"></i> Pay Out
                                             </a>
                                         </li>
                                         <li>
@@ -1756,11 +1710,13 @@
                                                 <i class="fas fa-sliders-h text-secondary"></i> POS Settings
                                             </a>
                                         </li>
+                                        @if(config('features.website_control'))
                                         <li>
                                             <a href="{{ route('website_settings.index') }}">
                                                 <i class="fas fa-globe text-primary"></i> Website Control
                                             </a>
                                         </li>
+                                        @endif
                                         @endcanany
 
                                         @can('users.view')
@@ -2029,6 +1985,7 @@
                                         @can('sale.report.view')
                                             <li><a href="{{ route('report.sale') }}"><i class="fa-solid fa-users"></i> Sale
                                                     Report</a></li>
+                                            <li><a href="{{ route('report.sale_calendar') }}"><i class="fa-solid fa-calendar-days"></i> Sale Calendar Report</a></li>
                                             <li><a href="{{ route('report.product_sale_customer_wise') }}"><i class="fa-solid fa-users-between-lines"></i> Product Sale (Customer Wise)</a></li>
                                         @endcan
                                         @can('customer.ledger.view')

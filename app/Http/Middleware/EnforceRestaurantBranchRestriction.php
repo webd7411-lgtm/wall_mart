@@ -96,6 +96,7 @@ class EnforceRestaurantBranchRestriction
         'update_expense_voucher',
         'expenseprint',
         'expense_categories.*',
+        'pay_outs.*',
 
         // Accounts & Chart of Accounts
         'view_all',
@@ -120,6 +121,14 @@ class EnforceRestaurantBranchRestriction
         // Sale Report
         'report.sale',
         'report.sale.*',
+        'report.sale_calendar',
+        'report.sale_calendar.*',
+
+        // Suppliers / Vendors & Vendor Ledger
+        'vendors.*',
+        'vendor.*',
+        'vendors-ledger',
+        'report.vendor.*',
 
         // Branch switching & Auth
         'branch.switch',
@@ -180,6 +189,7 @@ class EnforceRestaurantBranchRestriction
         'update_expense_voucher',
         'expenseprint',
         'expense-categories',
+        'pay-outs',
         'view_all',
         'accounts',
         'accounts-head',
@@ -190,6 +200,11 @@ class EnforceRestaurantBranchRestriction
         'roles',
         'permissions',
         'report/sale',
+        'report/sale-calendar',
+        'vendor',
+        'vendors-ledger',
+        'report/vendor',
+        'report/vendor-ledger',
         'branch/switch',
         'logout',
         'notifications',

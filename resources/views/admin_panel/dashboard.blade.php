@@ -428,7 +428,7 @@
     ============================================= */
     .rest-channel-grid {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(3, 1fr);
         gap: 1.25rem;
         margin-bottom: 2rem;
     }
@@ -847,41 +847,6 @@
                 </div>
                 <a href="{{ route('restaurant.deliveries.index') }}" class="ch-btn">
                     <i class="fas fa-motorcycle text-purple"></i> Deliveries &amp; Riders Hub &rarr;
-                </a>
-            </div>
-
-            {{-- 4. Website Online Orders --}}
-            <div class="rest-channel-card" style="--ch-color: #10b981; --ch-bg: #ecfdf5;">
-                <div>
-                    <div class="ch-top">
-                        <div class="ch-icon"><i class="fa-solid fa-globe"></i></div>
-                        <span class="ch-badge"><i class="fas fa-shopping-cart me-1"></i> {{ number_format($restaurantStats['onlineOrdersToday'] ?? 0) }} Orders Today</span>
-                    </div>
-                    <div class="ch-title">Website Online Orders</div>
-                    <div class="ch-sales">Rs {{ number_format($restaurantStats['onlineSalesToday'] ?? 0, 0) }}</div>
-                    <div class="ch-sub"><i class="fas fa-store text-muted me-1"></i> Munch Fried Chicken Customer Portal</div>
-                    
-                    <div class="ch-meta-box">
-                        <div class="ch-meta-row">
-                            <span class="text-muted"><i class="fas fa-bell text-danger me-1"></i> Needs Kitchen Action:</span>
-                            @if(($restaurantStats['onlineOrdersPending'] ?? 0) > 0)
-                                <span class="badge badge-danger px-2 py-1"><i class="fas fa-exclamation-circle me-1"></i> {{ $restaurantStats['onlineOrdersPending'] }} PENDING</span>
-                            @else
-                                <span class="badge badge-success px-2 py-1"><i class="fas fa-check me-1"></i> All Orders Handled</span>
-                            @endif
-                        </div>
-                        <div class="ch-meta-row">
-                            <span class="text-muted"><i class="fab fa-whatsapp text-success me-1"></i> Order Channel:</span>
-                            <strong class="text-success">Live Website &amp; WA</strong>
-                        </div>
-                        <div class="ch-meta-row">
-                            <span class="text-muted"><i class="fas fa-sliders-h text-primary me-1"></i> Online Control:</span>
-                            <strong class="text-primary">Instant Web Sync</strong>
-                        </div>
-                    </div>
-                </div>
-                <a href="{{ route('restaurant.online_orders') }}" class="ch-btn">
-                    <i class="fas fa-globe text-success"></i> Manage Live Online Orders &rarr;
                 </a>
             </div>
         </div>

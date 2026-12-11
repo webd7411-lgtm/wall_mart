@@ -13,7 +13,7 @@
                 </div>
                 <div class="page-btn d-flex justify-content-lg-end justify-content-start col-lg-6 col-12 mt-3 mt-lg-0">
                     @canany(['customer.payments.create', 'customers.create'])
-                        <button type="button" class="btn btn-primary font-weight-bold px-3 py-2" data-toggle="modal" data-target="#paymentModal" data-bs-toggle="modal" data-bs-target="#paymentModal" onclick="openPaymentModal()">
+                        <button type="button" class="btn btn-primary font-weight-bold px-3 py-2" onclick="openPaymentModal()">
                             <i class="fas fa-plus-circle mr-1"></i> Add Payment
                         </button>
                     @endcanany
