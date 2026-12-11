@@ -34,7 +34,8 @@ class SettingsController extends Controller
 
         // Determine branch to view/edit
         if (!BranchHelper::canSwitchBranch($user)) {
-            $branchId = (int) $user->branch_id;
+            // Restaurant-only mode: super admin has no branch_id, so use the fixed restaurant branch
+            $branchId = !empty($user->branch_id) ? (int) $user->branch_id : (int) BranchHelper::getActiveBranchId();
         } elseif ($isRestaurant) {
             $branchId = BranchHelper::getActiveBranchId() ?? ($branches->where('type', 'restaurant')->first()?->id ?? 2);
         } else {
@@ -81,7 +82,8 @@ class SettingsController extends Controller
 
             // Resolve target branch ID
             if (!BranchHelper::canSwitchBranch(auth()->user())) {
-                $branchId = (int) auth()->user()->branch_id;
+                // Restaurant-only mode: fall back to the fixed restaurant branch
+                $branchId = !empty(auth()->user()->branch_id) ? (int) auth()->user()->branch_id : (int) BranchHelper::getActiveBranchId();
             } elseif ($isRestaurant) {
                 $branchId = BranchHelper::getActiveBranchId() ?? 2;
             } else {
@@ -181,7 +183,8 @@ class SettingsController extends Controller
 
         $branches = BranchHelper::getAvailableBranches();
         if (!BranchHelper::canSwitchBranch(auth()->user())) {
-            $branchId = (int) auth()->user()->branch_id;
+            // Restaurant-only mode: fall back to the fixed restaurant branch
+            $branchId = !empty(auth()->user()->branch_id) ? (int) auth()->user()->branch_id : (int) BranchHelper::getActiveBranchId();
         } else {
             $branchId = (int) ($request->query('branch_id') ?: BranchHelper::getActiveBranchId() ?: 1);
         }
@@ -214,7 +217,8 @@ class SettingsController extends Controller
         ]);
 
         if (!BranchHelper::canSwitchBranch(auth()->user())) {
-            $branchId = (int) auth()->user()->branch_id;
+            // Restaurant-only mode: fall back to the fixed restaurant branch
+            $branchId = !empty(auth()->user()->branch_id) ? (int) auth()->user()->branch_id : (int) BranchHelper::getActiveBranchId();
         } else {
             $branchId = !empty($validated['branch_id']) ? (int) $validated['branch_id'] : (BranchHelper::getActiveBranchId() ?: 1);
         }

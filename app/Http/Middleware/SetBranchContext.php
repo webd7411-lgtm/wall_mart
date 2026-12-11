@@ -19,27 +19,23 @@ class SetBranchContext
         if (Auth::check()) {
             $user = Auth::user();
 
-            // If user has a locked branch, enforce it in session
-            if (!empty($user->branch_id)) {
-                Session::put('active_branch_id', $user->branch_id);
-            } elseif (!Session::has('active_branch_id')) {
-                // Default for superadmin is 'all'
-                Session::put('active_branch_id', 'all');
-            }
+            // Restaurant-only mode: the session always points to the restaurant branch
+            Session::put('active_branch_id', BranchHelper::fixedBranchId());
 
-            // Sync active branch with Spatie Permissions Team Context
-            $activeBranchId = BranchHelper::getActiveBranchId();
+            // Keep Spatie team context on the user's own branch (or global for super admin).
+            // Do not force the restaurant branch here, or branch-scoped roles stop matching.
+            $teamId = !empty($user->branch_id) ? (int) $user->branch_id : null;
             if (function_exists('setPermissionsTeamId')) {
-                setPermissionsTeamId($activeBranchId);
+                setPermissionsTeamId($teamId);
             }
 
             // Share context variables with all Blade views
             View::share('current_branch_id', BranchHelper::getActiveBranchId());
-            View::share('is_all_branches', BranchHelper::isAllBranches());
+            View::share('is_all_branches', false);
             View::share('current_branch', BranchHelper::getActiveBranch());
-            View::share('can_switch_branch', BranchHelper::canSwitchBranch($user));
+            View::share('can_switch_branch', false);
             View::share('available_branches', BranchHelper::getAvailableBranches());
-            View::share('is_restaurant_branch', BranchHelper::isRestaurantBranch());
+            View::share('is_restaurant_branch', true);
         }
 
         return $next($request);

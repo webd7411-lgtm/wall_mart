@@ -131,7 +131,6 @@ class EnforceRestaurantBranchRestriction
         'report.vendor.*',
 
         // Branch switching & Auth
-        'branch.switch',
         'logout',
         'notifications.*',
         'profile.*',
@@ -205,7 +204,6 @@ class EnforceRestaurantBranchRestriction
         'vendors-ledger',
         'report/vendor',
         'report/vendor-ledger',
-        'branch/switch',
         'logout',
         'notifications',
         'profile',

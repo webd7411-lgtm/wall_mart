@@ -4,77 +4,59 @@ namespace App\Helpers;
 
 use App\Models\Branch;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Session;
 
 class BranchHelper
 {
     /**
-     * Get the currently active branch ID.
-     * Returns null if 'all' branches or not set.
+     * The single branch this system runs on (restaurant only mode).
      */
-    public static function getActiveBranchId(): ?int
+    public static function fixedBranchId(): int
     {
-        $user = Auth::user();
+        return (int) config('restaurant.branch_id', 2);
+    }
 
-        // If user is locked to a specific branch, always return their branch ID
-        if ($user && !empty($user->branch_id)) {
-            return (int) $user->branch_id;
-        }
-
-        $sessionBranch = Session::get('active_branch_id', 'all');
-
-        if ($sessionBranch === 'all' || empty($sessionBranch)) {
-            return null;
-        }
-
-        return (int) $sessionBranch;
+    /**
+     * Get the currently active branch ID.
+     * Restaurant-only mode: always the fixed restaurant branch.
+     */
+    public static function getActiveBranchId(): int
+    {
+        return static::fixedBranchId();
     }
 
     /**
      * Check if 'All Branches' mode is currently selected.
+     * Restaurant-only mode: never.
      */
     public static function isAllBranches(): bool
     {
-        return static::getActiveBranchId() === null;
+        return false;
     }
 
     /**
-     * Get the active Branch model instance, if any.
+     * Get the active Branch model instance.
      */
     public static function getActiveBranch(): ?Branch
     {
-        $id = static::getActiveBranchId();
-        if (!$id) {
-            return null;
-        }
-
-        return Branch::find($id);
+        return Branch::find(static::fixedBranchId());
     }
 
     /**
      * Get all active branches available for switching.
+     * Restaurant-only mode: only the restaurant branch.
      */
     public static function getAvailableBranches()
     {
-        $user = Auth::user();
-        if ($user && !empty($user->branch_id)) {
-            return Branch::where('id', $user->branch_id)->where('status', 1)->get();
-        }
-        return Branch::where('status', 1)->get();
+        return Branch::where('id', static::fixedBranchId())->get();
     }
 
     /**
      * Determine if the current user can switch branches.
+     * Restaurant-only mode: never.
      */
     public static function canSwitchBranch($user = null): bool
     {
-        $user = $user ?? Auth::user();
-        if (!$user) {
-            return false;
-        }
-
-        // Super Admin / users with null branch_id can switch branches
-        return empty($user->branch_id);
+        return false;
     }
 
     /**
@@ -82,8 +64,7 @@ class BranchHelper
      */
     public static function isRestaurantBranch(): bool
     {
-        $branch = static::getActiveBranch();
-        return $branch && strtolower(trim($branch->type ?? '')) === 'restaurant';
+        return true;
     }
 
     /**
@@ -91,8 +72,7 @@ class BranchHelper
      */
     public static function isMartBranch(): bool
     {
-        $branch = static::getActiveBranch();
-        return !$branch || strtolower(trim($branch->type ?? 'mart')) === 'mart';
+        return false;
     }
 
     /**
@@ -200,4 +180,3 @@ class BranchHelper
         return $compat === $branchType;
     }
 }
-

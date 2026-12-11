@@ -1722,14 +1722,14 @@
                                         @can('users.view')
                                         <li>
                                             <a href="{{ route('users.index') }}">
-                                                <i class="fas fa-users text-primary"></i> Branch Users
+                                                <i class="fas fa-users text-primary"></i> Users
                                             </a>
                                         </li>
                                         @endcan
                                         @can('roles.view')
                                         <li>
                                             <a href="{{ route('roles.index') }}">
-                                                <i class="fas fa-user-lock text-success"></i> Branch Roles
+                                                <i class="fas fa-user-lock text-success"></i> Roles
                                             </a>
                                         </li>
                                         @endcan
@@ -2139,10 +2139,7 @@
                                             <li><a href="{{ route('permissions.index') }}"><i
                                                         class="fa-solid fa-user-lock"></i> Permissions</a></li>
                                         @endcan
-                                        @can('branches.view')
-                                            <li><a href="{{ route('branch.index') }}"><i class="fa-solid fa-code-branch"></i>
-                                                    Branches</a></li>
-                                        @endcan
+                                        
                                     </ul>
                                 </div>
                             @endcanany
@@ -2458,112 +2455,7 @@
         });
     </script>
 
-    {{-- Branch Switcher Scripts --}}
-    <script>
-        (function() {
-            function setupBranchDropdown() {
-                var btn = document.getElementById('branchDropdown');
-                var menu = document.getElementById('branchDropdownMenu');
-                var container = document.getElementById('branchSwitcherDropdownContainer');
-
-                if (!btn || !menu) return;
-
-                btn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-
-                    // Close any other open dropdowns
-                    document.querySelectorAll('.dropdown-menu.show').forEach(function(m) {
-                        if (m !== menu) m.classList.remove('show');
-                    });
-
-                    var isShown = menu.classList.contains('show');
-                    if (isShown) {
-                        menu.classList.remove('show');
-                        if (container) container.classList.remove('show');
-                        btn.setAttribute('aria-expanded', 'false');
-                    } else {
-                        menu.classList.add('show');
-                        if (container) container.classList.add('show');
-                        btn.setAttribute('aria-expanded', 'true');
-                    }
-                });
-
-                // Close when clicking outside
-                document.addEventListener('click', function(e) {
-                    if (container && !container.contains(e.target)) {
-                        menu.classList.remove('show');
-                        container.classList.remove('show');
-                        btn.setAttribute('aria-expanded', 'false');
-                    }
-                });
-
-                // Close on Escape
-                document.addEventListener('keydown', function(e) {
-                    if (e.key === 'Escape') {
-                        menu.classList.remove('show');
-                        if (container) container.classList.remove('show');
-                        btn.setAttribute('aria-expanded', 'false');
-                    }
-                });
-            }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', setupBranchDropdown);
-            } else {
-                setupBranchDropdown();
-            }
-        })();
-
-        window.handleBranchSwitch = function(branchId) {
-            console.log('Switching branch to:', branchId);
-
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    title: 'Switching Branch...',
-                    text: 'Updating active branch data, please wait.',
-                    allowOutsideClick: false,
-                    showConfirmButton: false,
-                    didOpen: function() {
-                        Swal.showLoading();
-                    }
-                });
-            }
-
-            fetch("{{ route('branch.switch') }}", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": "{{ csrf_token() }}",
-                    "Accept": "application/json"
-                },
-                body: JSON.stringify({ branch_id: branchId })
-            })
-            .then(function(res) {
-                return res.json();
-            })
-            .then(function(data) {
-                if (data.success) {
-                    if (window.location.pathname.indexOf('restaurant') > -1) {
-                        window.location.href = "{{ route('pos.index') }}";
-                    } else {
-                        window.location.reload();
-                    }
-                } else {
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire('Error', data.message || 'Could not switch branch', 'error');
-                    } else {
-                        alert(data.message || 'Could not switch branch');
-                    }
-                }
-            })
-            .catch(function(err) {
-                console.error('Switch branch error:', err);
-            });
-        };
-    </script>
-
-    <!-- =========================================================================
+        <!-- =========================================================================
          OFF-CANVAS MOBILE DRAWER INTERACTIVE CONTROLLER
          ========================================================================= -->
     <script>

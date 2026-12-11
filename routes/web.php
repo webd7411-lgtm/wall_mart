@@ -2,7 +2,6 @@
 <?php
 
 use App\Http\Controllers\AccountsHeadController;
-use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ExpenseCategoryController;
@@ -221,13 +220,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/warehouse', [WarehouseController::class, 'index'])->middleware('permission:warehouse.view');
     Route::post('/warehouse/store', [WarehouseController::class, 'store'])->middleware('permission:warehouse.create|warehouse.edit');
     Route::get('/warehouse/delete/{id}', [WarehouseController::class, 'delete'])->middleware('permission:warehouse.delete');
-
-    // Branches
-    // Branches
-    Route::get('/branch', [BranchController::class, 'index'])->name('branch.index')->middleware('permission:branches.view');
-    Route::post('/branch', [BranchController::class, 'store'])->name('branch.store')->middleware('permission:branches.create|branches.edit');
-    Route::get('/branch/delete/{id}', [BranchController::class, 'delete'])->name('branch.delete')->middleware('permission:branches.delete');
-    Route::post('/branch/switch', [BranchController::class, 'switchBranch'])->name('branch.switch');
 
     // Roles
     Route::get('/roles', [RoleController::class, 'index'])->name('roles.index')->middleware('permission:roles.view');

@@ -359,10 +359,7 @@
                                                 href="{{ route('permissions.index') }}"><i
                                                     class="fa-solid fa-user-lock mr-2"></i><span>Permissions</span></a>
                                         </li>
-                                        <li class="nav-item"><a class="nav-link"
-                                                href="{{ route('branch.index') }}"><i
-                                                    class="fa-solid fa-code-branch mr-2"></i><span>Branches</span></a>
-                                        </li>
+                                        
                                     </ul>
                                 </div>
                             </li>

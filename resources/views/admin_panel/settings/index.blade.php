@@ -59,9 +59,6 @@
                                     class="btn btn-outline-info mr-2 mb-2 shadow-sm">
                                     <i class="fas fa-user-shield mr-2"></i> Return Approvers
                                 </a>
-                                <a href="{{ route('branch.index') }}" class="btn btn-outline-dark mr-2 mb-2 shadow-sm">
-                                    <i class="fas fa-code-branch mr-2"></i> Manage Branches
-                                </a>
                             </div>
                         </div>
                         @endif

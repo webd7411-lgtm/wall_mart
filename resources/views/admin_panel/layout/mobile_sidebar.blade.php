@@ -179,10 +179,10 @@
                         @endif
                         @endcanany
                         @can('users.view')
-                        <li><a href="{{ route('users.index') }}"><i class="fas fa-users text-primary"></i> Branch Users</a></li>
+                        <li><a href="{{ route('users.index') }}"><i class="fas fa-users text-primary"></i> Users</a></li>
                         @endcan
                         @can('roles.view')
-                        <li><a href="{{ route('roles.index') }}"><i class="fas fa-user-lock text-success"></i> Branch Roles</a></li>
+                        <li><a href="{{ route('roles.index') }}"><i class="fas fa-user-lock text-success"></i> Roles</a></li>
                         @endcan
                         @can('permissions.view')
                         <li><a href="{{ route('permissions.index') }}"><i class="fas fa-key text-warning"></i> Permissions</a></li>
@@ -432,9 +432,7 @@
                         @can('permissions.view')
                             <li><a href="{{ route('permissions.index') }}"><i class="fas fa-key"></i> Permissions</a></li>
                         @endcan
-                        @can('branches.view')
-                            <li><a href="{{ route('branch.index') }}"><i class="fas fa-code-branch"></i> Branches</a></li>
-                        @endcan
+                        
                     </ul>
                 </li>
             @endcanany
