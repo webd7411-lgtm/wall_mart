@@ -5,21 +5,23 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <meta name="theme-color" content="#050505">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Welcome to {{ $companyName }} - Enterprise ERP Login</title>
 
     <!-- Favicon -->
     <link rel="shortcut icon" type="image/x-icon" href="{{ asset('assets/images/favicon.png') }}">
 
-    <!-- Google Fonts: Plus Jakarta Sans & Outfit -->
+    <!-- Google Fonts: loaded non-blocking so the login page paints instantly -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"></noscript>
 
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- FontAwesome Icons (local copy: no internet/CDN dependency) -->
+    <link rel="stylesheet" href="{{ asset('assets/vendors/font-awesome/css/all.min.css') }}">
 
     <style>
         :root {
@@ -295,6 +297,15 @@
             position: relative;
         }
 
+        .form-inner {
+            width: 100%;
+        }
+
+        /* Mobile App Header (hidden on desktop) */
+        .mobile-app-header {
+            display: none;
+        }
+
         .form-header {
             margin-bottom: 28px;
         }
@@ -483,6 +494,30 @@
             transform: translateY(0);
         }
 
+        .btn-spinner {
+            display: none;
+            width: 18px;
+            height: 18px;
+            border: 2.5px solid rgba(255, 255, 255, 0.35);
+            border-top-color: #ffffff;
+            border-radius: 50%;
+            animation: spinLoader 0.7s linear infinite;
+            flex-shrink: 0;
+        }
+
+        .btn-auth-submit.is-loading {
+            pointer-events: none;
+            opacity: 0.85;
+        }
+
+        .btn-auth-submit.is-loading .btn-spinner {
+            display: inline-block;
+        }
+
+        @keyframes spinLoader {
+            to { transform: rotate(360deg); }
+        }
+
         /* Form Footer */
         .form-footer {
             margin-top: 28px;
@@ -495,47 +530,328 @@
             gap: 6px;
         }
 
-        /* Mobile Breakpoints */
+        /* =====================================================
+           TABLET & MOBILE — Native App Look
+           ===================================================== */
         @media (max-width: 991px) {
-            .login-master-wrapper {
-                grid-template-columns: 1fr;
-                max-width: 520px;
-                min-height: auto;
+            html {
+                height: 100%;
             }
-            .hero-panel {
-                padding: 32px 28px 24px;
-                border-right: none;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+
+            body {
+                background-color: #ffffff;
+                display: block;
+                min-height: 100vh;
+                min-height: 100dvh;
+                overflow-x: hidden;
+                -webkit-tap-highlight-color: transparent;
+                -webkit-font-smoothing: antialiased;
+                -webkit-text-size-adjust: 100%;
+                overscroll-behavior-y: contain;
             }
-            .hero-content {
-                margin: 18px 0;
-            }
-            .hero-title {
-                font-size: 24px;
-            }
-            .hero-desc,
-            .feature-grid,
-            .hero-footer {
+
+            /* Ambient orbs hurt mobile performance — hide them */
+            .ambient-orb {
                 display: none;
             }
+
+            .login-master-wrapper {
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+                max-width: none;
+                min-height: 100vh;
+                min-height: 100dvh;
+                margin: 0;
+                border: 0;
+                border-radius: 0;
+                background: #ffffff;
+                box-shadow: none;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                overflow: visible;
+            }
+
+            .hero-panel {
+                display: none;
+            }
+
             .form-panel {
-                padding: 36px 28px;
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                justify-content: flex-start;
+                padding: 0;
+                background: #ffffff;
+            }
+
+            /* --- Dark app header --- */
+            .mobile-app-header {
+                display: block;
+                position: relative;
+                padding: calc(env(safe-area-inset-top) + 34px) 22px 62px;
+                background: radial-gradient(130% 125% at 12% 0%, #2a2a2e 0%, #0b0b0d 55%, #000000 100%);
+                border-radius: 0 0 36px 36px;
+                color: #ffffff;
+                overflow: hidden;
+                flex-shrink: 0;
+            }
+
+            .mobile-app-header::after {
+                content: '';
+                position: absolute;
+                right: -80px;
+                top: -100px;
+                width: 230px;
+                height: 230px;
+                border-radius: 50%;
+                background: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 70%);
+                pointer-events: none;
+            }
+
+            .mobile-brand-row {
+                position: relative;
+                z-index: 1;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+
+            .mobile-brand-logo {
+                width: 46px;
+                height: 46px;
+                border-radius: 14px;
+                background: #ffffff;
+                color: #09090b;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 19px;
+                flex-shrink: 0;
+                box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.95);
+            }
+
+            .mobile-brand-meta {
+                display: flex;
+                flex-direction: column;
+                line-height: 1.15;
+                min-width: 0;
+            }
+
+            .mobile-brand-name {
+                font-family: 'Outfit', sans-serif;
+                font-size: 17px;
+                font-weight: 800;
+                letter-spacing: -0.3px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .mobile-brand-tag {
+                font-size: 9.5px;
+                font-weight: 600;
+                letter-spacing: 1.6px;
+                text-transform: uppercase;
+                color: #a1a1aa;
+            }
+
+            .mobile-online-pill {
+                margin-left: auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 5px 10px;
+                border-radius: 50px;
+                font-size: 10.5px;
+                font-weight: 700;
+                color: #f4f4f5;
+                background: rgba(255, 255, 255, 0.1);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                flex-shrink: 0;
+            }
+
+            .mobile-online-pill .dot {
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: #22c55e;
+                box-shadow: 0 0 8px #22c55e;
+            }
+
+            .mobile-welcome-title {
+                position: relative;
+                z-index: 1;
+                font-family: 'Outfit', sans-serif;
+                font-size: 28px;
+                font-weight: 800;
+                letter-spacing: -0.7px;
+                margin: 26px 0 6px;
+            }
+
+            .mobile-welcome-sub {
+                position: relative;
+                z-index: 1;
+                font-size: 13.5px;
+                line-height: 1.5;
+                color: #a1a1aa;
+            }
+
+            /* --- White sheet overlapping the header --- */
+            .form-inner {
+                position: relative;
+                z-index: 2;
+                flex: 1;
+                width: 100%;
+                max-width: 480px;
+                margin: -34px auto 0;
+                padding: 30px 22px calc(env(safe-area-inset-bottom) + 30px);
+                background: #ffffff;
+                border-radius: 30px 30px 0 0;
+            }
+
+            .mobile-header-inner {
+                position: relative;
+                z-index: 1;
+                width: 100%;
+                max-width: 480px;
+                margin: 0 auto;
+            }
+
+            /* Greeting lives in the app header now */
+            .form-header {
+                display: none;
+            }
+
+            .form-group {
+                margin-bottom: 16px;
+            }
+
+            .form-label {
+                font-size: 11.5px;
+                font-weight: 700;
+                color: #52525b;
+                letter-spacing: 0.6px;
+                margin-bottom: 8px;
+            }
+
+            .form-control-custom {
+                height: 54px;
+                padding: 0 46px 0 46px;
+                font-size: 16px; /* prevents iOS auto-zoom */
+                border-radius: 15px;
+                background-color: #f4f4f5;
+                border: 1.5px solid #f4f4f5;
+            }
+
+            .form-control-custom::placeholder {
+                font-size: 14px;
+                color: #a1a1aa;
+            }
+
+            .form-control-custom:focus {
+                background-color: #ffffff;
+                border-color: #09090b;
+                box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.06);
+            }
+
+            .input-icon {
+                left: 17px;
+                font-size: 16px;
+            }
+
+            .password-toggle-btn {
+                right: 7px;
+                width: 40px;
+                height: 40px;
+                padding: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border-radius: 12px;
+                font-size: 16px;
+            }
+
+            .input-error-msg {
+                font-size: 11.5px;
+                margin-top: 6px;
+            }
+
+            .auth-alert {
+                border-radius: 12px;
+                font-size: 12.5px;
+                padding: 11px 14px;
+                margin-bottom: 16px;
+            }
+
+            .auth-options {
+                margin: 4px 0 22px;
+                font-size: 13px;
+            }
+
+            .remember-checkbox input {
+                width: 18px;
+                height: 18px;
+            }
+
+            .btn-auth-submit {
+                height: 56px;
+                border-radius: 16px;
+                font-size: 16px;
+                box-shadow: 0 14px 28px -12px rgba(0, 0, 0, 0.6);
+            }
+
+            .btn-auth-submit:hover {
+                transform: none;
+                background: #000000;
+                box-shadow: 0 14px 28px -12px rgba(0, 0, 0, 0.6);
+            }
+
+            .btn-auth-submit:active {
+                transform: scale(0.985);
+                background: #18181b;
+            }
+
+            .form-footer {
+                margin-top: 22px;
+                font-size: 11px;
+                line-height: 1.5;
+                flex-wrap: wrap;
             }
         }
 
-        @media (max-width: 480px) {
-            .login-master-wrapper {
-                margin: 12px;
-                border-radius: 18px;
+        @media (max-width: 380px) {
+            .mobile-welcome-title {
+                font-size: 24px;
+                margin-top: 20px;
             }
-            .hero-panel {
-                padding: 24px 20px 18px;
+
+            .mobile-app-header {
+                padding-left: 18px;
+                padding-right: 18px;
             }
-            .form-panel {
-                padding: 28px 20px;
+
+            .form-inner {
+                padding-left: 18px;
+                padding-right: 18px;
             }
-            .form-header h2 {
+
+            .auth-options {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 12px;
+            }
+        }
+
+        /* Short landscape phones — let the page scroll naturally */
+        @media (max-width: 991px) and (max-height: 520px) {
+            .mobile-welcome-title {
+                margin-top: 16px;
                 font-size: 22px;
+            }
+
+            .mobile-app-header {
+                padding-bottom: 52px;
             }
         }
     </style>
@@ -548,8 +864,8 @@
     <div class="ambient-orb orb-3"></div>
 
     <div class="login-master-wrapper">
-        
-        <!-- Left Hero Showcase Panel -->
+
+        <!-- Left Hero Showcase Panel (desktop only) -->
         <div class="hero-panel">
             <div class="brand-header">
                 <div class="brand-logo-icon">
@@ -625,101 +941,125 @@
 
         <!-- Right Login Form Panel -->
         <div class="form-panel">
-            <div class="form-header">
-                <h2>Sign in to Workspace</h2>
-                <p>Enter your authorized credentials to access your {{ $companyName }} workspace.</p>
+
+            <!-- Mobile App Header (visible below 992px) -->
+            <div class="mobile-app-header">
+                <div class="mobile-header-inner">
+                    <div class="mobile-brand-row">
+                        <div class="mobile-brand-logo">
+                            <i class="fas fa-layer-group"></i>
+                        </div>
+                        <div class="mobile-brand-meta">
+                            <span class="mobile-brand-name">{{ $companyName }}</span>
+                            <span class="mobile-brand-tag">Management System</span>
+                        </div>
+                        <span class="mobile-online-pill">
+                            <span class="dot"></span> Online
+                        </span>
+                    </div>
+                    <h2 class="mobile-welcome-title">Welcome back 👋</h2>
+                    <p class="mobile-welcome-sub">Sign in to continue to your workspace.</p>
+                </div>
             </div>
 
-            <!-- Session Status Alert -->
-            @if (session('status'))
-                <div class="auth-alert auth-alert-success">
-                    <i class="fas fa-check-circle"></i>
-                    <span>{{ session('status') }}</span>
+            <div class="form-inner">
+                <div class="form-header">
+                    <h2>Sign in to Workspace</h2>
+                    <p>Enter your authorized credentials to access your {{ $companyName }} workspace.</p>
                 </div>
-            @endif
 
-            <!-- Error Message Alert -->
-            @if (session('error'))
-                <div class="auth-alert auth-alert-danger">
-                    <i class="fas fa-exclamation-circle"></i>
-                    <span>{{ session('error') }}</span>
-                </div>
-            @endif
-
-            <form method="POST" action="{{ route('software.login') }}" autocomplete="on">
-                @csrf
-
-                <!-- Email / Username Input -->
-                <div class="form-group">
-                    <label for="email" class="form-label">Email, Phone or Username</label>
-                    <div class="input-box">
-                        <input id="email" 
-                               type="text" 
-                               name="email" 
-                               class="form-control-custom" 
-                               value="{{ old('email') }}" 
-                               required 
-                               autofocus 
-                               autocomplete="username" 
-                               placeholder="Email, Rider Phone (e.g. 0300-1234567)">
-                        <i class="fas fa-user input-icon"></i>
+                <!-- Session Status Alert -->
+                @if (session('status'))
+                    <div class="auth-alert auth-alert-success">
+                        <i class="fas fa-check-circle"></i>
+                        <span>{{ session('status') }}</span>
                     </div>
-                    @error('email')
-                        <div class="input-error-msg">
-                            <i class="fas fa-exclamation-triangle"></i>
-                            <span>{{ $message }}</span>
-                        </div>
-                    @enderror
-                </div>
+                @endif
 
-                <!-- Password Input -->
-                <div class="form-group">
-                    <label for="password" class="form-label">Password</label>
-                    <div class="input-box">
-                        <input id="password" 
-                               type="password" 
-                               name="password" 
-                               class="form-control-custom" 
-                               required 
-                               autocomplete="current-password" 
-                               placeholder="••••••••••••">
-                        <i class="fas fa-lock input-icon"></i>
-                        <button type="button" class="password-toggle-btn" id="togglePasswordBtn" title="Toggle password visibility">
-                            <i class="fas fa-eye" id="togglePasswordIcon"></i>
-                        </button>
+                <!-- Error Message Alert -->
+                @if (session('error'))
+                    <div class="auth-alert auth-alert-danger">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <span>{{ session('error') }}</span>
                     </div>
-                    @error('password')
-                        <div class="input-error-msg">
-                            <i class="fas fa-exclamation-triangle"></i>
-                            <span>{{ $message }}</span>
+                @endif
+
+                <form method="POST" action="{{ route('software.login') }}" autocomplete="on" id="loginForm">
+                    @csrf
+
+                    <!-- Email / Username Input -->
+                    <div class="form-group">
+                        <label for="email" class="form-label">Email, Phone or Username</label>
+                        <div class="input-box">
+                            <input id="email"
+                                   type="text"
+                                   name="email"
+                                   class="form-control-custom"
+                                   value="{{ old('email') }}"
+                                   required
+                                   autofocus
+                                   autocomplete="username"
+                                   placeholder="Email, phone or username">
+                            <i class="fas fa-user input-icon"></i>
                         </div>
-                    @enderror
+                        @error('email')
+                            <div class="input-error-msg">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <span>{{ $message }}</span>
+                            </div>
+                        @enderror
+                    </div>
+
+                    <!-- Password Input -->
+                    <div class="form-group">
+                        <label for="password" class="form-label">Password</label>
+                        <div class="input-box">
+                            <input id="password"
+                                   type="password"
+                                   name="password"
+                                   class="form-control-custom"
+                                   required
+                                   autocomplete="current-password"
+                                   placeholder="••••••••••••">
+                            <i class="fas fa-lock input-icon"></i>
+                            <button type="button" class="password-toggle-btn" id="togglePasswordBtn" aria-label="Toggle password visibility" title="Toggle password visibility">
+                                <i class="fas fa-eye" id="togglePasswordIcon"></i>
+                            </button>
+                        </div>
+                        @error('password')
+                            <div class="input-error-msg">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <span>{{ $message }}</span>
+                            </div>
+                        @enderror
+                    </div>
+
+                    <!-- Remember Me & Forgot Password -->
+                    <div class="auth-options">
+                        <label for="remember_me" class="remember-checkbox">
+                            <input id="remember_me" type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}>
+                            <span>Remember my session</span>
+                        </label>
+
+                        @if (Route::has('password.request'))
+                            <a href="{{ route('password.request') }}" class="forgot-link">
+                                Forgot password?
+                            </a>
+                        @endif
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" class="btn-auth-submit" id="btnSubmitLogin">
+                        <span class="btn-spinner" aria-hidden="true"></span>
+                        <span>Sign in to Workspace</span>
+                        <i class="fas fa-arrow-right"></i>
+                    </button>
+                </form>
+
+                <div class="form-footer">
+                    <i class="fas fa-lock" style="font-size: 10px;"></i>
+                    <span>256-Bit SSL Encrypted Connection &bull; {{ $companyName }} &copy; {{ date('Y') }}</span>
                 </div>
-
-                <!-- Remember Me & Forgot Password -->
-                <div class="auth-options">
-                    <label for="remember_me" class="remember-checkbox">
-                        <input id="remember_me" type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}>
-                        <span>Remember my session</span>
-                    </label>
-
-                    @if (Route::has('password.request'))
-                        <a href="{{ route('password.request') }}" class="forgot-link">
-                            Forgot password?
-                        </a>
-                    @endif
-                </div>
-
-                <!-- Submit Button -->
-                <button type="submit" class="btn-auth-submit" id="btnSubmitLogin">
-                    <span>Sign in to Workspace</span>
-                    <i class="fas fa-arrow-right"></i>
-                </button>
-            </form>
-
-            <div class="form-footer">
-                <i class="fas fa-lock" style="font-size: 10px;"></i>
-                <span>256-Bit SSL Encrypted Connection &bull; {{ $companyName }} &copy; {{ date('Y') }}</span>
             </div>
         </div>
 
@@ -738,6 +1078,18 @@
                 passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
                 toggleIcon.classList.toggle('fa-eye', !isPassword);
                 toggleIcon.classList.toggle('fa-eye-slash', isPassword);
+            });
+        }
+
+        // App-style loading state on submit
+        const loginForm = document.getElementById('loginForm');
+        const submitBtn = document.getElementById('btnSubmitLogin');
+
+        if (loginForm && submitBtn) {
+            loginForm.addEventListener('submit', function() {
+                if (loginForm.checkValidity()) {
+                    submitBtn.classList.add('is-loading');
+                }
             });
         }
     </script>

@@ -85,10 +85,10 @@
                         </div>
 
                         {{-- DataTable --}}
-                       <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+                       <link rel="stylesheet" href="{{ asset('assets/vendors/data-table/css/dataTables.bootstrap4.min.css') }}">
                         <script src="{{ asset('assets/js/jquery.min.js') }}"></script>
-                        <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-                        <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+                        <script src="{{ asset('assets/vendors/data-table/js/jquery.dataTables.min.js') }}"></script>
+                        <script src="{{ asset('assets/vendors/data-table/js/dataTables.bootstrap4.min.js') }}"></script>
 
                         <script>
                             $(document).ready(function() {
@@ -116,7 +116,6 @@
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
 {{-- SweetAlert --}}
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
     // Delete confirm
     $(document).on('click', '.delete-btn', function(e) {

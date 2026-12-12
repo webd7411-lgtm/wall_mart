@@ -59,6 +59,12 @@
     <div class="m-drawer-body">
         <ul class="m-drawer-nav">
             @if(!empty($is_restaurant_branch))
+                @php
+                    $restMenuActive = request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*');
+                    $restOrdersActive = request()->is('sale*') || request()->is('report/sale*');
+                    $restCustomersActive = request()->is('customer*') || request()->is('salecustomers*') || request()->is('report/customer*') || request()->is('vendor*') || request()->is('report/vendor*');
+                    $restFinanceActive = request()->is('*expense*') || request()->is('view_all*') || request()->is('accounts*') || request()->is('pay-outs*');
+                @endphp
                 {{-- Restaurant POS Navigation (Mobile) --}}
                 @canany(['dashboard.view', 'home.view'])
                 <li class="m-nav-item">
@@ -104,63 +110,94 @@
                     </a>
                 </li>
                 @endcan
-                <li class="m-nav-item">
-                    <a href="{{ url('product-catalog') }}" class="m-nav-link {{ request()->is('product*') || request()->is('create*') ? 'active' : '' }}">
-                        <i class="fas fa-utensils m-nav-icon text-success"></i>
-                        <span class="m-nav-text">Products / Menu</span>
-                    </a>
+                {{-- Menu & Catalog (accordion) --}}
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $restMenuActive ? 'active' : '' }}" data-target="#mSubRestMenu">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-utensils m-nav-icon text-success"></i>
+                            <span class="m-nav-text">Menu &amp; Catalog</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $restMenuActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $restMenuActive ? 'show' : '' }}" id="mSubRestMenu">
+                        <li><a href="{{ url('product-catalog') }}"><i class="fas fa-boxes text-success"></i> Products / Menu Items</a></li>
+                        <li><a href="{{ route('Category.home') }}"><i class="fas fa-tags text-info"></i> Food Categories</a></li>
+                        @can('discount.products.view')
+                        <li><a href="{{ route('discount.index') }}"><i class="fas fa-percent text-warning"></i> Discount Deals</a></li>
+                        @endcan
+                    </ul>
                 </li>
-                <li class="m-nav-item">
-                    <a href="{{ url('sale') }}" class="m-nav-link {{ request()->is('sale*') ? 'active' : '' }}">
-                        <i class="fas fa-receipt m-nav-icon text-warning"></i>
-                        <span class="m-nav-text">Sales / Orders</span>
-                    </a>
+                {{-- Orders & Reports (accordion) --}}
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $restOrdersActive ? 'active' : '' }}" data-target="#mSubRestOrders">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-receipt m-nav-icon text-warning"></i>
+                            <span class="m-nav-text">Orders &amp; Reports</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $restOrdersActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $restOrdersActive ? 'show' : '' }}" id="mSubRestOrders">
+                        <li><a href="{{ url('sale') }}"><i class="fas fa-receipt text-warning"></i> Sales / Orders History</a></li>
+                        <li><a href="{{ route('report.sale') }}"><i class="fas fa-chart-line text-info"></i> Sale Report &amp; Analytics</a></li>
+                        @can('sale.report.view')
+                        <li><a href="{{ route('report.sale_calendar') }}"><i class="fas fa-calendar-alt text-success"></i> Sale Calendar Report</a></li>
+                        @endcan
+                        @can('customer.ledger.view')
+                        <li><a href="{{ route('report.customer.ledger') }}"><i class="fas fa-book text-primary"></i> Customer Ledger Report</a></li>
+                        @endcan
+                    </ul>
                 </li>
-                @can('customers.view')
-                <li class="m-nav-item">
-                    <a href="{{ route('customers.index') }}" class="m-nav-link {{ request()->is('customer*') ? 'active' : '' }}">
-                        <i class="fas fa-users m-nav-icon text-primary"></i>
-                        <span class="m-nav-text">Customers</span>
-                    </a>
+
+                {{-- Customers & Suppliers (accordion) --}}
+                @canany(['customers.view', 'vendors.view'])
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $restCustomersActive ? 'active' : '' }}" data-target="#mSubRestCustomers">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-users m-nav-icon text-primary"></i>
+                            <span class="m-nav-text">Customers &amp; Suppliers</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $restCustomersActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $restCustomersActive ? 'show' : '' }}" id="mSubRestCustomers">
+                        @can('customers.view')
+                        <li><a href="{{ route('customers.index') }}"><i class="fas fa-user-friends text-primary"></i> Customers List</a></li>
+                        @endcan
+                        @can('customers.create')
+                        <li><a href="{{ route('customers.create') }}"><i class="fas fa-user-plus text-success"></i> Add New Customer</a></li>
+                        @endcan
+                        @can('customer.ledger.view')
+                        <li><a href="{{ route('report.customer.ledger') }}"><i class="fas fa-book text-info"></i> Customer Ledger</a></li>
+                        @endcan
+                        @canany(['customer.payments.view', 'customers.view'])
+                        <li><a href="{{ route('customer.payments') }}"><i class="fas fa-money-bill-wave text-warning"></i> Customer Payments</a></li>
+                        @endcanany
+                        @can('vendors.view')
+                        <li><a href="{{ route('vendors.index') }}"><i class="fas fa-truck text-warning"></i> Suppliers / Vendors</a></li>
+                        @endcan
+                        @canany(['vendor.payments.view', 'vendors.view'])
+                        <li><a href="{{ route('vendor.payments') }}"><i class="fas fa-hand-holding-usd text-success"></i> Vendor Payments</a></li>
+                        @endcanany
+                        @can('vendor.ledger.view')
+                        <li><a href="{{ route('report.vendor.ledger') }}"><i class="fas fa-file-invoice text-info"></i> Vendor Ledger Report</a></li>
+                        @endcan
+                    </ul>
                 </li>
-                @endcan
-                @can('customer.ledger.view')
-                <li class="m-nav-item">
-                    <a href="{{ route('report.customer.ledger') }}" class="m-nav-link {{ request()->is('report/customer*') ? 'active' : '' }}">
-                        <i class="fas fa-book m-nav-icon text-info"></i>
-                        <span class="m-nav-text">Customer Ledger</span>
-                    </a>
-                </li>
-                @endcan
-                <li class="m-nav-item">
-                    <a href="{{ route('Category.home') }}" class="m-nav-link {{ request()->is('category*') ? 'active' : '' }}">
-                        <i class="fas fa-tags m-nav-icon text-info"></i>
-                        <span class="m-nav-text">Categories</span>
-                    </a>
-                </li>
-                <li class="m-nav-item">
-                    <a href="{{ route('all_expense_vochers') }}" class="m-nav-link {{ request()->is('*expense*') ? 'active' : '' }}">
-                        <i class="fas fa-file-invoice-dollar m-nav-icon text-danger"></i>
-                        <span class="m-nav-text">Expenses</span>
-                    </a>
-                </li>
-                <li class="m-nav-item">
-                    <a href="{{ route('pay_outs.index') }}" class="m-nav-link {{ request()->is('pay-outs*') ? 'active' : '' }}">
-                        <i class="fas fa-money-bill-wave m-nav-icon text-warning"></i>
-                        <span class="m-nav-text">Pay Out</span>
-                    </a>
-                </li>
-                <li class="m-nav-item">
-                    <a href="{{ route('view_all') }}" class="m-nav-link {{ request()->is('view_all*') || request()->is('accounts*') ? 'active' : '' }}">
-                        <i class="fas fa-university m-nav-icon text-primary"></i>
-                        <span class="m-nav-text">Accounts</span>
-                    </a>
-                </li>
-                <li class="m-nav-item">
-                    <a href="{{ route('report.sale') }}" class="m-nav-link {{ request()->is('report/sale*') ? 'active' : '' }}">
-                        <i class="fas fa-chart-line m-nav-icon text-warning"></i>
-                        <span class="m-nav-text">Sale Report</span>
-                    </a>
+                @endcanany
+
+                {{-- Finance (accordion) --}}
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $restFinanceActive ? 'active' : '' }}" data-target="#mSubRestFinance">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-wallet m-nav-icon text-danger"></i>
+                            <span class="m-nav-text">Finance</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $restFinanceActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $restFinanceActive ? 'show' : '' }}" id="mSubRestFinance">
+                        <li><a href="{{ route('all_expense_vochers') }}"><i class="fas fa-file-invoice-dollar text-danger"></i> Expense Vouchers</a></li>
+                        <li><a href="{{ route('pay_outs.index') }}"><i class="fas fa-money-bill-wave text-warning"></i> Pay Out</a></li>
+                        <li><a href="{{ route('view_all') }}"><i class="fas fa-university text-primary"></i> Accounts / Ledger</a></li>
+                    </ul>
                 </li>
                 @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update', 'users.view', 'roles.view', 'permissions.view'])
                 <li class="m-nav-item m-nav-group">
@@ -291,6 +328,17 @@
                             <li><a href="{{ route('pos.index') }}"><i class="fas fa-calculator"></i> POS Terminal</a></li>
                             <li><a href="{{ route('restaurant.pos') }}"><i class="fas fa-utensils text-warning"></i> Restaurant POS</a></li>
                         @endcan
+                        @if(!empty($is_restaurant_branch) || !empty($is_all_branches))
+                            @can('restaurant.tables.view')
+                                <li><a href="{{ route('restaurant.tables.index') }}"><i class="fas fa-chair"></i> Restaurant Tables</a></li>
+                            @endcan
+                            @can('restaurant.deliveries.view')
+                                <li><a href="{{ route('restaurant.deliveries.index') }}"><i class="fas fa-shipping-fast"></i> Deliveries &amp; Dispatch</a></li>
+                            @endcan
+                            @can('restaurant.riders.view')
+                                <li><a href="{{ route('restaurant.riders.index') }}"><i class="fas fa-motorcycle"></i> Riders Management</a></li>
+                            @endcan
+                        @endif
                         @can('customers.view')
                             <li><a href="{{ url('customers') }}"><i class="fas fa-user-friends"></i> Customers</a></li>
                         @endcan
@@ -303,14 +351,37 @@
                         @can('sales.officers.view')
                             <li><a href="{{ url('sales-officers') }}"><i class="fas fa-user-tie"></i> Sales Officers</a></li>
                         @endcan
+                        @can('receipts.voucher.view')
+                            <li><a href="{{ route('all_recepit_vochers') }}"><i class="fas fa-file-invoice-dollar"></i> Receipt Vouchers</a></li>
+                        @endcan
                     </ul>
                 </li>
             @endcanany
 
-            {{-- Accounts & Vouchers (Always Highlighted & Easy to Find) --}}
-            @canany(['chart.of.accounts.view', 'expense.voucher.view', 'receipts.voucher.view', 'journal.voucher.view', 'payment.voucher.view', 'income.voucher.view', 'checkbook.view'])
+            {{-- Cashbook / Checkbook (separate group, mirrors desktop nav) --}}
+            @can('checkbook.view')
                 @php
-                    $isAccountsActive = request()->is('view_all*') || request()->is('accounts*') || request()->is('*voucher*') || request()->is('checkbook*');
+                    $isCashbookActive = request()->is('checkbook*');
+                @endphp
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $isCashbookActive ? 'active' : '' }}" data-target="#mSubCashbook">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-money-bill-trend-up m-nav-icon text-success"></i>
+                            <span class="m-nav-text">Cashbook</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $isCashbookActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $isCashbookActive ? 'show' : '' }}" id="mSubCashbook">
+                        <li><a href="{{ route('checkbook.index') }}"><i class="fas fa-lock"></i> Day Closings</a></li>
+                        <li><a href="{{ route('checkbook.transactions') }}"><i class="fas fa-history"></i> Cashbook History</a></li>
+                    </ul>
+                </li>
+            @endcan
+
+            {{-- Accounts & Vouchers (Always Highlighted & Easy to Find) --}}
+            @canany(['chart.of.accounts.view', 'expense.voucher.view', 'receipts.voucher.view', 'journal.voucher.view', 'payment.voucher.view', 'income.voucher.view'])
+                @php
+                    $isAccountsActive = request()->is('view_all*') || request()->is('accounts*') || request()->is('*voucher*');
                 @endphp
                 <li class="m-nav-item m-nav-group">
                     <div class="m-nav-group-header {{ $isAccountsActive ? 'active' : '' }}" data-target="#mSubAccounts">
@@ -345,10 +416,6 @@
                         @endcan
                         @can('income.voucher.view')
                             <li><a href="{{ route('vouchers.index', 'income voucher') }}"><i class="fas fa-hand-holding-usd"></i> Income Voucher</a></li>
-                        @endcan
-                        @can('checkbook.view')
-                            <li><a href="{{ route('checkbook.index') }}"><i class="fas fa-lock"></i> Day Closings</a></li>
-                            <li><a href="{{ route('checkbook.transactions') }}"><i class="fas fa-history"></i> Cashbook History</a></li>
                         @endcan
                     </ul>
                 </li>
@@ -410,7 +477,60 @@
                 </li>
             @endcanany
 
-
+            {{-- HR Management (mirrors desktop nav, gated by feature flag) --}}
+            @if (config('features.hr_management'))
+                @php
+                    $isHrActive = request()->is('hr*');
+                @endphp
+                @canany(['hr.departments.view', 'hr.designations.view', 'hr.employees.view',
+                    'hr.attendance.view', 'hr.payroll.view', 'hr.leaves.view', 'hr.salary.structure.view',
+                    'hr.shifts.view', 'hr.holidays.view', 'hr.loans.view', 'hr.biometric.devices.view'])
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $isHrActive ? 'active' : '' }}" data-target="#mSubHr">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-users-cog m-nav-icon text-info"></i>
+                            <span class="m-nav-text">HR Management</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $isHrActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $isHrActive ? 'show' : '' }}" id="mSubHr">
+                        @can('hr.departments.view')
+                            <li><a href="{{ route('hr.departments.index') }}"><i class="fas fa-building"></i> Departments</a></li>
+                        @endcan
+                        @can('hr.designations.view')
+                            <li><a href="{{ route('hr.designations.index') }}"><i class="fas fa-id-badge"></i> Designations</a></li>
+                        @endcan
+                        @can('hr.employees.view')
+                            <li><a href="{{ route('hr.employees.index') }}"><i class="fas fa-user-tie"></i> Employees</a></li>
+                        @endcan
+                        @can('hr.attendance.view')
+                            <li><a href="{{ route('hr.attendance.index') }}"><i class="fas fa-clock"></i> Attendance</a></li>
+                        @endcan
+                        @can('hr.payroll.view')
+                            <li><a href="{{ route('hr.payroll.index') }}"><i class="fas fa-money-check-alt"></i> Payroll</a></li>
+                        @endcan
+                        @can('hr.leaves.view')
+                            <li><a href="{{ route('hr.leaves.index') }}"><i class="fas fa-calendar-minus"></i> Leaves</a></li>
+                        @endcan
+                        @can('hr.salary.structure.view')
+                            <li><a href="{{ route('hr.salary-structure.index') }}"><i class="fas fa-coins"></i> Salary Structure</a></li>
+                        @endcan
+                        @can('hr.shifts.view')
+                            <li><a href="{{ route('hr.shifts.index') }}"><i class="fas fa-clock"></i> Shifts</a></li>
+                        @endcan
+                        @can('hr.holidays.view')
+                            <li><a href="{{ route('hr.holidays.index') }}"><i class="fas fa-calendar-alt"></i> Holidays</a></li>
+                        @endcan
+                        @can('hr.loans.view')
+                            <li><a href="{{ route('hr.loans.index') }}"><i class="fas fa-hand-holding-dollar"></i> Loans</a></li>
+                        @endcan
+                        @can('hr.biometric.devices.view')
+                            <li><a href="{{ route('hr.biometric-devices.index') }}"><i class="fas fa-fingerprint"></i> Biometric Devices</a></li>
+                        @endcan
+                    </ul>
+                </li>
+                @endcanany
+            @endif
 
             {{-- User Management --}}
             @canany(['users.view', 'roles.view', 'permissions.view', 'branches.view'])

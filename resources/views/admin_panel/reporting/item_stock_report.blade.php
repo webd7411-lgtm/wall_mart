@@ -262,8 +262,8 @@
 @endsection
 
 @section('js')
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<script src="{{ asset('assets/vendors/select2/js/select2.min.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('assets/vendors/select2/css/select2.min.css') }}">
 
 <script>
 $(document).ready(function() {

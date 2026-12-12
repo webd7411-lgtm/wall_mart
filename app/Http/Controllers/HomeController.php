@@ -83,15 +83,19 @@ class HomeController extends Controller
             // ===== SALES REPORT CHARTS =====
             $salesChartStats = ['daily' => ['series' => [], 'categories' => []]];
             if ($canAllSales || $canOwnSales) {
-                // DAILY (last 7 days)
+                // DAILY (last 7 days) - one grouped query instead of 7
                 $dailyLabels = collect(range(6, 0))->map(fn($i) => \Carbon\Carbon::today()->subDays($i)->format('Y-m-d'));
-                $dailyData = $dailyLabels->map(function ($date) use ($canAllSales, $userId, $branchId) {
-                    $q = DB::table('sales')->whereDate('created_at', $date)->when($branchId, fn($sq) => $sq->where('branch_id', $branchId));
-                    if (!$canAllSales) {
-                        $q->where('user_id', $userId);
-                    }
-                    return $q->sum('total_net');
-                });
+                $dailyTotals = DB::table('sales')
+                    ->whereBetween('created_at', [
+                        \Carbon\Carbon::today()->subDays(6)->startOfDay(),
+                        \Carbon\Carbon::today()->endOfDay(),
+                    ])
+                    ->when($branchId, fn($sq) => $sq->where('branch_id', $branchId))
+                    ->when(!$canAllSales, fn($sq) => $sq->where('user_id', $userId))
+                    ->selectRaw('DATE(created_at) as sale_date, COALESCE(SUM(total_net), 0) as total')
+                    ->groupBy('sale_date')
+                    ->pluck('total', 'sale_date');
+                $dailyData = $dailyLabels->map(fn($date) => (float) ($dailyTotals[$date] ?? 0));
 
                 // WEEKLY (This + Last 2 weeks)
                 $weeklyLabels = ['This Week', 'Last Week', '2 Weeks Ago'];
@@ -108,16 +112,15 @@ class HomeController extends Controller
                 // MONTHLY (Jan → Current month)
                 $months = range(1, \Carbon\Carbon::now()->month);
                 $monthLabels = collect($months)->map(fn($m) => \Carbon\Carbon::create()->month($m)->format('F'));
-                $monthlyData = collect($months)->map(function ($month) use ($canAllSales, $userId, $branchId) {
-                    $q = DB::table('sales')
-                        ->whereMonth('created_at', $month)
-                        ->whereYear('created_at', \Carbon\Carbon::now()->year)
-                        ->when($branchId, fn($sq) => $sq->where('branch_id', $branchId));
-                    if (!$canAllSales) {
-                        $q->where('user_id', $userId);
-                    }
-                    return $q->sum('total_net');
-                });
+                // one grouped query instead of one query per month
+                $monthlyTotals = DB::table('sales')
+                    ->whereYear('created_at', \Carbon\Carbon::now()->year)
+                    ->when($branchId, fn($sq) => $sq->where('branch_id', $branchId))
+                    ->when(!$canAllSales, fn($sq) => $sq->where('user_id', $userId))
+                    ->selectRaw('MONTH(created_at) as sale_month, COALESCE(SUM(total_net), 0) as total')
+                    ->groupBy('sale_month')
+                    ->pluck('total', 'sale_month');
+                $monthlyData = collect($months)->map(fn($month) => (float) ($monthlyTotals[$month] ?? 0));
 
                 $salesChartStats = [
                     'daily' => [
@@ -140,14 +143,18 @@ class HomeController extends Controller
             if (!$isRestaurantBranch && Auth::user()->can('purchases.view')) {
                 // DAILY
                 $purchaseDailyLabels = collect(range(6, 0))->map(fn($i) => Carbon::today()->subDays($i)->format('Y-m-d'));
+                $purchaseDailyTotals = DB::table('purchases')
+                    ->whereBetween('created_at', [
+                        Carbon::today()->subDays(6)->startOfDay(),
+                        Carbon::today()->endOfDay(),
+                    ])
+                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                    ->selectRaw('DATE(created_at) as purchase_date, COALESCE(SUM(net_amount), 0) as total')
+                    ->groupBy('purchase_date')
+                    ->pluck('total', 'purchase_date');
                 $purchaseDailySeries = [[
                     'name' => 'Purchases',
-                    'data' => $purchaseDailyLabels->map(function ($date) use ($branchId) {
-                        return DB::table('purchases')
-                            ->whereDate('created_at', $date)
-                            ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                            ->sum('net_amount');
-                    })
+                    'data' => $purchaseDailyLabels->map(fn($date) => (float) ($purchaseDailyTotals[$date] ?? 0))
                 ]];
 
                 // WEEKLY
@@ -167,15 +174,15 @@ class HomeController extends Controller
                 // MONTHLY
                 $months = range(1, Carbon::now()->month);
                 $purchaseMonthLabels = collect($months)->map(fn($m) => Carbon::create()->month($m)->format('F'));
+                $purchaseMonthlyTotals = DB::table('purchases')
+                    ->whereYear('created_at', Carbon::now()->year)
+                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                    ->selectRaw('MONTH(created_at) as purchase_month, COALESCE(SUM(net_amount), 0) as total')
+                    ->groupBy('purchase_month')
+                    ->pluck('total', 'purchase_month');
                 $purchaseMonthlySeries = [[
                     'name' => 'Purchases',
-                    'data' => collect($months)->map(function ($month) use ($branchId) {
-                        return DB::table('purchases')
-                            ->whereMonth('created_at', $month)
-                            ->whereYear('created_at', Carbon::now()->year)
-                            ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                            ->sum('net_amount');
-                    })
+                    'data' => collect($months)->map(fn($month) => (float) ($purchaseMonthlyTotals[$month] ?? 0))
                 ]];
 
                 $purchaseChartStats = [
@@ -521,23 +528,27 @@ class HomeController extends Controller
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                     ->sum('cash') ?? 0);
 
-                // 3. Riders Stats
-                $totalRiders = \Illuminate\Support\Facades\Schema::hasTable('riders')
-                    ? DB::table('riders')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->count()
-                    : 0;
+                // 3. Riders Stats (single query + cached table check)
+                $hasRiders = \Illuminate\Support\Facades\Schema::hasTable('riders');
+                $riderStatsRow = $hasRiders
+                    ? DB::table('riders')
+                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END), 0) as active_count')
+                        ->first()
+                    : null;
+                $totalRiders = (int) ($riderStatsRow->total_count ?? 0);
+                $activeRiders = (int) ($riderStatsRow->active_count ?? 0);
 
-                $activeRiders = \Illuminate\Support\Facades\Schema::hasTable('riders')
-                    ? DB::table('riders')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->where('is_active', 1)->count()
-                    : 0;
-
-                // 4. Tables Stats
-                $totalTables = \Illuminate\Support\Facades\Schema::hasTable('restaurant_tables')
-                    ? DB::table('restaurant_tables')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->count()
-                    : 0;
-
-                $occupiedTables = \Illuminate\Support\Facades\Schema::hasTable('restaurant_tables')
-                    ? DB::table('restaurant_tables')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->where('status', 'occupied')->count()
-                    : 0;
+                // 4. Tables Stats (single query + cached table check)
+                $hasRestaurantTables = \Illuminate\Support\Facades\Schema::hasTable('restaurant_tables');
+                $tableStatsRow = $hasRestaurantTables
+                    ? DB::table('restaurant_tables')
+                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->selectRaw("COUNT(*) as total_count, COALESCE(SUM(CASE WHEN status = 'occupied' THEN 1 ELSE 0 END), 0) as occupied_count")
+                        ->first()
+                    : null;
+                $totalTables = (int) ($tableStatsRow->total_count ?? 0);
+                $occupiedTables = (int) ($tableStatsRow->occupied_count ?? 0);
 
                 $availableTables = max(0, $totalTables - $occupiedTables);
                 $tableOccupancyRate = $totalTables > 0 ? round(($occupiedTables / $totalTables) * 100) : 0;

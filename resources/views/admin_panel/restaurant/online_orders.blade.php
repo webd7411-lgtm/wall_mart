@@ -749,7 +749,6 @@
     <source src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" type="audio/mpeg">
 </audio>
 
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
     let lastKnownOrderId = {{ $latestOrderId }};
     let refreshSeconds = 15;

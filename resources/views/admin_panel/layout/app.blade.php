@@ -527,20 +527,13 @@
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
 
-    <link rel="stylesheet" href="{{ asset('assets/css/owl.carousel.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/owl.theme.default.min.css') }}">
+    {{-- Unused plugin styles removed for faster page load (owl, metis, slicknav, amcharts, morris, c3) --}}
     {{-- <link rel="stylesheet" href="{{ asset('assets/css/font-awesome.min.css') }}"> --}}
     {{-- <link rel="stylesheet" href="{{ asset('assets/css/themify-icons.css') }}"> --}}
     {{-- <link rel="stylesheet" href="{{ asset('assets/css/ionicons.min.css') }}"> --}}
     {{-- <link rel="stylesheet" href="{{ asset('assets/css/et-line.css') }}"> --}}
     {{-- <link rel="stylesheet" href="{{ asset('assets/css/feather.css') }}"> --}}
     <link rel="stylesheet" href="{{ asset('assets/css/flag-icon.min.css') }}">
-    <script src="{{ asset('assets/js/modernizr-2.8.3.min.js') }}"></script>
-    <link rel="stylesheet" href="{{ asset('assets/css/metisMenu.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/slicknav.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/vendors/am-charts/css/am-charts.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/vendors/charts/morris-bundle/morris.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/vendors/charts/c3charts/c3.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendors/data-table/css/jquery.dataTables.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendors/data-table/css/dataTables.bootstrap4.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendors/data-table/css/responsive.bootstrap.min.css') }}">
@@ -1189,7 +1182,8 @@
         }
     </style>
 
-    @vite(['resources/js/app.js'])
+    {{-- Vite bundle (Alpine/axios/Tailwind) removed: the admin panel does not use
+         Alpine components or axios, so loading it only slowed every page down. --}}
 </head>
 
 <body>
@@ -2192,45 +2186,17 @@
     <!-- bootstrap 4 js -->
     <script src="{{ asset('assets/js/popper.min.js') }}"></script>
     <script src="{{ asset('assets/js/bootstrap.min.js') }}"></script>
-    <!-- Owl Carousel Js -->
-    <script src="{{ asset('assets/js/owl.carousel.min.js') }}"></script>
-    <!-- Metis Menu Js -->
-    <script src="{{ asset('assets/js/metisMenu.min.js') }}"></script>
-    <!-- SlimScroll Js -->
-    <script src="{{ asset('assets/js/jquery.slimscroll.min.js') }}"></script>
-    <!-- Slick Nav -->
-    <script src="{{ asset('assets/js/jquery.slicknav.min.js') }}"></script>
+    {{-- Unused plugin JS removed for faster page load (owl, metis, slimscroll, slicknav,
+         amcharts/world maps, morris, Chart.bundle, c3/d3, duplicate dataTables, sparkline).
+         Charts are loaded only on pages that need them. --}}
 
-    <!-- start amchart js -->
-    <script src="{{ asset('assets/vendors/am-charts/js/ammap.js') }}"></script>
-    <script src="{{ asset('assets/vendors/am-charts/js/worldLow.js') }}"></script>
-    <script src="{{ asset('assets/vendors/am-charts/js/continentsLow.js') }}"></script>
-    <script src="{{ asset('assets/vendors/am-charts/js/light.js') }}"></script>
-    <!-- maps js -->
-    <script src="{{ asset('assets/js/am-maps.js') }}"></script>
-
-    <!-- Morris Chart -->
-    <script src="{{ asset('assets/vendors/charts/morris-bundle/raphael.min.js') }}"></script>
-    <script src="{{ asset('assets/vendors/charts/morris-bundle/morris.js') }}"></script>
-
-    <!-- Chart Js -->
-    <script src="{{ asset('assets/vendors/charts/charts-bundle/Chart.bundle.js') }}"></script>
-
-    <!-- C3 Chart -->
-    <script src="{{ asset('assets/vendors/charts/c3charts/c3.min.js') }}"></script>
-    <script src="{{ asset('assets/vendors/charts/c3charts/d3-5.4.0.min.js') }}"></script>
-
-    <!-- Data Table js -->
-    <script src="{{ asset('assets/vendors/data-table/js/jquery.dataTables.js') }}"></script>
+    <!-- Data Table js (minified only) -->
     <script src="{{ asset('assets/vendors/data-table/js/jquery.dataTables.min.js') }}"></script>
     <script src="{{ asset('assets/vendors/data-table/js/dataTables.bootstrap4.min.js') }}"></script>
     <script src="{{ asset('assets/vendors/data-table/js/dataTables.responsive.min.js') }}"></script>
     <script src="{{ asset('assets/vendors/data-table/js/responsive.bootstrap.min.js') }}"></script>
 
-    <!-- Sparkline Chart -->
-    <script src="{{ asset('assets/vendors/charts/sparkline/jquery.sparkline.js') }}"></script>
-
-    <!-- Home Script -->
+    <!-- Home Script (DataTable bootstrap + misc helpers) -->
     <script src="{{ asset('assets/js/home.js') }}"></script>
 
     <!-- Main Js -->

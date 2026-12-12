@@ -2,13 +2,13 @@
 
 @section('content')
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    /* System font stack instead of a blocking Google Fonts import (faster first paint) */
 
     /* =============================================
        ROOT & BASE
     ============================================= */
     :root {
-        --f: 'Inter', sans-serif;
+        --f: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
         --bg: #f1f5f9;
         --card: #ffffff;
         --border: #e2e8f0;
@@ -1211,7 +1211,7 @@
 
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{{ asset('assets/vendors/chartjs/chart.umd.min.js') }}"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 

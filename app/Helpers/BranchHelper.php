@@ -8,6 +8,12 @@ use Illuminate\Support\Facades\Auth;
 class BranchHelper
 {
     /**
+     * Per-request cache so the same branch is not queried many times.
+     */
+    protected static ?Branch $activeBranch = null;
+    protected static $availableBranches = null;
+
+    /**
      * The single branch this system runs on (restaurant only mode).
      */
     public static function fixedBranchId(): int
@@ -38,7 +44,11 @@ class BranchHelper
      */
     public static function getActiveBranch(): ?Branch
     {
-        return Branch::find(static::fixedBranchId());
+        if (static::$activeBranch === null) {
+            static::$activeBranch = Branch::find(static::fixedBranchId());
+        }
+
+        return static::$activeBranch;
     }
 
     /**
@@ -47,7 +57,11 @@ class BranchHelper
      */
     public static function getAvailableBranches()
     {
-        return Branch::where('id', static::fixedBranchId())->get();
+        if (static::$availableBranches === null) {
+            static::$availableBranches = Branch::where('id', static::fixedBranchId())->get();
+        }
+
+        return static::$availableBranches;
     }
 
     /**

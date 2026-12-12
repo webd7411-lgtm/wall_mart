@@ -1377,20 +1377,570 @@
             margin: 10px auto !important;
         }
     }
+    /* =========================================================
+       NATIVE MOBILE APP SHELL OVERRIDES (< 992px)
+       Single top header + fixed bottom tab bar + internally
+       scrollable menu/cart panels. Nothing is clipped.
+       ========================================================= */
+    @media (max-width: 991px) {
+        html, body {
+            height: 100% !important;
+            overflow: hidden !important;
+            background: #eef2f7 !important;
+        }
+
+        .container-scroller {
+            height: 100vh !important;
+            height: 100dvh !important;
+            overflow: hidden !important;
+        }
+
+        /* One app header only: hide the global admin navbar on POS */
+        .rt_nav_header.horizontal-layout {
+            display: none !important;
+        }
+
+        .app-page-body {
+            display: flex !important;
+            flex-direction: column !important;
+            height: 100vh !important;
+            height: 100dvh !important;
+            min-height: 0 !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            overflow: hidden !important;
+        }
+
+        /* App header */
+        .mobile-app-header {
+            display: block !important;
+            position: relative !important;
+            top: auto !important;
+            flex: 0 0 auto !important;
+            background: #ffffff !important;
+            border-bottom: 1px solid #e2e8f0 !important;
+            padding: 8px 12px 10px !important;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+            z-index: 1035 !important;
+        }
+
+        .mobile-header-brand-row {
+            margin-bottom: 8px !important;
+            gap: 6px !important;
+        }
+
+        .mobile-brand-title {
+            gap: 5px !important;
+            font-size: 0.9rem !important;
+        }
+
+        .m-header-menu-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #0f172a;
+            font-size: 1rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .m-header-menu-btn:active {
+            background: #e2e8f0;
+            transform: scale(0.95);
+        }
+
+        .mobile-app-header .rms-pos-badge {
+            font-size: 0.6rem !important;
+            padding: 2px 5px !important;
+        }
+
+        .mobile-app-header .btn {
+            padding-top: 6px !important;
+            padding-bottom: 6px !important;
+            border-radius: 9px !important;
+        }
+
+        .mobile-mode-segmented {
+            padding: 4px !important;
+            border-radius: 12px !important;
+            gap: 4px !important;
+        }
+
+        .m-seg-btn {
+            padding: 9px 4px !important;
+            font-size: 0.79rem !important;
+            border-radius: 9px !important;
+        }
+
+        /* Main flexible app region: fills everything between header and tab bar */
+        .rest-pos-container {
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            height: auto !important;
+            min-height: 0 !important;
+            padding: 8px 10px calc(66px + env(safe-area-inset-bottom)) 10px !important;
+            gap: 0 !important;
+            overflow: hidden !important;
+        }
+
+        .rest-main-split {
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            height: auto !important;
+            min-height: 0 !important;
+            gap: 0 !important;
+            overflow: hidden !important;
+        }
+
+        .rest-menu-panel,
+        .rest-cart-panel {
+            flex: 1 1 auto !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: hidden !important;
+            border-radius: 14px !important;
+        }
+
+        .rest-menu-panel {
+            padding: 10px 10px 8px 10px !important;
+        }
+
+        /* Search above, category chips on their own horizontal scroller */
+        .rest-search-row {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 8px !important;
+            margin-bottom: 8px !important;
+            flex: 0 0 auto !important;
+        }
+
+        .rest-search-row .input-group {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            flex-shrink: 1 !important;
+        }
+
+        .rest-search-row .input-group .form-control {
+            height: 42px !important;
+            font-size: 16px !important;
+            border-radius: 0 10px 10px 0 !important;
+        }
+
+        .rest-search-row .input-group-text {
+            border-radius: 10px 0 0 10px !important;
+            padding: 0 12px !important;
+        }
+
+        .rest-category-bar {
+            flex: 0 0 auto !important;
+            width: 100% !important;
+            padding: 0 0 2px 0 !important;
+            gap: 7px !important;
+            -webkit-overflow-scrolling: touch !important;
+            overscroll-behavior-x: contain;
+        }
+
+        .category-chip {
+            padding: 8px 14px !important;
+            font-size: 0.79rem !important;
+            border-radius: 20px !important;
+        }
+
+        .rest-products-grid {
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            grid-template-columns: 1fr !important;
+            gap: 8px !important;
+            padding: 2px 2px 8px 2px !important;
+        }
+
+        .product-food-card {
+            min-height: 76px !important;
+            padding: 10px 12px !important;
+            border-radius: 12px !important;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05) !important;
+        }
+
+        .food-card-thumb {
+            width: 60px !important;
+            height: 60px !important;
+            border-radius: 11px !important;
+        }
+
+        .food-card-title {
+            font-size: 0.9rem !important;
+            white-space: normal !important;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .food-card-price {
+            font-size: 0.92rem !important;
+        }
+
+        .btn-card-options {
+            padding: 5px 11px !important;
+            font-size: 0.74rem !important;
+            border-radius: 7px !important;
+        }
+
+        /* Cart panel behaves like a native order screen */
+        .rest-cart-panel {
+            flex-direction: column !important;
+        }
+
+        .rest-cart-header {
+            flex: 0 0 auto !important;
+            padding: 11px 12px !important;
+        }
+
+        .rest-cart-header .cart-title {
+            font-size: 0.92rem !important;
+            gap: 6px !important;
+        }
+
+        .mobile-back-to-menu-btn {
+            padding: 6px 10px !important;
+            font-size: 0.76rem !important;
+            margin-right: 2px !important;
+        }
+
+        .cart-target-bar {
+            flex: 0 0 auto !important;
+            padding: 8px 10px !important;
+            gap: 6px !important;
+        }
+
+        .btn-target-pill {
+            font-size: 0.75rem !important;
+            padding: 5px 9px !important;
+        }
+
+        .rest-cart-items {
+            flex: 1 1 0 !important;
+            min-height: 70px !important;
+            padding: 8px !important;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .cart-order-row {
+            padding: 8px !important;
+            border-radius: 10px !important;
+        }
+
+        .cart-row-thumb {
+            width: 46px !important;
+            height: 46px !important;
+        }
+
+        .cart-row-item-title {
+            max-width: 150px !important;
+            font-size: 0.85rem !important;
+        }
+
+        .btn-cart-stepper {
+            width: 30px !important;
+            height: 30px !important;
+            font-size: 0.92rem !important;
+            border-radius: 7px !important;
+        }
+
+        .cart-stepper-val {
+            min-width: 22px !important;
+            font-size: 0.86rem !important;
+        }
+
+        .cart-row-trash-btn {
+            font-size: 0.95rem !important;
+            padding: 6px !important;
+        }
+
+        .rest-cart-footer {
+            flex: 0 1 auto !important;
+            max-height: 58% !important;
+            min-height: 0 !important;
+            padding: 8px 10px !important;
+            overflow: hidden !important;
+        }
+
+        .cart-footer-config {
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            overflow-y: auto !important;
+            padding-right: 3px !important;
+            overscroll-behavior: contain;
+        }
+
+        .cart-footer-pinned {
+            flex: 0 0 auto !important;
+            padding-top: 6px !important;
+        }
+
+        .cart-total-lbl {
+            font-size: 1.05rem !important;
+        }
+
+        .cart-total-val {
+            font-size: 1.45rem !important;
+        }
+
+        /* Action buttons: readable, thumb sized, never wrapped mid-label */
+        #btnGroupStandard,
+        #btnGroupDelivery {
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+        }
+
+        #btnGroupStandard .btn-kot-red,
+        #btnGroupStandard .btn-bill-blue {
+            flex: 1 1 calc(50% - 3px) !important;
+            min-height: 46px !important;
+            font-size: 0.82rem !important;
+            padding: 8px 6px !important;
+            white-space: nowrap;
+        }
+
+        #btnGroupStandard .btn-pay-green {
+            flex: 1 1 100% !important;
+            min-height: 50px !important;
+            font-size: 0.92rem !important;
+            padding: 10px 8px !important;
+            white-space: nowrap;
+        }
+
+        #btnGroupDelivery .btn-delivery-dispatch {
+            flex: 1 1 100% !important;
+            min-height: 48px !important;
+            font-size: 0.84rem !important;
+        }
+
+        #btnGroupDelivery .btn-kot-red,
+        #btnGroupDelivery .btn-pay-green {
+            flex: 1 1 calc(50% - 3px) !important;
+            min-height: 44px !important;
+            font-size: 0.82rem !important;
+            max-width: none !important;
+        }
+
+        /* Keyboard shortcut hints are pointless on touch devices */
+        .cart-action-btn-row .mode-kbd {
+            display: none !important;
+        }
+
+        /* Floating checkout capsule above the tab bar */
+        .mobile-floating-checkout {
+            bottom: calc(70px + env(safe-area-inset-bottom)) !important;
+        }
+
+        /* Fixed bottom tab bar with iPhone safe-area support */
+        .m-bottom-app-bar {
+            height: calc(60px + env(safe-area-inset-bottom)) !important;
+            padding-bottom: env(safe-area-inset-bottom) !important;
+        }
+
+        .m-bar-tab {
+            font-size: 0.68rem !important;
+            gap: 3px !important;
+        }
+
+        .m-bar-tab i {
+            font-size: 1.12rem !important;
+        }
+
+        /* Running orders drawer: full height, safe-area aware */
+        .running-orders-drawer {
+            height: 100vh !important;
+            height: 100dvh !important;
+            max-width: 94vw !important;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .ro-drawer-footer {
+            padding-bottom: calc(7px + env(safe-area-inset-bottom)) !important;
+        }
+
+        /* All modals become native bottom sheets */
+        .modal {
+            z-index: 1000001 !important;
+        }
+
+        .modal-backdrop {
+            z-index: 1000000 !important;
+        }
+
+        .modal-dialog {
+            z-index: 1000002 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: 100% !important;
+            margin: 0 !important;
+            display: flex !important;
+            align-items: flex-end !important;
+        }
+
+        /* SweetAlert must sit above the POS order drawer too */
+        .swal2-container {
+            z-index: 1000003 !important;
+        }
+
+        .modal-dialog-centered {
+            min-height: 100% !important;
+        }
+
+        .modal-content {
+            width: 100% !important;
+            border-radius: 18px 18px 0 0 !important;
+            max-height: 92vh !important;
+            max-height: 92dvh !important;
+            overflow-y: auto !important;
+            overscroll-behavior: contain;
+        }
+
+        .modal-body {
+            padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+        }
+    }
+
+    /* Tablets / landscape phones: use two comfortable product columns */
+    @media (min-width: 600px) and (max-width: 991px) {
+        .rest-products-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+    }
+
+    /* Keep the whole header inside narrow phones (360px and below) */
+    @media (max-width: 380px) {
+        .mobile-brand-title .text-truncate {
+            max-width: 88px !important;
+        }
+
+        .mobile-brand-title {
+            font-size: 0.84rem !important;
+        }
+
+        .m-rider-label {
+            display: none;
+        }
+
+        .mobile-app-header .btn {
+            padding-left: 8px !important;
+            padding-right: 8px !important;
+        }
+    }
+
+    /* Compact landscape phones */
+    @media (max-width: 991px) and (orientation: landscape) {        .mobile-app-header {
+            padding-top: 5px !important;
+            padding-bottom: 6px !important;
+        }
+
+        .mobile-header-brand-row {
+            margin-bottom: 5px !important;
+        }
+
+        .m-header-menu-btn {
+            width: 32px;
+            height: 32px;
+        }
+
+        .m-seg-btn {
+            padding-top: 6px !important;
+            padding-bottom: 6px !important;
+        }
+
+        .rest-pos-container {
+            padding-top: 6px !important;
+            padding-bottom: calc(58px + env(safe-area-inset-bottom)) !important;
+        }
+
+        .m-bottom-app-bar {
+            height: calc(54px + env(safe-area-inset-bottom)) !important;
+        }
+
+        /* Short landscape screens scroll the whole order panel instead of
+           squeezing the item list and cutting the action buttons. */
+        .rest-cart-panel {
+            overflow-y: auto !important;
+            overscroll-behavior: contain;
+        }
+
+        .rest-cart-items {
+            flex: 0 0 auto !important;
+            min-height: 110px !important;
+            max-height: 180px !important;
+        }
+
+        .rest-cart-footer {
+            flex: 0 0 auto !important;
+            max-height: none !important;
+            overflow: visible !important;
+        }
+
+        .cart-footer-config {
+            flex: 0 0 auto !important;
+            max-height: none !important;
+            overflow: visible !important;
+        }
+
+        #btnGroupStandard,
+        #btnGroupDelivery {
+            flex-wrap: nowrap !important;
+        }
+
+        #btnGroupStandard .btn-kot-red,
+        #btnGroupStandard .btn-bill-blue,
+        #btnGroupStandard .btn-pay-green,
+        #btnGroupDelivery .btn-kot-red,
+        #btnGroupDelivery .btn-pay-green {
+            flex: 1 1 0 !important;
+            min-height: 44px !important;
+        }
+
+        #btnGroupDelivery .btn-delivery-dispatch {
+            flex: 1.5 1 0 !important;
+            min-height: 44px !important;
+        }
+    }
 </style>
 
 <!-- MOBILE NATIVE APP HEADER (< 992px) -->
 <div class="mobile-app-header d-lg-none">
     <div class="mobile-header-brand-row">
-        <div class="mobile-brand-title">
-            <span class="text-danger"><i class="fas fa-utensils"></i></span>
-            <span class="text-truncate" style="max-width: 160px;">{{ $branch->name ?? 'Munch Fried Chicken' }}</span>
-            <span class="rms-pos-badge">RMS</span>
+        <div class="d-flex align-items-center gap-2" style="min-width: 0; flex: 1 1 auto;">
+            <button type="button" class="m-header-menu-btn" onclick="jQuery('#openMobileDrawerBtn').trigger('click')" aria-label="Open Navigation Menu">
+                <i class="fas fa-bars"></i>
+            </button>
+            <div class="mobile-brand-title">
+                <span class="text-danger"><i class="fas fa-utensils"></i></span>
+                <span class="text-truncate" style="max-width: 128px;">{{ $branch->name ?? 'Munch Fried Chicken' }}</span>
+                <span class="rms-pos-badge">RMS</span>
+            </div>
         </div>
 
-        <div class="d-flex align-items-center gap-1">
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
             <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="openQuickRiderModal()" style="font-size: 0.72rem; border-radius: 6px;">
-                <i class="fas fa-motorcycle"></i> + Rider
+                <i class="fas fa-motorcycle"></i> <span class="m-rider-label">+ Rider</span>
             </button>
             <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="toggleRunningOrdersSidebar()" style="font-size: 0.72rem; border-radius: 6px;">
                 <i class="fas fa-clock"></i> <span id="mHeaderActiveCount">{{ count($runningOrders) }}</span>
@@ -1550,7 +2100,7 @@
             </div>
 
             <!-- Search & Categories Bar -->
-            <div class="d-flex align-items-center gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2 mb-2 rest-search-row">
                 <div class="input-group input-group-sm" style="max-width: 290px; min-width: 150px; flex-shrink: 0;">
                     <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
                     <input type="text" class="form-control border-start-0 fw-bold" id="menuSearchInput" placeholder="Dish / Code (e.g. 2*burger) [Enter]" autocomplete="off">

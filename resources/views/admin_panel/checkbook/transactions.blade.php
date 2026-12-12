@@ -337,7 +337,6 @@
 
 @section('js')
     <script src="{{ asset('assets/js/flatpickr.js') }}"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         $(document).ready(function() {
             // Toggle custom date range
