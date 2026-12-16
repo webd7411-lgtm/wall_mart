@@ -354,6 +354,7 @@
             border-color: #2563eb !important;
             box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1) !important;
         }
+    </style>
     <style>
         /* 💎 SCREENSHOT POS 3-COLUMN LAYOUT SYSTEM 💎 */
         .pos-product-card {
@@ -486,6 +487,36 @@
         .btn-save-complete:hover {
             background: #059669 !important;
             transform: translateY(-1px);
+        }
+        @media (max-width: 991.98px) {
+            .minw-350 {
+                width: 100% !important;
+                min-width: 100% !important;
+            }
+            .d-flex.gap-2.align-items-start,
+            .d-flex.gap-3.align-items-start {
+                flex-direction: column !important;
+            }
+            .form-control,
+            .form-select,
+            .select2-container--default .select2-selection--single {
+                height: 36px !important;
+                font-size: 0.85rem !important;
+            }
+            .sales-table tbody .form-control,
+            .sales-table tbody .form-select {
+                height: 34px !important;
+                font-size: 0.8rem !important;
+            }
+            .bottom-summary-strip {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 10px 12px;
+            }
+            .btn-save-complete {
+                width: 100%;
+                padding: 11px 16px !important;
+            }
         }
     </style>
 

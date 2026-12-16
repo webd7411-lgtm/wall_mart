@@ -21,9 +21,43 @@ use Illuminate\Support\Facades\DB;
 class PurchaseController extends Controller
 {
     /** Keep stocks table in sync for a (branch,warehouse,product) */
-    /** Keep warehouse_stocks table in sync for a (warehouse,product) */
-    private function upsertStocks(int $productId, float $qtyPiecesDelta, int $branchId, int $warehouseId): void
+    /** Keep warehouse_stocks (or shop_stocks for restaurant) in sync */
+    private function upsertStocks(int $productId, float $qtyPiecesDelta, int $branchId, int $warehouseId, ?int $supplierId = null, ?string $billNo = null, ?int $refId = null): void
     {
+        if (\App\Helpers\BranchHelper::isRestaurantBranch()) {
+            if (abs($qtyPiecesDelta) < 0.0001) {
+                return;
+            }
+            $restBranchId = \App\Helpers\BranchHelper::getActiveBranchId();
+            $shopStock = app(\App\Services\ShopStockService::class);
+            if ($qtyPiecesDelta > 0) {
+                $shopStock->addStock(
+                    $restBranchId,
+                    $productId,
+                    $qtyPiecesDelta,
+                    'SHOP_STOCK_IN',
+                    $refId,
+                    'Purchase Stock In',
+                    $supplierId,
+                    $billNo
+                );
+            } else {
+                $shopStock->deductStock(
+                    $restBranchId,
+                    $productId,
+                    abs($qtyPiecesDelta),
+                    'SHOP_PURCHASE_ROLLBACK',
+                    $refId,
+                    'Purchase Rollback / Edit / Delete',
+                    true,
+                    $supplierId,
+                    $billNo
+                );
+            }
+
+            return;
+        }
+
         // We ignore $branchId as WarehouseStock is warehouse-specific
         $stock = \App\Models\WarehouseStock::where('warehouse_id', $warehouseId)
             ->where('product_id', $productId)
@@ -307,9 +341,15 @@ class PurchaseController extends Controller
                 ? 'PUR-'.str_pad(((int) preg_replace('/[^0-9]/', '', $lastInvoice)) + 1, 3, '0', STR_PAD_LEFT)
                 : 'PUR-001';
 
+            $isRestaurant = \App\Helpers\BranchHelper::isRestaurantBranch();
+            $purchaseBranchId = $isRestaurant ? \App\Helpers\BranchHelper::getActiveBranchId() : 1;
+            $purchaseWarehouseId = $isRestaurant
+                ? (int) (Warehouse::query()->orderBy('id')->value('id') ?? 1)
+                : 1;
+
             $purchase = Purchase::create([
-                'branch_id' => 1,
-                'warehouse_id' => 1, // Default warehouse
+                'branch_id' => $purchaseBranchId,
+                'warehouse_id' => $purchaseWarehouseId, // Default warehouse
                 'vendor_id' => $vendorId,
                 'purchase_date' => now(),
                 'invoice_no' => $nextInvoice,
@@ -502,6 +542,7 @@ class PurchaseController extends Controller
 
         $branchId = $purchase->branch_id;
         $warehouseId = $purchase->warehouse_id;
+        $isRestaurant = \App\Helpers\BranchHelper::isRestaurantBranch();
 
         // Check for Gatepass link (if linked, no stock movement needed usually, logic from store method)
         $hasGatepass = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->exists();
@@ -535,22 +576,32 @@ class PurchaseController extends Controller
                     $baseQty = ((float) $item->qty) * $convFactor;
                 }
 
-                // movements (+)
-                $movRows[] = [
-                    'product_id' => $item->product_id,
-                    'type' => 'in',
-                    'qty' => $baseQty,
-                    'ref_type' => 'PURCHASE',
-                    'ref_id' => $purchase->id,
-                    'note' => 'Purchase Confirmed',
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ];
-                // stocks
-                $this->upsertStocks($item->product_id, +$baseQty, $branchId, $warehouseId);
+                if (! $isRestaurant) {
+                    // movements (+)
+                    $movRows[] = [
+                        'product_id' => $item->product_id,
+                        'type' => 'in',
+                        'qty' => $baseQty,
+                        'ref_type' => 'PURCHASE',
+                        'ref_id' => $purchase->id,
+                        'note' => 'Purchase Confirmed',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ];
+                }
+                // stocks (restaurant mode logs shop movement inside ShopStockService)
+                $this->upsertStocks(
+                    $item->product_id,
+                    +$baseQty,
+                    $branchId,
+                    $warehouseId,
+                    $purchase->vendor_id,
+                    $purchase->invoice_no,
+                    $purchase->id
+                );
             }
 
-            if (! empty($movRows)) {
+            if (! $isRestaurant && ! empty($movRows)) {
                 DB::table('stock_movements')->insert($movRows);
             }
         }
@@ -760,7 +811,9 @@ class PurchaseController extends Controller
                 ? 'PUR-'.str_pad(((int) preg_replace('/[^0-9]/', '', $lastInvoice)) + 1, 3, '0', STR_PAD_LEFT)
                 : 'PUR-001';
 
-            $branchId = (int) ($validated['branch_id'] ?? 1);                 // ✅ use real branch
+            $branchId = \App\Helpers\BranchHelper::isRestaurantBranch()
+                ? \App\Helpers\BranchHelper::getActiveBranchId()
+                : (int) ($validated['branch_id'] ?? 1);
             $warehouseId = (int) $validated['warehouse_id'];
 
             // Status Logic
@@ -1306,7 +1359,10 @@ class PurchaseController extends Controller
             $purchase = Purchase::with('items')->findOrFail($id);
             $oldNetAmount = $purchase->net_amount;
 
-            $branchId = (int) ($validated['branch_id'] ?? $purchase->branch_id ?? 1);
+            $isRestaurant = \App\Helpers\BranchHelper::isRestaurantBranch();
+            $branchId = $isRestaurant
+                ? \App\Helpers\BranchHelper::getActiveBranchId()
+                : (int) ($validated['branch_id'] ?? $purchase->branch_id ?? 1);
             $warehouseId = (int) ($validated['warehouse_id'] ?? $purchase->warehouse_id);
 
             // Map old totals per product for Stock Delta Logic
@@ -1438,20 +1494,30 @@ class PurchaseController extends Controller
                     $type = $delta > 0 ? 'in' : 'out';
                     $qty = abs($delta);
 
-                    $movs[] = [
-                        'product_id' => (int) $pid,
-                        'type' => $type,
-                        'qty' => $qty,
-                        'ref_type' => 'PURCHASE_EDIT',
-                        'ref_id' => $purchase->id,
-                        'note' => 'Purchase edit delta',
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
+                    if (! $isRestaurant) {
+                        $movs[] = [
+                            'product_id' => (int) $pid,
+                            'type' => $type,
+                            'qty' => $qty,
+                            'ref_type' => 'PURCHASE_EDIT',
+                            'ref_id' => $purchase->id,
+                            'note' => 'Purchase edit delta',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
 
-                    $this->upsertStocks((int) $pid, ($type === 'in' ? +$qty : -$qty), $branchId, $warehouseId);
+                    $this->upsertStocks(
+                        (int) $pid,
+                        ($type === 'in' ? +$qty : -$qty),
+                        $branchId,
+                        $warehouseId,
+                        $purchase->vendor_id,
+                        $purchase->invoice_no,
+                        $purchase->id
+                    );
                 }
-                if (! empty($movs)) {
+                if (! $isRestaurant && ! empty($movs)) {
                     DB::table('stock_movements')->insert($movs);
                 }
             }
@@ -1506,6 +1572,7 @@ class PurchaseController extends Controller
 
             $branchId = (int) ($purchase->branch_id ?? 1);
             $warehouseId = (int) ($purchase->warehouse_id);
+            $isRestaurant = \App\Helpers\BranchHelper::isRestaurantBranch();
 
             // linked to gatepass? then NO stock changes
             $isLinkedToGatepass = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->exists();
@@ -1518,22 +1585,32 @@ class PurchaseController extends Controller
                     $pid = (int) $it->product_id;
                     $qty = (float) $it->qty;
 
-                    $movs[] = [
-                        'product_id' => $pid,
-                        'type' => 'out',
-                        'qty' => $qty,
-                        'ref_type' => 'PURCHASE_DELETE',
-                        'ref_id' => $purchase->id,
-                        'note' => 'Delete purchase (reverse)',
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
+                    if (! $isRestaurant) {
+                        $movs[] = [
+                            'product_id' => $pid,
+                            'type' => 'out',
+                            'qty' => $qty,
+                            'ref_type' => 'PURCHASE_DELETE',
+                            'ref_id' => $purchase->id,
+                            'note' => 'Delete purchase (reverse)',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
 
                     // stocks rollback
-                    $this->upsertStocks($pid, -$qty, $branchId, $warehouseId);
+                    $this->upsertStocks(
+                        $pid,
+                        -$qty,
+                        $branchId,
+                        $warehouseId,
+                        $purchase->vendor_id,
+                        $purchase->invoice_no,
+                        $purchase->id
+                    );
                 }
 
-                if (! empty($movs)) {
+                if (! $isRestaurant && ! empty($movs)) {
                     DB::table('stock_movements')->insert($movs);
                 }
             }
@@ -1823,53 +1900,67 @@ class PurchaseController extends Controller
                     } catch (\Exception $e) {}
                 }
 
-                // Update Stock (DECREMENT)
-                $stock = WarehouseStock::where('warehouse_id', $validated['warehouse_id'])
-                    ->where('product_id', $productId)
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($stock) {
-                    $product = Product::find($productId); // Ensure fresher product data
-                    $ppbVal = $product->pieces_per_box > 0 ? $product->pieces_per_box : 1;
-                    
-                    // Use total_pieces as primary source of truth to avoid losing loose pieces, fallback only if zero
-                    $currentTotalPieces = $stock->total_pieces;
-                    if ($currentTotalPieces == 0 && $stock->quantity > 0) {
-                        $currentTotalPieces = $stock->quantity * $ppbVal;
-                    }
-                    
-                    // Subtract Return Qty (Pieces)
-                    $newTotalPieces = max(0, $currentTotalPieces - $stockQty);
-                    
-                    $stock->total_pieces = $newTotalPieces;
-                    $stock->quantity = $newTotalPieces / $ppbVal; // Convert back to Boxes
-                    $stock->save();
+                if (\App\Helpers\BranchHelper::isRestaurantBranch()) {
+                    app(\App\Services\ShopStockService::class)->deductStock(
+                        \App\Helpers\BranchHelper::getActiveBranchId(),
+                        (int) $productId,
+                        (float) $stockQty,
+                        'SHOP_PURCHASE_RETURN',
+                        (int) $return->id,
+                        'Purchase Return #' . ($return->return_invoice ?? $return->id),
+                        true,
+                        (int) $validated['vendor_id'],
+                        $return->return_invoice
+                    );
                 } else {
-                     // Should technically not happen for return, but handle gracefully
-                     $product = Product::find($productId);
-                     $ppbVal = $product->pieces_per_box > 0 ? $product->pieces_per_box : 1;
-                     
-                     WarehouseStock::create([
-                        'warehouse_id' => $validated['warehouse_id'],
-                        'product_id' => $productId,
-                        'total_pieces' => -$stockQty, // Negative stock?
-                        'quantity' => -$stockQty / $ppbVal,
-                        'price' => 0
-                     ]);
-                }
+                    // Update Stock (DECREMENT)
+                    $stock = WarehouseStock::where('warehouse_id', $validated['warehouse_id'])
+                        ->where('product_id', $productId)
+                        ->lockForUpdate()
+                        ->first();
 
-                // Prepare Stock Movement
-                $movements[] = [
-                    'product_id' => $productId,
-                    'type' => 'out', // Return OUT to vendor
-                    'qty' => $stockQty,
-                    'ref_type' => 'PURCHASE_RETURN',
-                    'ref_id' => $return->id,
-                    'note' => "Purchase Return",
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
+                    if ($stock) {
+                        $product = Product::find($productId); // Ensure fresher product data
+                        $ppbVal = $product->pieces_per_box > 0 ? $product->pieces_per_box : 1;
+                        
+                        // Use total_pieces as primary source of truth to avoid losing loose pieces, fallback only if zero
+                        $currentTotalPieces = $stock->total_pieces;
+                        if ($currentTotalPieces == 0 && $stock->quantity > 0) {
+                            $currentTotalPieces = $stock->quantity * $ppbVal;
+                        }
+                        
+                        // Subtract Return Qty (Pieces)
+                        $newTotalPieces = max(0, $currentTotalPieces - $stockQty);
+                        
+                        $stock->total_pieces = $newTotalPieces;
+                        $stock->quantity = $newTotalPieces / $ppbVal; // Convert back to Boxes
+                        $stock->save();
+                    } else {
+                         // Should technically not happen for return, but handle gracefully
+                         $product = Product::find($productId);
+                         $ppbVal = $product->pieces_per_box > 0 ? $product->pieces_per_box : 1;
+                         
+                         WarehouseStock::create([
+                            'warehouse_id' => $validated['warehouse_id'],
+                            'product_id' => $productId,
+                            'total_pieces' => -$stockQty, // Negative stock?
+                            'quantity' => -$stockQty / $ppbVal,
+                            'price' => 0
+                         ]);
+                    }
+
+                    // Prepare Stock Movement
+                    $movements[] = [
+                        'product_id' => $productId,
+                        'type' => 'out', // Return OUT to vendor
+                        'qty' => $stockQty,
+                        'ref_type' => 'PURCHASE_RETURN',
+                        'ref_id' => $return->id,
+                        'note' => "Purchase Return",
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
 
                 $subtotal += $lineTotal;
                 $totalItemDiscount += $itemDisc;

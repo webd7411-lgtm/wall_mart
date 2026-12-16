@@ -56,7 +56,7 @@
         <div class="main-content-inner">
             <div class="container">
                 <!-- Page Header -->
-                <div class="page-header d-flex justify-content-between align-items-start">
+                <div class="page-header d-flex flex-wrap gap-2 justify-content-between align-items-start">
                     <div>
                         <h1 class="page-title"><i class="fa fa-user-plus"></i> Assign Employees to Salary Structure</h1>
                         <p class="page-subtitle">Select employees to assign this salary structure</p>
@@ -156,7 +156,7 @@
                 <!-- Employees Table -->
                 <div class="hr-card">
                     <div class="hr-header">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center w-100">
                             <div>
                                 <h5 class="mb-0">Select Employees</h5>
                                 <small class="text-muted" id="employeeCount">0 employees loaded</small>
@@ -204,7 +204,7 @@
                                         placeholder="e.g., Annual increment 2026">
                                 </div>
                             </div>
-                            <div class="mt-4 d-flex justify-content-between align-items-center">
+                            <div class="mt-4 d-flex flex-wrap gap-2 justify-content-between align-items-center">
                                 <div>
                                     <span class="badge bg-primary" style="font-size: 1rem; padding: 10px 20px;">
                                         <i class="fa fa-users"></i> <span id="selectedCount">0</span> Selected
@@ -293,7 +293,7 @@
                 }
 
                 let html =
-                    '<table class="table table-hover mb-0"><thead><tr><th width="50"><input type="checkbox" id="selectAllCheckbox"></th><th>Employee</th><th>Department</th><th>Designation</th><th>Status</th></tr></thead><tbody>';
+                    '<div class="table-responsive"><table class="table table-hover mb-0" style="min-width: 560px;"><thead><tr><th width="50"><input type="checkbox" id="selectAllCheckbox"></th><th>Employee</th><th>Department</th><th>Designation</th><th>Status</th></tr></thead><tbody>';
 
                 employees.forEach(emp => {
                     let rowClass = '';
@@ -331,7 +331,7 @@
                     `;
                 });
 
-                html += '</tbody></table>';
+                html += '</tbody></table></div>';
                 $('#employeesContainer').html(html);
                 $('#emptyState').hide();
                 updateSelectedCount();

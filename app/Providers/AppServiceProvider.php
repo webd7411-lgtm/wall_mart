@@ -22,7 +22,9 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Pagination\Paginator::useBootstrapFive();
 
         view()->composer('*', function ($view) {
-            $view->with('is_restaurant_branch', \App\Helpers\BranchHelper::isRestaurantBranch());
+            if (! $view->offsetExists('is_restaurant_branch')) {
+                $view->with('is_restaurant_branch', \App\Helpers\BranchHelper::isRestaurantBranch());
+            }
         });
     }
 }

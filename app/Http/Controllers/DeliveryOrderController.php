@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Rider;
 use App\Models\Sale;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DeliveryOrderController extends Controller
 {
@@ -154,12 +155,45 @@ class DeliveryOrderController extends Controller
     public function cancelDelivery(Request $request, $orderId)
     {
         $order = Sale::findOrFail($orderId);
-        $order->delivery_status = 'cancelled';
-        $order->order_status   = 'cancelled';
-        if ($request->filled('reason')) {
-            $order->order_notes = ($order->order_notes ? $order->order_notes . ' | ' : '') . 'Cancelled: ' . $request->reason;
+
+        if ($order->delivery_status === 'cancelled' || $order->order_status === 'cancelled') {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'status'  => 'success',
+                    'message' => "Order #{$order->invoice_no} delivery is already cancelled.",
+                    'reload'  => true,
+                ]);
+            }
+
+            return redirect()->back()->with('success', "Order #{$order->invoice_no} delivery is already cancelled.");
         }
-        $order->save();
+
+        DB::beginTransaction();
+        try {
+            $order->delivery_status = 'cancelled';
+            $order->order_status   = 'cancelled';
+            if ($request->filled('reason')) {
+                $order->order_notes = ($order->order_notes ? $order->order_notes . ' | ' : '') . 'Cancelled: ' . $request->reason;
+            }
+            $order->save();
+
+            // Restore restaurant shop stock if this order had already been posted/deducted.
+            app(\App\Services\RestaurantStockService::class)->restoreForCancel($order);
+
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('Delivery cancel error: ' . $e->getMessage());
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Failed to cancel delivery: ' . $e->getMessage(),
+                ], 500);
+            }
+
+            return redirect()->back()->with('error', 'Failed to cancel delivery: ' . $e->getMessage());
+        }
 
         // Update rider if needed
         if ($order->rider_id) {

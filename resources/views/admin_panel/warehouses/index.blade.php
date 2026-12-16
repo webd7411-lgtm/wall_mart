@@ -4,12 +4,12 @@
         <div class="main-content-inner">
             <div class="container-fluid">
 
-                <div class="page-header row">
-                    <div class="page-title col-lg-6">
+                <div class="page-header row align-items-center gy-2 mb-3">
+                    <div class="page-title col-12 col-lg-6">
                         <h4>Warehouse List</h4>
                         <h6>Manage Warehouses</h6>
                     </div>
-                    <div class="page-btn d-flex justify-content-end col-lg-6">
+                    <div class="page-btn d-flex justify-content-lg-end col-12 col-lg-6">
                         @can('warehouse.create')
                             <button class="btn btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#warehouseModal"
                                 onclick="clearWarehouse()">Add Warehouse</button>
@@ -18,12 +18,13 @@
                 </div>
 
                 <div class="card">
-                    <div class="card-body">
+                    <div class="card-body p-2 p-md-3">
                         {{-- @if (session()->has('success'))
                             <div class="alert alert-success"><strong>Success!</strong> {{ session('success') }}</div>
                         @endif --}}
 
-                        <table class="table datanew">
+                        <div class="table-responsive">
+                            <table class="table datanew mb-0">
                             <thead>
                                 <tr>
                                     <th>#</th>
@@ -64,6 +65,7 @@
                                 @endforeach
                             </tbody>
                         </table>
+                        </div>
 
                     </div>
                 </div>

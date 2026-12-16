@@ -2,8 +2,8 @@
 @section('content')
 
     <div class="card shadow-sm border-0">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5>🔄 Stock Transfer List</h5>
+        <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+            <h5 class="mb-0">🔄 Stock Transfer List</h5>
             @can('stock.transfer.create')
                 <a href="{{ route('stock_transfers.create') }}" class="btn btn-primary btn-sm">New Transfer</a>
             @endcan
@@ -24,8 +24,9 @@
             </div>
         @endif
 
-        <div class="card-body">
-            <table class="table table-bordered table-striped" id="transferTable">
+        <div class="card-body p-2 p-md-3">
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped mb-0" id="transferTable">
                 <thead>
                     <tr>
                         <th>#</th>
@@ -55,6 +56,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 

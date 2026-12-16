@@ -15,15 +15,19 @@ use App\Http\Controllers\PayOutController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProductBookingController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductDepartmentController;
+use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\ReportingController;
+use App\Http\Controllers\RestaurantReportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SalesOfficerController;
 use App\Http\Controllers\StocksController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StockAdjustmentController;
+use App\Http\Controllers\StockInController;
 use App\Http\Controllers\SubcategoryController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
@@ -117,6 +121,22 @@ Route::middleware('auth')->group(function () {
     route::post('/subcategory/store', [SubcategoryController::class, 'store'])->middleware('permission:subcategories.create|subcategories.edit')->name('store.subcategory');
 
     Route::get('productget', [ProductController::class, 'productget'])->name('productget');
+
+    Route::get('/recipes', [RecipeController::class, 'index'])->middleware('permission:products.view')->name('recipes.index');
+    Route::get('/recipes/assign', [RecipeController::class, 'create'])->middleware('permission:products.view|products.edit')->name('recipes.create');
+    Route::get('/recipes/{id}/edit', [RecipeController::class, 'edit'])->middleware('permission:products.view|products.edit')->name('recipes.edit');
+    Route::post('/recipes', [RecipeController::class, 'store'])->middleware('permission:products.create|products.edit')->name('recipes.store');
+    Route::put('/recipes/{id}', [RecipeController::class, 'update'])->middleware('permission:products.edit')->name('recipes.update');
+    Route::delete('/recipes/{id}', [RecipeController::class, 'destroy'])->middleware('permission:products.edit')->name('recipes.destroy');
+
+    Route::get('/stock-in', [StockInController::class, 'index'])->middleware('permission:products.view|products.edit')->name('stock_in.index');
+    Route::post('/stock-in', [StockInController::class, 'store'])->middleware('permission:products.create|products.edit')->name('stock_in.store');
+    Route::get('/stock-movements', [StockInController::class, 'history'])->middleware('permission:products.view')->name('stock_in.history');
+
+    Route::get('/product-departments', [ProductDepartmentController::class, 'index'])->middleware('permission:products.view')->name('departments.index');
+    Route::post('/product-departments', [ProductDepartmentController::class, 'store'])->middleware('permission:products.create|products.edit')->name('departments.store');
+    Route::put('/product-departments/{id}', [ProductDepartmentController::class, 'update'])->middleware('permission:products.edit')->name('departments.update');
+    Route::delete('/product-departments/{id}', [ProductDepartmentController::class, 'destroy'])->middleware('permission:products.delete|products.edit')->name('departments.destroy');
 
     Route::get('/product-catalog', [ProductController::class, 'Product'])->middleware('permission:products.view')->name('product');
     Route::get('/admin/products', [ProductController::class, 'Product'])->middleware('permission:products.view');
@@ -532,6 +552,40 @@ Route::middleware('auth')->group(function () {
 
     Route::get('report/vendor/ledger', [ReportingController::class, 'vendor_ledger_report'])->middleware('permission:vendor.ledger.view')->name('report.vendor.ledger');
     Route::get('report/vendor-ledger/fetch', [ReportingController::class, 'fetch_vendor_ledger'])->middleware('permission:vendor.ledger.view')->name('report.vendor.ledger.fetch');
+
+    // Restaurant Reports Center (sales / inventory / stock-in / finance reports)
+    Route::middleware('permission:sale.report.view|products.view|item.stock.report.view')->group(function () {
+        Route::get('/restaurant/reports', [RestaurantReportController::class, 'index'])->name('restaurant.reports.index');
+        Route::get('/restaurant/reports/{report}', [RestaurantReportController::class, 'show'])->name('restaurant.reports.show');
+    });
+
+    // Restaurant Operations: Waste, Adjustment, Transfers, Waiters, Deals, Till, Staff
+    Route::prefix('restaurant')->name('restaurant.')->group(function () {
+        Route::get('/waste', [\App\Http\Controllers\RestaurantStockActionController::class, 'wasteIndex'])->name('stock_waste.index');
+        Route::post('/waste', [\App\Http\Controllers\RestaurantStockActionController::class, 'wasteStore'])->name('stock_waste.store');
+        Route::get('/stock-adjustment', [\App\Http\Controllers\RestaurantStockActionController::class, 'adjustmentIndex'])->name('stock_adjustment.index');
+        Route::post('/stock-adjustment', [\App\Http\Controllers\RestaurantStockActionController::class, 'adjustmentStore'])->name('stock_adjustment.store');
+        Route::get('/stock-transfers', [\App\Http\Controllers\RestaurantStockActionController::class, 'transferIndex'])->name('stock_transfers.index');
+        Route::post('/stock-transfers', [\App\Http\Controllers\RestaurantStockActionController::class, 'transferStore'])->name('stock_transfers.store');
+        Route::get('/waiters', [\App\Http\Controllers\RestaurantWaiterController::class, 'index'])->name('waiters.index');
+        Route::post('/waiters', [\App\Http\Controllers\RestaurantWaiterController::class, 'store'])->name('waiters.store');
+        Route::put('/waiters/{id}', [\App\Http\Controllers\RestaurantWaiterController::class, 'update'])->name('waiters.update');
+        Route::delete('/waiters/{id}', [\App\Http\Controllers\RestaurantWaiterController::class, 'destroy'])->name('waiters.destroy');
+        Route::get('/deals', [\App\Http\Controllers\RestaurantOrderDealController::class, 'index'])->name('deals.index');
+        Route::post('/deals', [\App\Http\Controllers\RestaurantOrderDealController::class, 'store'])->name('deals.store');
+        Route::put('/deals/{id}', [\App\Http\Controllers\RestaurantOrderDealController::class, 'update'])->name('deals.update');
+        Route::delete('/deals/{id}', [\App\Http\Controllers\RestaurantOrderDealController::class, 'destroy'])->name('deals.destroy');
+        Route::get('/till', [\App\Http\Controllers\RestaurantTillController::class, 'index'])->name('till.index');
+        Route::post('/till/open', [\App\Http\Controllers\RestaurantTillController::class, 'openTill'])->name('till.open');
+        Route::post('/till/transaction', [\App\Http\Controllers\RestaurantTillController::class, 'storeTransaction'])->name('till.transaction');
+        Route::post('/till/close', [\App\Http\Controllers\RestaurantTillController::class, 'closeTill'])->name('till.close');
+        Route::get('/clocking', [\App\Http\Controllers\RestaurantStaffController::class, 'clockingIndex'])->name('clocking.index');
+        Route::post('/clocking/in', [\App\Http\Controllers\RestaurantStaffController::class, 'clockIn'])->name('clocking.in');
+        Route::post('/clocking/{id}/out', [\App\Http\Controllers\RestaurantStaffController::class, 'clockOut'])->name('clocking.out');
+        Route::get('/shifts', [\App\Http\Controllers\RestaurantStaffController::class, 'shiftsIndex'])->name('shifts.index');
+        Route::post('/shifts', [\App\Http\Controllers\RestaurantStaffController::class, 'shiftsStore'])->name('shifts.store');
+        Route::delete('/shifts/{id}', [\App\Http\Controllers\RestaurantStaffController::class, 'shiftsDestroy'])->name('shifts.destroy');
+    });
 
     Route::get('reports/onhand', [ReportingController::class, 'onhand'])->middleware('permission:inventory.onhand.view')->name('reports.onhand');
 

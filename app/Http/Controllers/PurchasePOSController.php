@@ -15,7 +15,16 @@ class PurchasePOSController extends Controller
 {
     public function index(Request $request)
     {
-        $products = Product::where("is_active", true)->with("warehouseStocks")->get();
+        $isRestaurant = \App\Helpers\BranchHelper::isRestaurantBranch();
+        $branchId = \App\Helpers\BranchHelper::getActiveBranchId();
+
+        $products = Product::where("is_active", true)
+            ->when(
+                $isRestaurant,
+                fn ($q) => $q->with(['shopStocks' => fn ($sq) => $sq->where('branch_id', $branchId)]),
+                fn ($q) => $q->with('warehouseStocks')
+            )
+            ->get();
 
         $posProducts = [];
         foreach ($products as $p) {
@@ -205,7 +214,9 @@ class PurchasePOSController extends Controller
                 ];
 
             } else {
-                $stockPieces = (float) ($p->warehouseStocks->sum('total_pieces') ?? 0);
+                $stockPieces = $isRestaurant
+                    ? (float) ($p->shopStocks->sum('quantity') ?? 0)
+                    : (float) ($p->warehouseStocks->sum('total_pieces') ?? 0);
                 $stockDisplay = $stockPieces;
                 if (($p->size_mode === 'by_cartons' || $p->size_mode === 'by_size') && $ppb > 1) {
                     $boxes = floor($stockPieces / $ppb);

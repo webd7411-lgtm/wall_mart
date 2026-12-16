@@ -178,7 +178,7 @@
     /* Cards Grid */
     .hr-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
         gap: 20px;
         padding: 24px;
     }
@@ -459,24 +459,68 @@
     @media (max-width: 992px) {
         .stats-row {
             grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
         }
 
         .hr-grid {
             grid-template-columns: 1fr;
+            padding: 14px;
+            gap: 12px;
         }
     }
 
     @media (max-width: 576px) {
+        .page-title {
+            font-size: 1.35rem;
+        }
+
         .stats-row {
-            grid-template-columns: 1fr;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .stat-card {
+            padding: 14px;
+        }
+
+        .stat-card .stat-value {
+            font-size: 1.35rem;
         }
 
         .hr-header {
             flex-direction: column;
+            align-items: stretch;
+            padding: 14px;
         }
 
         .search-box {
             max-width: 100%;
+        }
+
+        .btn-create {
+            width: 100%;
+            justify-content: center;
+        }
+
+        .hr-item-card {
+            padding: 14px;
+        }
+
+        .hr-item-header {
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .modal-footer-modern {
+            padding: 14px;
+            flex-direction: column-reverse;
+        }
+
+        .modal-footer-modern .btn-cancel,
+        .modal-footer-modern .btn-save {
+            width: 100%;
+            justify-content: center;
         }
     }
 </style>

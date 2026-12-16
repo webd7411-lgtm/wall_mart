@@ -57,7 +57,8 @@
                     </div>
                 </div>
 
-                <table class="w-100 border text-center" id="product_table">
+                <div class="table-responsive mb-3">
+                    <table class="table table-bordered text-center mb-0" id="product_table" style="min-width: 560px;">
                     <thead>
                         <tr class="bg-light">
                             <th>Product</th>
@@ -93,6 +94,7 @@
                         </tr>
                     </tbody>
                 </table>
+                </div>
                 <div class="mb-3">
                     <label>Remarks</label>
                     <textarea name="remarks" class="form-control"></textarea>

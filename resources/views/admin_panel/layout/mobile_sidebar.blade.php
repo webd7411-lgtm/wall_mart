@@ -51,7 +51,10 @@
     <div class="m-drawer-search-wrap">
         <div class="position-relative">
             <i class="fas fa-search m-drawer-search-icon"></i>
-            <input type="text" id="mDrawerMenuSearch" class="m-drawer-search-input" placeholder="Quick find page...">
+            <input type="text" id="mDrawerMenuSearch" class="m-drawer-search-input" placeholder="Quick find page..." style="padding-right: 32px;">
+            <button type="button" id="mDrawerSearchClear" aria-label="Clear search" style="display: none; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border: none; border-radius: 6px; background: rgba(255,255,255,0.12); color: #cbd5e1; align-items: center; justify-content: center; font-size: 12px; cursor: pointer;">
+                <i class="fas fa-times"></i>
+            </button>
         </div>
     </div>
 
@@ -60,10 +63,12 @@
         <ul class="m-drawer-nav">
             @if(!empty($is_restaurant_branch))
                 @php
-                    $restMenuActive = request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*');
-                    $restOrdersActive = request()->is('sale*') || request()->is('report/sale*');
+                    $restMenuActive = request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') || request()->is('recipes*');
+                    $restStockActive = request()->is('stock-in*') || request()->is('stock-movements*') || request()->is('report/item-stock*') || request()->is('reports/onhand*') || request()->is('Purchase*') || request()->is('add/Purchase*') || request()->is('purchase*');
+                    $restOrdersActive = request()->is('sale*') || request()->is('report/sale*') || request()->is('report/product-sale-customer-wise*') || request()->is('restaurant/reports*');
                     $restCustomersActive = request()->is('customer*') || request()->is('salecustomers*') || request()->is('report/customer*') || request()->is('vendor*') || request()->is('report/vendor*');
                     $restFinanceActive = request()->is('*expense*') || request()->is('view_all*') || request()->is('accounts*') || request()->is('pay-outs*');
+                    $restOpsActive = request()->is('restaurant/waiters*') || request()->is('restaurant/deals*') || request()->is('restaurant/waste*') || request()->is('restaurant/stock-adjustment*') || request()->is('restaurant/stock-transfers*') || request()->is('restaurant/till*') || request()->is('restaurant/clocking*') || request()->is('restaurant/shifts*');
                 @endphp
                 {{-- Restaurant POS Navigation (Mobile) --}}
                 @canany(['dashboard.view', 'home.view'])
@@ -121,12 +126,44 @@
                     </div>
                     <ul class="m-submenu collapse {{ $restMenuActive ? 'show' : '' }}" id="mSubRestMenu">
                         <li><a href="{{ url('product-catalog') }}"><i class="fas fa-boxes text-success"></i> Products / Menu Items</a></li>
+                        <li><a href="{{ route('departments.index') }}"><i class="fas fa-sitemap text-primary"></i> Product Departments</a></li>
+                        <li><a href="{{ route('recipes.index') }}"><i class="fas fa-blender text-warning"></i> Recipes</a></li>
                         <li><a href="{{ route('Category.home') }}"><i class="fas fa-tags text-info"></i> Food Categories</a></li>
                         @can('discount.products.view')
                         <li><a href="{{ route('discount.index') }}"><i class="fas fa-percent text-warning"></i> Discount Deals</a></li>
                         @endcan
                     </ul>
                 </li>
+                {{-- Inventory / Shop Stock (accordion) --}}
+                @canany(['products.view', 'products.edit'])
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $restStockActive ? 'active' : '' }}" data-target="#mSubRestStock">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-boxes m-nav-icon text-success"></i>
+                            <span class="m-nav-text">Inventory</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $restStockActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $restStockActive ? 'show' : '' }}" id="mSubRestStock">
+                        @can('purchases.create')
+                        <li><a href="{{ route('add_purchase') }}"><i class="fas fa-cart-plus text-success"></i> Create Purchase</a></li>
+                        <li><a href="{{ route('purchase.quick_create') }}"><i class="fas fa-bolt text-warning"></i> Quick Purchase</a></li>
+                        @endcan
+                        @can('purchases.view')
+                        <li><a href="{{ route('Purchase.home') }}"><i class="fas fa-shopping-bag text-primary"></i> All Purchases</a></li>
+                        <li><a href="{{ route('purchase.return.index') }}"><i class="fas fa-undo-alt text-danger"></i> Purchase Returns</a></li>
+                        @endcan
+                        <li><a href="{{ route('stock_in.index') }}"><i class="fas fa-boxes text-success"></i> Stock In (No Purchase)</a></li>
+                        <li><a href="{{ route('stock_in.history') }}"><i class="fas fa-history text-primary"></i> Stock Movement History</a></li>
+                        @can('inventory.onhand.view')
+                        <li><a href="{{ route('reports.onhand') }}"><i class="fas fa-warehouse text-info"></i> Inventory On-Hand</a></li>
+                        @endcan
+                        @can('item.stock.report.view')
+                        <li><a href="{{ route('report.item_stock') }}"><i class="fas fa-boxes-stacked text-primary"></i> Item Stock &amp; Ledger</a></li>
+                        @endcan
+                    </ul>
+                </li>
+                @endcanany
                 {{-- Orders & Reports (accordion) --}}
                 <li class="m-nav-item m-nav-group">
                     <div class="m-nav-group-header {{ $restOrdersActive ? 'active' : '' }}" data-target="#mSubRestOrders">
@@ -141,14 +178,39 @@
                         <li><a href="{{ route('report.sale') }}"><i class="fas fa-chart-line text-info"></i> Sale Report &amp; Analytics</a></li>
                         @can('sale.report.view')
                         <li><a href="{{ route('report.sale_calendar') }}"><i class="fas fa-calendar-alt text-success"></i> Sale Calendar Report</a></li>
+                        <li><a href="{{ route('report.product_sale_customer_wise') }}"><i class="fas fa-box-open text-primary"></i> Product Sale Report</a></li>
                         @endcan
                         @can('customer.ledger.view')
                         <li><a href="{{ route('report.customer.ledger') }}"><i class="fas fa-book text-primary"></i> Customer Ledger Report</a></li>
                         @endcan
+                        @canany(['sale.report.view', 'products.view', 'item.stock.report.view'])
+                        <li><a href="{{ route('restaurant.reports.index') }}"><i class="fas fa-chart-pie text-danger"></i> Reports Center (All Reports)</a></li>
+                        @endcanany
                     </ul>
                 </li>
 
-                {{-- Customers & Suppliers (accordion) --}}
+{{-- Operations (accordion) --}}
+                <li class="m-nav-item m-nav-group">
+                    <div class="m-nav-group-header {{ $restOpsActive ? 'active' : '' }}" data-target="#mSubRestOps">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-sliders-h m-nav-icon text-danger"></i>
+                            <span class="m-nav-text">Operations</span>
+                        </div>
+                        <i class="fas fa-chevron-right m-chevron {{ $restOpsActive ? 'rotate' : '' }}"></i>
+                    </div>
+                    <ul class="m-submenu collapse {{ $restOpsActive ? 'show' : '' }}" id="mSubRestOps">
+                        <li><a href="{{ route('restaurant.waiters.index') }}"><i class="fas fa-user-tie text-primary"></i> Waiters</a></li>
+                        <li><a href="{{ route('restaurant.deals.index') }}"><i class="fas fa-tags text-danger"></i> Order Deals</a></li>
+                        <li><a href="{{ route('restaurant.stock_waste.index') }}"><i class="fas fa-trash text-danger"></i> Waste / Damage Entry</a></li>
+                        <li><a href="{{ route('restaurant.stock_adjustment.index') }}"><i class="fas fa-sliders text-warning"></i> Stock Adjustment</a></li>
+                        <li><a href="{{ route('restaurant.stock_transfers.index') }}"><i class="fas fa-right-left text-info"></i> Stock Transfer</a></li>
+                        <li><a href="{{ route('restaurant.till.index') }}"><i class="fas fa-cash-register text-success"></i> Cash Float &amp; Till</a></li>
+                        <li><a href="{{ route('restaurant.clocking.index') }}"><i class="fas fa-clock text-primary"></i> Employee Clocking</a></li>
+                        <li><a href="{{ route('restaurant.shifts.index') }}"><i class="fas fa-business-time text-info"></i> Staff Shifts</a></li>
+                    </ul>
+                </li>
+
+                                {{-- Customers & Suppliers (accordion) --}}
                 @canany(['customers.view', 'vendors.view'])
                 <li class="m-nav-item m-nav-group">
                     <div class="m-nav-group-header {{ $restCustomersActive ? 'active' : '' }}" data-target="#mSubRestCustomers">
@@ -211,9 +273,6 @@
                     <ul class="m-submenu collapse" id="mSubSettingsStaff">
                         @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update'])
                         <li><a href="{{ route('settings.index') }}"><i class="fas fa-sliders-h text-secondary"></i> POS Settings</a></li>
-                        @if(config('features.website_control'))
-                        <li><a href="{{ route('website_settings.index') }}"><i class="fas fa-globe text-primary"></i> Website Control</a></li>
-                        @endif
                         @endcanany
                         @can('users.view')
                         <li><a href="{{ route('users.index') }}"><i class="fas fa-users text-primary"></i> Users</a></li>
@@ -563,7 +622,7 @@
     </div>
 
     {{-- Drawer Footer --}}
-    <div class="m-drawer-footer">
+    <div class="m-drawer-footer" style="padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));">
         @canany(['settings.view', 'settings.read'])
             <a href="{{ route('settings.index') }}" class="btn btn-outline-secondary btn-sm flex-fill d-flex align-items-center justify-content-center text-white" style="border-color: rgba(255,255,255,0.2); font-size: 12px; gap: 6px;">
                 <i class="fas fa-cog"></i> Settings

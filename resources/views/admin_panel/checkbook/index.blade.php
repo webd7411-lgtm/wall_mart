@@ -119,13 +119,13 @@
             <div class="container-fluid py-4">
 
                 {{-- Page Header --}}
-                <div class="d-flex justify-content-between align-items-center mb-4">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
                     <div>
                         <h4 class="fw-bolder mb-1 text-dark">Day & Shift Closing Manager</h4>
                         <p class="text-secondary mb-0" style="font-size: 14px;">Open, manage drawer flows, and close business days</p>
                     </div>
                     <div>
-                        <a href="{{ route('checkbook.transactions') }}" class="btn btn-outline-dark fw-bold d-flex align-items-center" style="height:44px; border-radius:10px;">
+                        <a href="{{ route('checkbook.transactions') }}" class="btn btn-outline-dark fw-bold d-inline-flex align-items-center justify-content-center w-100" style="height:44px; border-radius:10px;">
                             <i class="fas fa-history me-2"></i> View Detailed Cashbook Logs
                         </a>
                     </div>
@@ -134,25 +134,25 @@
                 @if ($activeShift)
                     {{-- 1. Active Shift KPI Grid --}}
                     <div class="row g-3 mb-4">
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <div class="kpi-card opening">
                                 <div class="kpi-title">Opening Balance</div>
                                 <div class="kpi-value">{{ number_format($activeShift->opening_balance, 2) }}</div>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <div class="kpi-card inflows">
                                 <div class="kpi-title">Live Inflows (Sales)</div>
                                 <div class="kpi-value">+{{ number_format($activeShift->inflow_amount + $activeShift->manual_in, 2) }}</div>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <div class="kpi-card outflows">
                                 <div class="kpi-title">Live Outflows (Expenses)</div>
                                 <div class="kpi-value">-{{ number_format($activeShift->outflow_amount + $activeShift->manual_out, 2) }}</div>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <div class="kpi-card expected">
                                 <div class="kpi-title">Expected Cash</div>
                                 <div class="kpi-value">{{ number_format($activeShift->expected_balance, 2) }}</div>
@@ -161,7 +161,7 @@
                     </div>
 
                     {{-- 2. Adjustment / Shortage Alert Box --}}
-                    <div class="closing-box mb-4 bg-light d-flex justify-content-between align-items-center border">
+                    <div class="closing-box mb-4 bg-light d-flex flex-wrap gap-2 justify-content-between align-items-center border">
                         <div>
                             <span class="text-muted d-block text-uppercase fw-bold mb-1" style="font-size:0.7rem; letter-spacing:0.5px;">Live Adjustment / Difference</span>
                             <strong class="fs-4 text-dark" id="liveDiffVal">0.00</strong>

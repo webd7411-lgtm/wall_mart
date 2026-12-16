@@ -45,7 +45,12 @@ class BranchHelper
     public static function getActiveBranch(): ?Branch
     {
         if (static::$activeBranch === null) {
-            static::$activeBranch = Branch::find(static::fixedBranchId());
+            $branchId = static::fixedBranchId();
+            static::$activeBranch = \Illuminate\Support\Facades\Cache::remember(
+                'active_branch_' . $branchId,
+                300,
+                fn () => Branch::find($branchId)
+            );
         }
 
         return static::$activeBranch;
@@ -58,7 +63,8 @@ class BranchHelper
     public static function getAvailableBranches()
     {
         if (static::$availableBranches === null) {
-            static::$availableBranches = Branch::where('id', static::fixedBranchId())->get();
+            $branch = static::getActiveBranch();
+            static::$availableBranches = $branch ? collect([$branch]) : collect();
         }
 
         return static::$availableBranches;
@@ -74,11 +80,25 @@ class BranchHelper
     }
 
     /**
+     * Get the active branch type: 'restaurant' or 'mart'.
+     */
+    public static function getActiveBranchType(): string
+    {
+        $branch = static::getActiveBranch();
+
+        if ($branch && ! empty($branch->type)) {
+            return strtolower(trim($branch->type));
+        }
+
+        return 'restaurant';
+    }
+
+    /**
      * Determine if the currently active branch is of type 'restaurant'.
      */
     public static function isRestaurantBranch(): bool
     {
-        return true;
+        return static::getActiveBranchType() === 'restaurant';
     }
 
     /**
@@ -86,7 +106,7 @@ class BranchHelper
      */
     public static function isMartBranch(): bool
     {
-        return false;
+        return static::getActiveBranchType() === 'mart';
     }
 
     /**
@@ -108,14 +128,8 @@ class BranchHelper
             'warehouse.stock',
             'stock.transfer',
             'stock.adjust',
-            'purchases',
-            'purchase.returns',
-            'purchase_pos',
-            'vendors',
-            'vendor.payments',
             'subcategories',
             'brands',
-            'units',
             'zones',
             'sales.officers',
             'checkbook',

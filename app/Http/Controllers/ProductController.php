@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\BranchHelper;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductDepartment;
+use App\Models\ShopStock;
 use App\Models\Stock;
 use App\Models\StockMovement;
 use App\Models\Subcategory;
@@ -13,6 +16,7 @@ use App\Models\WarehouseStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Milon\Barcode\DNS1D;
 
 class ProductController extends Controller
@@ -100,10 +104,20 @@ class ProductController extends Controller
     {
         $term = $request->get('term') ?? $request->get('q') ?? '';
 
+        $isRestaurant = BranchHelper::isRestaurantBranch();
+        $branchId = BranchHelper::getActiveBranchId();
+
         $query = Product::query()
             ->select('id', 'item_name', 'item_code', 'barcode_path', 'size_mode', 'unit_id', 'height', 'width', 'pieces_per_box', 'purchase_price_per_box', 'purchase_price_per_m2', 'purchase_price_per_piece', 'pieces_per_m2', 'purchase_discount_percent', 'sale_discount_percent', 'color', 'sale_price_per_piece')
             ->with(['unit'])
-            ->withSum('warehouseStocks', 'total_pieces') /* Sum PIECES, not boxes */
+            ->when(
+                $isRestaurant,
+                fn ($q) => $q->withSum(
+                    ['shopStocks as warehouse_stocks_sum_total_pieces' => fn ($sq) => $sq->where('branch_id', $branchId)],
+                    'quantity'
+                ),
+                fn ($q) => $q->withSum('warehouseStocks', 'total_pieces')
+            ) /* Restaurant uses shop_stocks; mart uses warehouse_stocks */
             ->where('is_active', true) /* Only active products */
             ->where(function ($q) use ($term) {
                 $q->where('item_name', 'like', "%{$term}%")
@@ -423,6 +437,10 @@ class ProductController extends Controller
     // ===== List page =====
     public function product(Request $request)
     {
+        if (BranchHelper::isRestaurantBranch()) {
+            return $this->restaurantProductList($request);
+        }
+
         $query = Product::with([
             'category_relation',
             'sub_category_relation',
@@ -682,11 +700,371 @@ class ProductController extends Controller
     // ===== Create page =====
     public function view_store()
     {
+        if (BranchHelper::isRestaurantBranch()) {
+            return $this->restaurantProductForm();
+        }
+
         $categories = Category::select('id', 'name')->get();
         $units = Unit::select('id', 'name')->get();
         $brands = Brand::select('id', 'name')->get();
 
         return view('admin_panel.product.create', compact('categories', 'units', 'brands'));
+    }
+
+    // ===== Restaurant product catalog =====
+    private function restaurantProductList(Request $request)
+    {
+        $branchId = BranchHelper::getActiveBranchId();
+
+        $query = Product::with(['category_relation', 'department'])
+            ->withSum(['shopStocks as shop_stock_quantity' => function ($q) use ($branchId) {
+                $q->withoutBranch()->where('shop_stocks.branch_id', $branchId);
+            }], 'quantity');
+
+        if ($request->filled('search')) {
+            $s = trim($request->search);
+            $query->where(function ($q) use ($s) {
+                $q->where('item_name', 'like', "%{$s}%")
+                    ->orWhere('item_code', 'like', "%{$s}%")
+                    ->orWhere('unit_label', 'like', "%{$s}%");
+            });
+        }
+
+        if ($request->filled('department_id')) {
+            $query->where('department_id', $request->department_id);
+        }
+
+        if ($request->filled('product_type')) {
+            $query->where('product_type', $request->product_type);
+        }
+
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->category_id);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('is_active', $request->status === 'active' ? 1 : 0);
+        }
+
+        $products = $query->latest()->paginate(15)->withQueryString();
+
+        $departments = ProductDepartment::orderBy('name')->get();
+        $categories = Category::orderBy('name')->get();
+        $productTypes = Product::typeLabels();
+
+        $totalProducts = Product::count();
+        $menuItemsCount = Product::menuItems()->count();
+        $rawMaterialsCount = Product::where('product_type', Product::TYPE_RAW_MATERIAL)->count();
+        $activeProductsCount = Product::where('is_active', 1)->count();
+
+        return view('admin_panel.product.restaurant_index', compact(
+            'products',
+            'departments',
+            'categories',
+            'productTypes',
+            'totalProducts',
+            'menuItemsCount',
+            'rawMaterialsCount',
+            'activeProductsCount'
+        ));
+    }
+
+    private function restaurantProductForm(?Product $product = null)
+    {
+        $departments = ProductDepartment::orderBy('name')->get();
+        $categories = Category::orderBy('name')->get();
+        $productTypes = Product::typeLabels();
+
+        $shopStock = 0;
+        if ($product) {
+            $shopStock = (float) (ShopStock::withoutBranch()
+                ->where('branch_id', BranchHelper::getActiveBranchId())
+                ->where('product_id', $product->id)
+                ->value('quantity') ?? 0);
+        }
+
+        return view('admin_panel.product.restaurant_form', compact(
+            'departments',
+            'categories',
+            'productTypes',
+            'product',
+            'shopStock'
+        ));
+    }
+
+    private function editRestaurantProduct($id)
+    {
+        $product = Product::with(['category_relation', 'department'])->findOrFail($id);
+
+        return $this->restaurantProductForm($product);
+    }
+
+    private function validateRestaurantProductRequest(Request $request)
+    {
+        $branchId = BranchHelper::getActiveBranchId();
+
+        return \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'product_name' => 'required|string|max:255',
+            'department_id' => [
+                'required',
+                Rule::exists('product_departments', 'id')->where('branch_id', $branchId),
+            ],
+            'product_type' => ['required', Rule::in(array_keys(Product::typeLabels()))],
+            'category_id' => [
+                'nullable',
+                Rule::exists('categories', 'id')->where('branch_id', $branchId),
+            ],
+            'unit_label'          => 'nullable|string|max:50',
+            'sub_unit_label'      => 'nullable|string|max:50',
+            'sub_unit_conversion' => 'nullable|numeric|gt:0',
+            'sale_price'          => 'nullable|numeric|min:0',
+            'purchase_price'      => 'nullable|numeric|min:0',
+            'alert_quantity'      => 'nullable|numeric|min:0',
+            'image'               => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'is_active'           => 'nullable|boolean',
+            'variants'            => 'nullable|array',
+            'variants.*.size'       => 'nullable|string|max:60',
+            'variants.*.sale_price' => 'nullable|numeric|min:0',
+            'variants.*.multiplier' => 'nullable|numeric|gt:0',
+        ]);
+    }
+
+    private function storeRestaurantProduct(Request $request)
+    {
+        $validation = $this->validateRestaurantProductRequest($request);
+        if ($validation->fails()) {
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'errors' => $validation->errors()], 422);
+            }
+
+            return redirect()->back()->withErrors($validation)->withInput();
+        }
+
+        $branchId = BranchHelper::getActiveBranchId();
+        $imagePath = $this->storeRestaurantProductImage($request);
+
+        $lastId = (int) Product::withTrashed()->max('id');
+        $nextCode = 'ITEM-' . str_pad($lastId + 1, 4, '0', STR_PAD_LEFT);
+
+        $salePrice = (float) ($request->input('sale_price') ?? 0);
+        $purchasePrice = (float) ($request->input('purchase_price') ?? 0);
+        $unitLabel = $request->filled('unit_label') ? trim($request->unit_label) : null;
+        $resolvedUnitId = $this->resolveUnitIdByLabel($unitLabel);
+        $subUnitLabel = $request->filled('sub_unit_label') ? trim($request->sub_unit_label) : null;
+        $subUnitConversion = ($subUnitLabel && $request->filled('sub_unit_conversion'))
+            ? (float) $request->sub_unit_conversion
+            : null;
+        $variantsJson = $request->product_type === Product::TYPE_RAW_MATERIAL
+            ? null
+            : $this->encodeRestaurantVariants($request);
+
+        $product = DB::transaction(function () use ($request, $branchId, $imagePath, $nextCode, $salePrice, $purchasePrice, $unitLabel, $resolvedUnitId, $subUnitLabel, $subUnitConversion, $variantsJson) {
+            $product = Product::create([
+                'branch_id' => $branchId,
+                'creater_id' => Auth::id(),
+                'category_id' => $request->filled('category_id') ? $request->category_id : null,
+                'department_id' => $request->department_id,
+                'product_type' => $request->product_type,
+                'item_code' => $nextCode,
+                'item_name' => trim($request->product_name),
+                'unit_id' => $resolvedUnitId,
+                'unit_label' => $unitLabel,
+                'sub_unit_label' => $subUnitLabel,
+                'sub_unit_conversion' => $subUnitConversion,
+                'color' => $variantsJson,
+                'barcode_path' => (string) rand(100000000000, 999999999999),
+                'image' => $imagePath,
+                'size_mode' => 'by_pieces',
+                'piece_quantity' => 0,
+                'boxes_quantity' => 0,
+                'loose_pieces' => 0,
+                'pieces_per_box' => 1,
+                'pieces_per_m2' => 0,
+                'height' => 0,
+                'width' => 0,
+                'total_m2' => 0,
+                'price_per_m2' => 0,
+                'purchase_price_per_m2' => 0,
+                'sale_price_per_piece' => $salePrice,
+                'sale_price_per_box' => $salePrice,
+                'purchase_price_per_piece' => $purchasePrice,
+                'purchase_price_per_box' => $purchasePrice,
+                'wholesale_price' => 0,
+                'weight_per_piece' => 0,
+                'alert_quantity' => $request->filled('alert_quantity') ? (float) $request->alert_quantity : null,
+                'alert_carton_quantity' => null,
+                'purchase_discount_percent' => 0,
+                'sale_discount_percent' => 0,
+                'is_part' => 0,
+                'is_assembled' => 0,
+                'is_active' => $request->boolean('is_active', true) ? 1 : 0,
+                'is_web_visible' => 0,
+                'show_on_homepage' => 0,
+                'auto_hide_out_of_stock' => 0,
+            ]);
+
+            // Restaurant stock lives in shop_stocks only. No warehouse stock is created.
+            ShopStock::withoutBranch()->firstOrCreate(
+                ['branch_id' => $branchId, 'product_id' => $product->id],
+                ['quantity' => 0]
+            );
+
+            return $product;
+        });
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Product created successfully.',
+                'id' => $product->id,
+            ]);
+        }
+
+        return redirect()->route('product')->with('success', 'Product created successfully.');
+    }
+
+    private function updateRestaurantProduct(Request $request, $id)
+    {
+        $product = Product::findOrFail($id);
+
+        $validation = $this->validateRestaurantProductRequest($request);
+        if ($validation->fails()) {
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'errors' => $validation->errors()], 422);
+            }
+
+            return redirect()->back()->withErrors($validation)->withInput();
+        }
+
+        $branchId = BranchHelper::getActiveBranchId();
+        $imagePath = $product->image;
+
+        if ($request->input('remove_image') == '1' && $imagePath) {
+            $oldPath = public_path('uploads/products/' . $imagePath);
+            if (file_exists($oldPath)) {
+                @unlink($oldPath);
+            }
+            $imagePath = null;
+        } elseif ($request->hasFile('image')) {
+            $newImage = $this->storeRestaurantProductImage($request);
+            if ($newImage) {
+                $oldPath = $imagePath ? public_path('uploads/products/' . $imagePath) : null;
+                if ($oldPath && file_exists($oldPath)) {
+                    @unlink($oldPath);
+                }
+                $imagePath = $newImage;
+            }
+        }
+
+        $salePrice = (float) ($request->input('sale_price') ?? 0);
+        $purchasePrice = (float) ($request->input('purchase_price') ?? 0);
+        $unitLabel = $request->filled('unit_label') ? trim($request->unit_label) : null;
+        $resolvedUnitId = $this->resolveUnitIdByLabel($unitLabel);
+        $subUnitLabel = $request->filled('sub_unit_label') ? trim($request->sub_unit_label) : null;
+        $subUnitConversion = ($subUnitLabel && $request->filled('sub_unit_conversion'))
+            ? (float) $request->sub_unit_conversion
+            : null;
+        $variantsJson = $request->product_type === Product::TYPE_RAW_MATERIAL
+            ? null
+            : $this->encodeRestaurantVariants($request);
+
+        DB::transaction(function () use ($request, $product, $branchId, $imagePath, $salePrice, $purchasePrice, $unitLabel, $resolvedUnitId, $subUnitLabel, $subUnitConversion, $variantsJson) {
+            $product->update([
+                'category_id' => $request->filled('category_id') ? $request->category_id : null,
+                'department_id' => $request->department_id,
+                'product_type' => $request->product_type,
+                'item_name' => trim($request->product_name),
+                'unit_id' => $resolvedUnitId,
+                'unit_label' => $unitLabel,
+                'sub_unit_label' => $subUnitLabel,
+                'sub_unit_conversion' => $subUnitConversion,
+                'color' => $variantsJson,
+                'image' => $imagePath,
+                'sale_price_per_piece' => $salePrice,
+                'sale_price_per_box' => $salePrice,
+                'purchase_price_per_piece' => $purchasePrice,
+                'purchase_price_per_box' => $purchasePrice,
+                'alert_quantity' => $request->filled('alert_quantity') ? (float) $request->alert_quantity : null,
+                'is_active' => $request->boolean('is_active', true) ? 1 : 0,
+                'updated_at' => now(),
+            ]);
+
+            ShopStock::withoutBranch()->firstOrCreate(
+                ['branch_id' => $branchId, 'product_id' => $product->id],
+                ['quantity' => 0]
+            );
+        });
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Product updated successfully.',
+            ]);
+        }
+
+        return redirect()->route('product')->with('success', 'Product updated successfully.');
+    }
+
+    private function encodeRestaurantVariants(Request $request): ?string
+    {
+        $raw = $request->input('variants', []);
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        $clean = [];
+        foreach ($raw as $v) {
+            if (! is_array($v)) {
+                continue;
+            }
+            $size = trim((string) ($v['size'] ?? ''));
+            if ($size === '') {
+                continue;
+            }
+            $price = isset($v['sale_price']) && $v['sale_price'] !== '' ? (float) $v['sale_price'] : 0.0;
+            $mult = isset($v['multiplier']) && (float) $v['multiplier'] > 0 ? (float) $v['multiplier'] : 1.0;
+
+            $clean[] = [
+                'size'       => $size,
+                'color'      => '-',
+                'sale_price' => round($price, 2),
+                'multiplier' => round($mult, 4),
+            ];
+        }
+
+        return count($clean) > 0 ? json_encode($clean) : null;
+    }
+
+    private function resolveUnitIdByLabel(?string $unitLabel): ?int
+    {
+        $clean = trim((string) $unitLabel);
+        if ($clean === '') {
+            return null;
+        }
+
+        $lower = strtolower($clean);
+        $unit = Unit::whereRaw('LOWER(TRIM(COALESCE(short_name, ""))) = ?', [$lower])
+            ->orWhereRaw('LOWER(TRIM(name)) = ?', [$lower])
+            ->first();
+
+        return $unit?->id;
+    }
+
+    private function storeRestaurantProductImage(Request $request): ?string
+    {
+        if (!$request->hasFile('image')) {
+            return null;
+        }
+
+        $file = $request->file('image');
+        $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $destination = public_path('uploads/products');
+        if (!is_dir($destination)) {
+            @mkdir($destination, 0775, true);
+        }
+        $file->move($destination, $filename);
+
+        return $filename;
     }
 
     // ===== Dependent subcategories =====
@@ -745,6 +1123,10 @@ class ProductController extends Controller
             return $request->wantsJson()
                 ? response()->json(['status' => 'error', 'message' => 'Unauthorized'], 401)
                 : redirect()->route('login');
+        }
+
+        if (BranchHelper::isRestaurantBranch()) {
+            return $this->storeRestaurantProduct($request);
         }
 
         // 1. Validate
@@ -1112,6 +1494,10 @@ class ProductController extends Controller
     public function update(Request $request, $id)
     {
         $userId = auth()->id();
+
+        if (BranchHelper::isRestaurantBranch()) {
+            return $this->updateRestaurantProduct($request, $id);
+        }
 
         if ($request->wantsJson()) {
             $validation = $this->validateProductRequest($request);
@@ -1754,6 +2140,10 @@ class ProductController extends Controller
     // ===== Edit view =====
     public function edit($id)
     {
+        if (BranchHelper::isRestaurantBranch()) {
+            return $this->editRestaurantProduct($id);
+        }
+
         $product = Product::with('category_relation', 'sub_category_relation', 'unit', 'brand', 'warehouseStocks')
             ->findOrFail($id);
         $categories = Category::all();

@@ -313,7 +313,8 @@
         .table-responsive {
             border: 1px solid #cbd5e1 !important;
             border-radius: 8px !important;
-            overflow-x: hidden !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
             overflow-y: visible !important;
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03) !important;
             min-height: 150px;
@@ -324,7 +325,26 @@
             border-collapse: collapse !important;
             margin-bottom: 0 !important;
             width: 100% !important;
+            min-width: 820px;
             table-layout: auto !important;
+        }
+
+        @media (max-width: 767.98px) {
+            .main-container {
+                padding: 10px !important;
+                border-width: 1px !important;
+            }
+            .card-panel {
+                padding: 12px !important;
+            }
+            .card-panel > .d-flex.justify-content-between {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .sales-table tbody .form-control,
+            .sales-table tbody .form-select {
+                height: 36px !important;
+            }
         }
 
         .col-product { width: 36%; }

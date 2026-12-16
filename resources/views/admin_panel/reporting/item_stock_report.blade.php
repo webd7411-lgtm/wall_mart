@@ -74,8 +74,8 @@
     {{-- Page Header & Mode Switcher --}}
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
         <div>
-            <h4 class="fw-bold text-dark mb-0"><i class="fas fa-boxes-stacked text-primary me-2"></i>Item Stock &amp; Ledger Report</h4>
-            <small class="text-muted">Detailed inventory movements, explicit Stock Adjustments (+/-), and Valuation Summary</small>
+            <h4 class="fw-bold text-dark mb-0"><i class="fas fa-boxes-stacked text-primary me-2"></i>{{ $isRestaurant ? 'Shop Stock & Ledger Report' : 'Item Stock & Ledger Report' }}</h4>
+            <small class="text-muted">{{ $isRestaurant ? 'Restaurant shop stock summary, movements and valuation' : 'Detailed inventory movements, explicit Stock Adjustments (+/-), and Valuation Summary' }}</small>
         </div>
 
         {{-- Mode Pills --}}
@@ -140,7 +140,8 @@
                 </select>
             </div>
 
-            {{-- Warehouse --}}
+            {{-- Warehouse (Mart only - Restaurant uses shop stock) --}}
+            @if(!$isRestaurant)
             <div class="col-md-2">
                 <label class="rpt-flabel">Warehouse</label>
                 <select name="warehouse_id" id="warehouse_id" class="rpt-finput">
@@ -154,6 +155,9 @@
                     @endif
                 </select>
             </div>
+            @else
+            <input type="hidden" name="warehouse_id" id="warehouse_id" value="all">
+            @endif
 
             {{-- Unit Mode Filter --}}
             <div class="col-md-2">
@@ -267,6 +271,8 @@
 
 <script>
 $(document).ready(function() {
+
+    const isRestaurantReport = {{ $isRestaurant ? 'true' : 'false' }};
 
     let currentReportData = [];
 
@@ -436,7 +442,7 @@ $(document).ready(function() {
                     <td class="text-muted" style="font-size:.72rem;">${i + 1}</td>
                     <td><code style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; padding:1px 5px; font-size:.72rem;">${row.item_code || ''}</code></td>
                     <td class="fw-semibold">${row.item_name}</td>
-                    <td>${row.category_name}</td>
+                    <td>${isRestaurantReport ? (row.department_name || '-') + ' / ' + row.category_name : row.category_name}</td>
                     <td><span class="badge bg-light text-dark border">${row.unit_name}</span></td>
                     <td class="text-center fw-bold text-primary">${row.formatted_stock}</td>
                     <td class="text-center fw-semibold text-secondary">${row.carton_display || '—'}</td>

@@ -178,7 +178,7 @@ class RestaurantOnlineOrderController extends Controller
             $order->payment_status = 'paid';
             if ($request->filled('discount') && $request->discount > 0) {
                 $order->discount = (float)$request->discount;
-                if (\Illuminate\Support\Facades\Schema::hasColumn('ecommerce_orders', 'discount_amount')) {
+                if (\Illuminate\Support\Facades\Cache::remember('schema_col_ecom_discount_amount', 86400, fn () => \Illuminate\Support\Facades\Schema::hasColumn('ecommerce_orders', 'discount_amount'))) {
                     $order->discount_amount = (float)$request->discount;
                 }
                 $order->total = max(0, (float)$order->subtotal + (float)$order->delivery_charges - (float)$request->discount);
@@ -356,7 +356,7 @@ class RestaurantOnlineOrderController extends Controller
             $order->subtotal = $subtotal;
             $order->delivery_charges = $deliveryCharges;
             $order->discount = $discount;
-            if (\Illuminate\Support\Facades\Schema::hasColumn('ecommerce_orders', 'discount_amount')) {
+            if (\Illuminate\Support\Facades\Cache::remember('schema_col_ecom_discount_amount', 86400, fn () => \Illuminate\Support\Facades\Schema::hasColumn('ecommerce_orders', 'discount_amount'))) {
                 $order->discount_amount = $discount;
             }
             $order->total = $total;

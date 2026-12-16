@@ -128,7 +128,7 @@
                     {{-- 1. LEFT: Title Badge --}}
                     <div class="d-flex align-items-center me-3">
                         <span class="fw-bold text-dark fs-6 text-nowrap" style="letter-spacing: -0.2px;">
-                            <i class="fas fa-users text-primary me-2"></i>Product Wise Customer Sale Report
+                            <i class="fas fa-users text-primary me-2"></i>{{ $isRestaurant ? 'Menu Sales Report (Customer Wise)' : 'Product Wise Customer Sale Report' }}
                         </span>
                     </div>
 
@@ -184,6 +184,16 @@
                             @endforeach
                         </select>
                     </div>
+                    @if($isRestaurant)
+                    <div class="col-md-3">
+                        <label for="filterDepartmentDesk" class="sale-filter-label mb-1">Department (Multi):</label>
+                        <select name="department_id[]" id="filterDepartmentDesk" class="form-select form-select-sm select2-multi filterDepartmentSelect" multiple data-placeholder="All Departments">
+                            @foreach($departments as $d)
+                                <option value="{{ $d->id }}">{{ $d->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @else
                     <div class="col-md-3">
                         <label for="filterBrandDesk" class="sale-filter-label mb-1">Brand (Multi):</label>
                         <select name="brand_id[]" id="filterBrandDesk" class="form-select form-select-sm select2-multi filterBrandSelect" multiple data-placeholder="All Brands">
@@ -192,6 +202,7 @@
                             @endforeach
                         </select>
                     </div>
+                    @endif
                 </div>
 
             </form>
@@ -243,7 +254,17 @@
                         </select>
                     </div>
 
-                    {{-- 5. Brand --}}
+                    {{-- 5. Department (Restaurant) / Brand (Mart) --}}
+                    @if($isRestaurant)
+                    <div class="col-12 mb-2">
+                        <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">Department</label>
+                        <select name="department_id[]" class="form-select form-select-sm select2-multi filterDepartmentSelect" multiple data-placeholder="-- All Departments --">
+                            @foreach($departments as $d)
+                                <option value="{{ $d->id }}">{{ $d->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @else
                     <div class="col-12 mb-2">
                         <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">Brand</label>
                         <select name="brand_id[]" class="form-select form-select-sm select2-multi filterBrandSelect" multiple data-placeholder="-- All Brands --">
@@ -252,6 +273,7 @@
                             @endforeach
                         </select>
                     </div>
+                    @endif
 
                     {{-- 6. Blue Full-Width Filter Button --}}
                     <div class="col-12 my-2">
@@ -396,6 +418,8 @@
 @section('js')
     <script>
         $(document).ready(function() {
+            const isRestaurantReport = {{ $isRestaurant ? 'true' : 'false' }};
+
             // Initialize Select2 Multi-Select
             if ($.fn.select2) {
                 $('.select2-multi').select2({
@@ -489,7 +513,7 @@
                                                             <th class="text-center" style="width: 35px;">#</th>
                                                             <th style="width: 90px;">CODE</th>
                                                             <th>PRODUCT NAME</th>
-                                                            <th style="width: 140px;">BRAND / CATEGORY</th>
+                                                            <th style="width: 140px;">{{ $isRestaurant ? 'DEPARTMENT / CATEGORY' : 'BRAND / CATEGORY' }}</th>
                                                             <th class="text-center" style="width: 75px;">SOLD QTY</th>
                                                             <th class="text-end" style="width: 95px;">AVG PRICE</th>
                                                             <th class="text-end" style="width: 105px;">GROSS AMT</th>
@@ -506,7 +530,7 @@
                                             <td class="text-center text-muted fw-bold">${idx + 1}</td>
                                             <td><span class="font-monospace text-dark">${p.product_code}</span></td>
                                             <td class="fw-semibold text-dark">${p.product_name}</td>
-                                            <td class="text-muted">${p.brand_name} / ${p.category_name}</td>
+                                            <td class="text-muted">${isRestaurantReport ? (p.department_name || '-') : p.brand_name} / ${p.category_name}</td>
                                             <td class="text-center fw-bold text-dark">${parseFloat(p.sold_qty).toLocaleString()}</td>
                                             <td class="text-end">Rs ${parseFloat(p.avg_price).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
                                             <td class="text-end fw-semibold">Rs ${parseFloat(p.gross_amount).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
@@ -545,7 +569,7 @@
                                                         <span class="badge bg-light text-primary border font-monospace" style="font-size: 11px;">${p.product_code}</span>
                                                     </div>
                                                     <div class="fw-bold text-dark" style="font-size: 13px; line-height: 1.2;">${p.product_name}</div>
-                                                    <small class="text-muted" style="font-size: 11px;">${p.brand_name} / ${p.category_name}</small>
+                                                    <small class="text-muted" style="font-size: 11px;">${isRestaurantReport ? (p.department_name || '-') : p.brand_name} / ${p.category_name}</small>
                                                 </div>
                                                 <div class="border-top pt-2 mt-1">
                                                     <div class="row g-1 text-center" style="font-size: 11px;">
@@ -632,7 +656,7 @@
             $('.btnPrintReport').on('click', () => window.print());
             $('.btnExportExcel').on('click', function() {
                 let csv = [];
-                csv.push(['Customer Code','Customer Name','Product Code','Product Name','Brand / Category','Sold Qty','Avg Price','Gross Amount','Return Qty','Return Amount','Net Qty','Net Amount'].join(','));
+                csv.push(['Customer Code','Customer Name','Product Code','Product Name', isRestaurantReport ? 'Department / Category' : 'Brand / Category', 'Sold Qty','Avg Price','Gross Amount','Return Qty','Return Amount','Net Qty','Net Amount'].join(','));
                 $('#reportDataContainer .card').each(function(){
                     let custCode = $(this).find('.badge').first().text().trim();
                     let custName = $(this).find('.card-header strong').first().text().trim();

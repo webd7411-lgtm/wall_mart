@@ -257,7 +257,11 @@
                             <th class="text-center" style="width: 40px;">#</th>
                             <th style="width: 130px;">CODE</th>
                             <th>ITEM NAME</th>
+                            @if($isRestaurant)
+                            <th style="width: 150px;">DEPARTMENT</th>
+                            @else
                             <th style="width: 150px;">BRAND</th>
+                            @endif
                             <th style="width: 100px;">UOM</th>
                             <th class="text-end" style="width: 130px;">ON-HAND QTY</th>
                             <th class="text-center" style="width: 110px;">STATUS</th>
@@ -269,11 +273,15 @@
                                 $qtyVal = rtrim(rtrim(number_format($r->onhand_qty, 3, '.', ''), '0'), '.');
                                 $qtyNum = (float)$r->onhand_qty;
                             @endphp
-                            <tr data-search="{{ strtolower($r->item_code . ' ' . $r->item_name . ' ' . $r->brand_name . ' ' . $r->unit_name) }}">
+                            <tr data-search="{{ strtolower($r->item_code . ' ' . $r->item_name . ' ' . ($isRestaurant ? ($r->department_name ?? '-') : ($r->brand_name ?? '-')) . ' ' . $r->unit_name) }}">
                                 <td class="text-center text-muted fw-bold">{{ $i + 1 }}</td>
                                 <td><span class="font-monospace text-primary fw-bold">{{ $r->item_code }}</span></td>
                                 <td class="fw-semibold text-dark">{{ $r->item_name }}</td>
+                                @if($isRestaurant)
+                                <td class="text-muted">{{ $r->department_name ?? '-' }}</td>
+                                @else
                                 <td class="text-muted">{{ $r->brand_name ?? '-' }}</td>
+                                @endif
                                 <td><span class="badge bg-light text-dark border">{{ $r->unit_name ?? '-' }}</span></td>
                                 <td class="text-end fw-bold {{ $qtyNum > 0 ? 'text-success' : 'text-danger' }}">
                                     {{ $qtyVal }}
@@ -304,7 +312,7 @@
                 $qtyVal = rtrim(rtrim(number_format($r->onhand_qty, 3, '.', ''), '0'), '.');
                 $qtyNum = (float)$r->onhand_qty;
             @endphp
-            <div class="mob-card p-2.5 p-2 mb-2 mob-onhand-card" data-search="{{ strtolower($r->item_code . ' ' . $r->item_name . ' ' . $r->brand_name . ' ' . $r->unit_name) }}">
+            <div class="mob-card p-2.5 p-2 mb-2 mob-onhand-card" data-search="{{ strtolower($r->item_code . ' ' . $r->item_name . ' ' . ($isRestaurant ? ($r->department_name ?? '-') : ($r->brand_name ?? '-')) . ' ' . $r->unit_name) }}">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <div class="d-flex align-items-center gap-1">
                         <span class="badge bg-light text-muted border" style="font-size: 10px;">#{{ $i + 1 }}</span>
@@ -322,7 +330,7 @@
                 </div>
                 <div class="mb-1">
                     <strong class="text-dark d-block" style="font-size: 12.5px; line-height: 1.2;">{{ $r->item_name }}</strong>
-                    <small class="text-muted" style="font-size: 11px;">Brand: {{ $r->brand_name ?? '-' }} | UOM: {{ $r->unit_name ?? '-' }}</small>
+                    <small class="text-muted" style="font-size: 11px;">{{ $isRestaurant ? 'Department' : 'Brand' }}: {{ $isRestaurant ? ($r->department_name ?? '-') : ($r->brand_name ?? '-') }} | UOM: {{ $r->unit_name ?? '-' }}</small>
                 </div>
                 <div class="border-top pt-2 mt-1">
                     <div class="d-flex justify-content-between align-items-center" style="font-size: 11px;">

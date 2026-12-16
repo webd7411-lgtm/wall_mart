@@ -11,6 +11,8 @@ class Setting extends Model
 {
     use HasFactory;
 
+    protected static array $memoryCache = [];
+
     protected $fillable = ['branch_id', 'key', 'value', 'type', 'group', 'label', 'description'];
 
     /**
@@ -46,7 +48,11 @@ class Setting extends Model
         $targetBranchId = self::resolveBranchId($branchId);
         $cacheKey = 'setting_' . $key . '_branch_' . $targetBranchId;
 
-        return Cache::remember($cacheKey, 3600, function () use ($key, $default, $targetBranchId) {
+        if (array_key_exists($cacheKey, self::$memoryCache)) {
+            return self::$memoryCache[$cacheKey];
+        }
+
+        return self::$memoryCache[$cacheKey] = Cache::remember($cacheKey, 3600, function () use ($key, $default, $targetBranchId) {
             // 1. Try finding setting for target branch
             $setting = self::where('key', $key)->where('branch_id', $targetBranchId)->first();
 
@@ -91,6 +97,7 @@ class Setting extends Model
         $setting->save();
 
         // Invalidate branch-specific and generic caches
+        unset(self::$memoryCache['setting_' . $key . '_branch_' . $targetBranchId], self::$memoryCache['setting_' . $key . '_branch_1']);
         Cache::forget('setting_' . $key);
         Cache::forget('setting_' . $key . '_branch_' . $targetBranchId);
         Cache::forget('setting_' . $key . '_branch_1');

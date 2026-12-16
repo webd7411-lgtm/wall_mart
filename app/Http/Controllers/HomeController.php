@@ -529,7 +529,7 @@ class HomeController extends Controller
                     ->sum('cash') ?? 0);
 
                 // 3. Riders Stats (single query + cached table check)
-                $hasRiders = \Illuminate\Support\Facades\Schema::hasTable('riders');
+                $hasRiders = \Illuminate\Support\Facades\Cache::remember('schema_has_table_riders', 86400, fn () => \Illuminate\Support\Facades\Schema::hasTable('riders'));
                 $riderStatsRow = $hasRiders
                     ? DB::table('riders')
                         ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
@@ -540,7 +540,7 @@ class HomeController extends Controller
                 $activeRiders = (int) ($riderStatsRow->active_count ?? 0);
 
                 // 4. Tables Stats (single query + cached table check)
-                $hasRestaurantTables = \Illuminate\Support\Facades\Schema::hasTable('restaurant_tables');
+                $hasRestaurantTables = \Illuminate\Support\Facades\Cache::remember('schema_has_table_restaurant_tables', 86400, fn () => \Illuminate\Support\Facades\Schema::hasTable('restaurant_tables'));
                 $tableStatsRow = $hasRestaurantTables
                     ? DB::table('restaurant_tables')
                         ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
@@ -557,20 +557,19 @@ class HomeController extends Controller
                 $onlineOrdersPending = 0;
                 $onlineOrdersToday = 0;
                 $onlineSalesToday = 0;
-                if (\Illuminate\Support\Facades\Schema::hasTable('ecommerce_orders')) {
-                    $onlineOrdersPending = DB::table('ecommerce_orders')
-                        ->where('order_status', 'pending')
-                        ->count();
-
-                    $onlineOrdersToday = DB::table('ecommerce_orders')
-                        ->whereDate('created_at', $todayDate)
-                        ->whereNotIn('order_status', ['cancelled'])
-                        ->count();
-
-                    $onlineSalesToday = (float) (DB::table('ecommerce_orders')
-                        ->whereDate('created_at', $todayDate)
-                        ->whereNotIn('order_status', ['cancelled'])
-                        ->sum('total') ?? 0);
+                $hasEcommerceOrders = \Illuminate\Support\Facades\Cache::remember('schema_has_table_ecommerce_orders', 86400, fn () => \Illuminate\Support\Facades\Schema::hasTable('ecommerce_orders'));
+                if ($hasEcommerceOrders) {
+                    $onlineRow = DB::table('ecommerce_orders')
+                        ->selectRaw(
+                            "COALESCE(SUM(CASE WHEN order_status = 'pending' THEN 1 ELSE 0 END), 0) as pending_count, " .
+                            "COALESCE(SUM(CASE WHEN DATE(created_at) = ? AND order_status != 'cancelled' THEN 1 ELSE 0 END), 0) as today_count, " .
+                            "COALESCE(SUM(CASE WHEN DATE(created_at) = ? AND order_status != 'cancelled' THEN total ELSE 0 END), 0) as today_sales",
+                            [$todayDate, $todayDate]
+                        )
+                        ->first();
+                    $onlineOrdersPending = (int) ($onlineRow->pending_count ?? 0);
+                    $onlineOrdersToday = (int) ($onlineRow->today_count ?? 0);
+                    $onlineSalesToday = (float) ($onlineRow->today_sales ?? 0);
                 }
 
                 // 6. Cash & Card Breakdown Today
@@ -629,7 +628,7 @@ class HomeController extends Controller
             }
 
             $vendorCount = !$isRestaurantBranch ? DB::table('vendors')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->count() : 0;
-            $employeeCount = !$isRestaurantBranch ? (\Illuminate\Support\Facades\Schema::hasTable('hr_employees') ? DB::table('hr_employees')->count() : DB::table('users')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->count()) : 0;
+            $employeeCount = !$isRestaurantBranch ? (\Illuminate\Support\Facades\Cache::remember('schema_has_table_hr_employees', 86400, fn () => \Illuminate\Support\Facades\Schema::hasTable('hr_employees')) ? DB::table('hr_employees')->count() : DB::table('users')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->count()) : 0;
 
             // Sales by Category (Current Month)
             $salesByCategory = DB::table('sale_items')

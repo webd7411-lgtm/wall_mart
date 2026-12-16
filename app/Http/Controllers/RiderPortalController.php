@@ -426,16 +426,24 @@ class RiderPortalController extends Controller
         }
 
         $totalCollected = (float) ($sale->total_net ?: $sale->total_bill_amount);
+        $wasPosted = $sale->sale_status === 'posted';
 
-        $sale->delivery_status = 'delivered';
-        $sale->delivered_at = now();
-        $sale->sale_status = 'posted';
-        $sale->order_status = 'completed';
-        $sale->is_booking = 0;
-        if (empty($sale->cash) || $sale->cash <= 0) {
-            $sale->cash = $totalCollected;
-        }
-        $sale->save();
+        DB::transaction(function () use ($sale, $totalCollected, $wasPosted) {
+            $sale->delivery_status = 'delivered';
+            $sale->delivered_at = now();
+            $sale->sale_status = 'posted';
+            $sale->order_status = 'completed';
+            $sale->is_booking = 0;
+            if (empty($sale->cash) || $sale->cash <= 0) {
+                $sale->cash = $totalCollected;
+            }
+            $sale->save();
+
+            // Deduct restaurant shop stock when the order transitions to posted.
+            if (! $wasPosted) {
+                app(\App\Services\RestaurantStockService::class)->deductForSale($sale);
+            }
+        });
 
         // Update linked Ecommerce Order if exists
         if (!empty($sale->ecommerce_order_id)) {

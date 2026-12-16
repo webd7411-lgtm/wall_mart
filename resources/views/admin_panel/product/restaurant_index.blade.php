@@ -1,0 +1,351 @@
+@extends('admin_panel.layout.app')
+@section('content')
+
+<style>
+    .rprod-page {
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        color: #1e293b;
+        padding-bottom: 40px;
+    }
+    .rprod-header {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 18px 22px;
+        margin-bottom: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+    .rprod-title { font-weight: 800; font-size: 1.3rem; color: #0f172a; margin: 0; letter-spacing: -0.02em; }
+    .rprod-sub { font-size: 0.82rem; color: #64748b; margin-top: 2px; }
+    .rprod-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+    @media (max-width: 992px) { .rprod-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 576px) { .rprod-stats { grid-template-columns: 1fr; } }
+    .rprod-stat {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 15px 18px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        box-shadow: 0 2px 6px rgba(15,23,42,0.03);
+    }
+    .rprod-stat-icon {
+        width: 44px; height: 44px; border-radius: 12px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.12rem; flex-shrink: 0;
+    }
+    .rprod-stat-val { font-size: 1.35rem; font-weight: 800; color: #0f172a; line-height: 1.15; }
+    .rprod-stat-lbl { font-size: 0.74rem; font-weight: 600; color: #64748b; }
+    .rprod-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 4px 20px rgba(15,23,42,0.03);
+        overflow: hidden;
+    }
+    .rprod-filter {
+        padding: 16px 20px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #f8fafc;
+    }
+    .rprod-filter-grid {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr 1fr 0.8fr auto;
+        gap: 10px;
+        align-items: end;
+    }
+    @media (max-width: 1100px) { .rprod-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 576px) { .rprod-filter-grid { grid-template-columns: 1fr; } }
+    .rprod-flabel {
+        display: block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+        letter-spacing: 0.04em; color: #64748b; margin-bottom: 5px;
+    }
+    .rprod-input {
+        width: 100%; border: 1.5px solid #cbd5e1; border-radius: 9px;
+        padding: 8px 10px; font-size: 0.84rem; background: #fff; color: #0f172a;
+    }
+    .rprod-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.1); }
+    .rprod-table-wrap { overflow-x: auto; }
+    .rprod-table { width: 100%; margin: 0; }
+    .rprod-table thead th {
+        background: #ffffff; color: #475569; font-size: 0.69rem; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.04em; padding: 13px 14px;
+        border-bottom: 1px solid #e2e8f0; white-space: nowrap;
+    }
+    .rprod-table tbody td {
+        padding: 12px 14px; vertical-align: middle; font-size: 0.85rem;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .rprod-table tbody tr:hover { background: #f8fafc; }
+    .rprod-item { display: flex; align-items: center; gap: 10px; min-width: 190px; }
+    .rprod-img { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; border: 1px solid #e2e8f0; }
+    .rprod-no-img {
+        width: 40px; height: 40px; border-radius: 9px; background: #f1f5f9; color: #94a3b8;
+        display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .rprod-name { font-weight: 700; color: #0f172a; line-height: 1.25; }
+    .rprod-meta { font-size: 0.71rem; color: #64748b; margin-top: 2px; }
+    .rprod-badge {
+        display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+        border-radius: 999px; font-size: 0.69rem; font-weight: 700; white-space: nowrap;
+    }
+    .rprod-badge.raw { background: #ecfdf5; color: #059669; }
+    .rprod-badge.direct { background: #eff6ff; color: #2563eb; }
+    .rprod-badge.recipe { background: #fffbeb; color: #d97706; }
+    .rprod-badge.active { background: #ecfdf5; color: #059669; }
+    .rprod-badge.inactive { background: #fef2f2; color: #dc2626; }
+    .rprod-stock {
+        display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px;
+        border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;
+        font-weight: 700; font-size: 0.78rem; color: #0f172a; white-space: nowrap;
+    }
+    .rprod-stock.zero { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+    .rprod-stock.neg { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+    .rprod-pagination {
+        padding: 14px 18px; border-top: 1px solid #e2e8f0;
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    }
+    .rprod-pagination .showing { font-size: 0.78rem; color: #64748b; }
+</style>
+
+<div class="rprod-page container-fluid px-3 px-md-4 pt-3">
+
+    <div class="rprod-header">
+        <div>
+            <h3 class="rprod-title"><i class="fas fa-utensils text-success me-2"></i>Products &amp; Menu Items</h3>
+            <div class="rprod-sub">Restaurant menu items aur raw materials manage karein. Shop stock sirf apni branch ke shop stock se dikh raha hai.</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ route('stock_in.index') }}" class="btn btn-outline-success" style="border-radius:10px; font-weight:600;">
+                <i class="fas fa-boxes me-1"></i> Stock In
+            </a>
+            <a href="{{ route('departments.index') }}" class="btn btn-outline-primary" style="border-radius:10px; font-weight:600;">
+                <i class="fas fa-sitemap me-1"></i> Product Departments
+            </a>
+            @if (auth()->user()->can('products.create') || auth()->user()->email === 'admin@admin.com')
+                <a href="{{ route('store') }}" class="btn btn-primary" style="border-radius:10px; font-weight:700; background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%); border:none;">
+                    <i class="fas fa-plus me-1"></i> Add Product / Raw Material
+                </a>
+            @endif
+        </div>
+    </div>
+
+    @if (session('success'))
+        <div class="alert alert-success mb-3" style="border-radius:12px;">
+            <i class="fas fa-check-circle me-2"></i>{{ session('success') }}
+        </div>
+    @endif
+
+    <div class="rprod-stats">
+        <div class="rprod-stat">
+            <div class="rprod-stat-icon" style="background:#eef2ff; color:#4f46e5;"><i class="fas fa-boxes"></i></div>
+            <div>
+                <div class="rprod-stat-val">{{ $totalProducts }}</div>
+                <div class="rprod-stat-lbl">Total Items</div>
+            </div>
+        </div>
+        <div class="rprod-stat">
+            <div class="rprod-stat-icon" style="background:#eff6ff; color:#2563eb;"><i class="fas fa-utensils"></i></div>
+            <div>
+                <div class="rprod-stat-val">{{ $menuItemsCount }}</div>
+                <div class="rprod-stat-lbl">Menu Items</div>
+            </div>
+        </div>
+        <div class="rprod-stat">
+            <div class="rprod-stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fas fa-seedling"></i></div>
+            <div>
+                <div class="rprod-stat-val">{{ $rawMaterialsCount }}</div>
+                <div class="rprod-stat-lbl">Raw Materials</div>
+            </div>
+        </div>
+        <div class="rprod-stat">
+            <div class="rprod-stat-icon" style="background:#fffbeb; color:#d97706;"><i class="fas fa-check-circle"></i></div>
+            <div>
+                <div class="rprod-stat-val">{{ $activeProductsCount }}</div>
+                <div class="rprod-stat-lbl">Active Items</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="rprod-card">
+        <div class="rprod-filter">
+            <form method="GET" action="{{ route('product') }}">
+                <div class="rprod-filter-grid">
+                    <div>
+                        <label class="rprod-flabel">Search</label>
+                        <input type="text" name="search" class="rprod-input" value="{{ request('search') }}" placeholder="Name, code, unit...">
+                    </div>
+                    <div>
+                        <label class="rprod-flabel">Department</label>
+                        <select name="department_id" class="rprod-input">
+                            <option value="">All Departments</option>
+                            @foreach ($departments as $department)
+                                <option value="{{ $department->id }}" {{ (string) request('department_id') === (string) $department->id ? 'selected' : '' }}>
+                                    {{ $department->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="rprod-flabel">Type</label>
+                        <select name="product_type" class="rprod-input">
+                            <option value="">All Types</option>
+                            @foreach ($productTypes as $value => $label)
+                                <option value="{{ $value }}" {{ request('product_type') === $value ? 'selected' : '' }}>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="rprod-flabel">Category</label>
+                        <select name="category_id" class="rprod-input">
+                            <option value="">All Categories</option>
+                            @foreach ($categories as $category)
+                                <option value="{{ $category->id }}" {{ (string) request('category_id') === (string) $category->id ? 'selected' : '' }}>
+                                    {{ $category->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="rprod-flabel">Status</label>
+                        <select name="status" class="rprod-input">
+                            <option value="">All</option>
+                            <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>
+                            <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
+                        </select>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary btn-sm" style="border-radius:9px; font-weight:600; padding:8px 12px;">
+                            <i class="fas fa-search"></i>
+                        </button>
+                        <a href="{{ route('product') }}" class="btn btn-outline-secondary btn-sm" style="border-radius:9px; font-weight:600; padding:8px 12px;">
+                            Clear
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="rprod-table-wrap">
+            <table class="table rprod-table">
+                <thead>
+                    <tr>
+                        <th style="width:52px;">#</th>
+                        <th>Item Details</th>
+                        <th>Department</th>
+                        <th>Type</th>
+                        <th class="text-end">Sale Price</th>
+                        <th class="text-end">Cost</th>
+                        <th class="text-center">Shop Stock</th>
+                        <th>Status</th>
+                        <th class="text-end" style="width:130px;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($products as $index => $product)
+                        @php
+                            $stockQty = (float) ($product->shop_stock_quantity ?? 0);
+                            $stockClass = $stockQty < 0 ? 'neg' : ($stockQty == 0 ? 'zero' : '');
+                            $salePrice = (float) ($product->sale_price_per_piece ?: $product->sale_price_per_box);
+                            $costPrice = (float) ($product->purchase_price_per_piece ?? 0);
+                            $typeValue = $product->product_type ?? \App\Models\Product::TYPE_MENU_DIRECT;
+                            $typeClass = $typeValue === \App\Models\Product::TYPE_RAW_MATERIAL
+                                ? 'raw'
+                                : ($typeValue === \App\Models\Product::TYPE_MENU_RECIPE ? 'recipe' : 'direct');
+                        @endphp
+                        <tr>
+                            <td class="text-muted fw-bold">{{ $products->firstItem() + $index }}</td>
+                            <td>
+                                <div class="rprod-item">
+                                    @if ($product->image)
+                                        <img src="{{ asset('uploads/products/' . $product->image) }}" alt="{{ $product->item_name }}" class="rprod-img">
+                                    @else
+                                        <div class="rprod-no-img"><i class="fas fa-image"></i></div>
+                                    @endif
+                                    <div>
+                                        <div class="rprod-name">{{ $product->item_name }}</div>
+                                        <div class="rprod-meta">
+                                            {{ $product->item_code }}
+                                            @if ($product->category_relation)
+                                                &middot; {{ $product->category_relation->name }}
+                                            @endif
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                @if ($product->department)
+                                    <span class="fw-semibold text-dark">{{ $product->department->name }}</span>
+                                @else
+                                    <span class="text-muted">Unassigned</span>
+                                @endif
+                            </td>
+                            <td>
+                                <span class="rprod-badge {{ $typeClass }}">
+                                    @if ($typeValue === \App\Models\Product::TYPE_RAW_MATERIAL)
+                                        <i class="fas fa-seedling"></i>
+                                    @elseif ($typeValue === \App\Models\Product::TYPE_MENU_RECIPE)
+                                        <i class="fas fa-blender"></i>
+                                    @else
+                                        <i class="fas fa-utensils"></i>
+                                    @endif
+                                    {{ $product->typeLabel() }}
+                                </span>
+                            </td>
+                            <td class="text-end fw-semibold">Rs. {{ number_format($salePrice, 2) }}</td>
+                            <td class="text-end text-muted">Rs. {{ number_format($costPrice, 2) }}</td>
+                            <td class="text-center">
+                                <span class="rprod-stock {{ $stockClass }}">
+                                    <i class="fas fa-cubes"></i>
+                                    {{ number_format($stockQty, 3) }}
+                                    {{ $product->unit_label ?: 'unit' }}
+                                </span>
+                            </td>
+                            <td>
+                                @if ($product->is_active)
+                                    <span class="rprod-badge active"><i class="fas fa-check"></i> Active</span>
+                                @else
+                                    <span class="rprod-badge inactive"><i class="fas fa-ban"></i> Inactive</span>
+                                @endif
+                            </td>
+                            <td class="text-end">
+                                @if (auth()->user()->can('products.edit') || auth()->user()->email === 'admin@admin.com')
+                                    <a href="{{ route('products.edit', $product->id) }}" class="btn btn-outline-primary btn-sm" style="border-radius:8px; font-weight:600;">
+                                        <i class="fas fa-pencil-alt me-1"></i> Edit
+                                    </a>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="9" class="text-center py-5 text-muted">
+                                <i class="fas fa-utensils fa-2x mb-3 d-block" style="opacity:.3;"></i>
+                                Koi product nahi mila. Filter clear karein ya naya product add karein.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <div class="rprod-pagination">
+            <span class="showing">
+                @if ($products->count())
+                    Showing <strong>{{ $products->firstItem() }}</strong> to <strong>{{ $products->lastItem() }}</strong>
+                    of <strong>{{ $products->total() }}</strong> items
+                @else
+                    Showing 0 items
+                @endif
+            </span>
+            {{ $products->appends(request()->query())->links() }}
+        </div>
+    </div>
+</div>
+
+@endsection

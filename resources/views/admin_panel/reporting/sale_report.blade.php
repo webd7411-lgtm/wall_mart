@@ -91,10 +91,22 @@
         height: calc(100vh - 250px);
         max-height: calc(100vh - 250px);
         min-height: 380px;
+        overflow-x: auto;
         overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
         border: 1px solid #cbd5e1;
         border-radius: 8px;
         background: #ffffff;
+    }
+    @media (max-width: 767.98px) {
+        .sale-report-container {
+            padding: 8px 6px;
+        }
+        .sale-table-wrap {
+            height: auto;
+            max-height: 70vh;
+            min-height: 260px;
+        }
     }
     
     .sale-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }

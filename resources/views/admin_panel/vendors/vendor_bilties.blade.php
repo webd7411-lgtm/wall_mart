@@ -6,12 +6,12 @@
     <div class="main-content-inner">
         <div class="container-fluid">
 
-            <div class="page-header row">
-                <div class="page-title col-lg-6">
+            <div class="page-header row align-items-center gy-2 mb-3">
+                <div class="page-title col-12 col-lg-6">
                     <h4>Vendor Bilties</h4>
                     <h6>Manage Transport & Delivery Records</h6>
                 </div>
-                <div class="page-btn d-flex justify-content-end col-lg-6">
+                <div class="page-btn d-flex justify-content-lg-end col-12 col-lg-6">
                     <button type="button" class="btn btn-outline-primary mb-2" data-toggle="modal" data-target="#biltyModal" onclick="clearBiltyForm()">Add Bilty</button>
                 </div>
             </div>
@@ -21,8 +21,9 @@
             @endif
 
             <div class="card">
-                <div class="card-body">
-                    <table class="table datanew">
+                <div class="card-body p-2 p-md-3">
+                    <div class="table-responsive">
+                        <table class="table datanew mb-0">
                         <thead>
                             <tr>
                                 <th>#</th>
@@ -49,7 +50,8 @@
                             </tr>
                             @endforeach
                         </tbody>
-                    </table>
+                        </table>
+                    </div>
                 </div>
             </div>
 

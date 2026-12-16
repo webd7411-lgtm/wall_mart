@@ -1,0 +1,352 @@
+@extends('admin_panel.layout.app')
+@section('content')
+
+<style>
+    .dept-page {
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        color: #1e293b;
+        padding-bottom: 40px;
+    }
+    .dept-header {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        padding: 20px 24px;
+        border-radius: 16px;
+        margin-bottom: 20px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+    .dept-title {
+        font-weight: 800;
+        font-size: 1.35rem;
+        color: #0f172a;
+        margin-bottom: 2px;
+        letter-spacing: -0.02em;
+    }
+    .dept-sub { font-size: 0.82rem; color: #64748b; }
+    .dept-stat-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 16px 20px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        height: 100%;
+    }
+    .dept-stat-icon {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.2rem;
+        flex-shrink: 0;
+    }
+    .dept-stat-val { font-weight: 800; font-size: 1.25rem; color: #0f172a; line-height: 1.2; }
+    .dept-stat-lbl { font-size: 0.78rem; color: #64748b; font-weight: 500; }
+    .btn-dept-primary {
+        background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%);
+        color: #ffffff !important;
+        border: none;
+        padding: 10px 20px;
+        font-size: 0.86rem;
+        font-weight: 600;
+        border-radius: 10px;
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+    }
+    .dept-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03);
+        overflow: hidden;
+    }
+    .dept-card-header {
+        padding: 18px 24px;
+        border-bottom: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .dept-table-wrap { overflow-x: auto; }
+    .dept-table { width: 100%; margin-bottom: 0; }
+    .dept-table thead th {
+        background: #f8fafc;
+        color: #475569;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 14px 20px;
+        white-space: nowrap;
+    }
+    .dept-table tbody td {
+        padding: 14px 20px;
+        vertical-align: middle;
+        font-size: 0.88rem;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .dept-table tbody tr:hover { background-color: #f8fafc; }
+    .dept-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+    .dept-badge.active { background: #ecfdf5; color: #059669; }
+    .dept-badge.inactive { background: #fef2f2; color: #dc2626; }
+    .dept-badge.count { background: #eef2ff; color: #4f46e5; }
+    .dept-action-form { display: inline; }
+    .btn-dept-sm {
+        border-radius: 8px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 5px 12px;
+    }
+    @media (max-width: 768px) {
+        .dept-header { flex-direction: column; align-items: stretch !important; }
+        .btn-dept-primary { width: 100%; justify-content: center; }
+    }
+</style>
+
+<div class="dept-page container-fluid px-3 px-md-4 pt-3">
+
+    <div class="dept-header d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div>
+            <h3 class="dept-title"><i class="fas fa-sitemap text-primary me-2"></i>Product Departments</h3>
+            <div class="dept-sub">Menu aur raw-material departments manage karein (Kitchen, Beverages, Fast Food, Raw Material, etc.)</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('product') }}" class="btn btn-outline-secondary" style="border-radius:10px; font-weight:600;">
+                <i class="fas fa-arrow-left me-1"></i> Products / Menu
+            </a>
+            @can('products.create')
+                <button type="button" class="btn-dept-primary" data-toggle="modal" data-target="#departmentModal" id="btnAddDepartment">
+                    <i class="fas fa-plus"></i> Add Department
+                </button>
+            @endcan
+        </div>
+    </div>
+
+    @if (isset($errors) && $errors->any())
+        <div class="alert alert-danger mb-3" style="border-radius:12px;">
+            <strong>Please fix the following:</strong>
+            <ul class="mb-0 mt-1">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-md-4">
+            <div class="dept-stat-card">
+                <div class="dept-stat-icon" style="background:#eef2ff; color:#4f46e5;"><i class="fas fa-sitemap"></i></div>
+                <div>
+                    <div class="dept-stat-val">{{ $departments->count() }}</div>
+                    <div class="dept-stat-lbl">Total Departments</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-md-4">
+            <div class="dept-stat-card">
+                <div class="dept-stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fas fa-check-circle"></i></div>
+                <div>
+                    <div class="dept-stat-val">{{ $departments->where('is_active', true)->count() }}</div>
+                    <div class="dept-stat-lbl">Active Departments</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="dept-stat-card">
+                <div class="dept-stat-icon" style="background:#fffbeb; color:#d97706;"><i class="fas fa-boxes"></i></div>
+                <div>
+                    <div class="dept-stat-val">{{ $departments->sum('products_count') }}</div>
+                    <div class="dept-stat-lbl">Assigned Products / Raw Materials</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dept-card">
+        <div class="dept-card-header">
+            <div class="fw-bold text-dark"><i class="fas fa-list me-1 text-muted"></i> All Departments</div>
+            <div class="text-muted small">Showing {{ $departments->count() }} entries</div>
+        </div>
+
+        <div class="dept-table-wrap">
+            <table class="table dept-table">
+                <thead>
+                    <tr>
+                        <th style="width:80px;">#</th>
+                        <th>Department Name</th>
+                        <th>Description</th>
+                        <th style="width:130px;">Products</th>
+                        <th style="width:120px;">Status</th>
+                        <th class="text-end" style="width:190px;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($departments as $department)
+                        <tr>
+                            <td><span class="text-muted fw-bold">#{{ $department->id }}</span></td>
+                            <td class="fw-semibold text-dark">{{ $department->name }}</td>
+                            <td class="text-muted">{{ $department->description ?: '-' }}</td>
+                            <td><span class="dept-badge count"><i class="fas fa-box"></i> {{ $department->products_count }}</span></td>
+                            <td>
+                                @if($department->is_active)
+                                    <span class="dept-badge active"><i class="fas fa-check"></i> Active</span>
+                                @else
+                                    <span class="dept-badge inactive"><i class="fas fa-ban"></i> Inactive</span>
+                                @endif
+                            </td>
+                            <td class="text-end">
+                                @can('products.edit')
+                                    <button type="button"
+                                        class="btn btn-outline-primary btn-dept-sm btn-edit-department"
+                                        data-name="{{ $department->name }}"
+                                        data-description="{{ $department->description }}"
+                                        data-active="{{ $department->is_active ? '1' : '0' }}"
+                                        data-update-url="{{ route('departments.update', $department->id) }}">
+                                        <i class="fas fa-pencil-alt me-1"></i> Edit
+                                    </button>
+                                @endcan
+                                @canany(['products.delete', 'products.edit'])
+                                    <form action="{{ route('departments.destroy', $department->id) }}" method="POST" class="dept-action-form"
+                                        onsubmit="return confirm('Delete department {{ addslashes($department->name) }}? Iske products unassigned ho jayenge.');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-outline-danger btn-dept-sm">
+                                            <i class="fas fa-trash-alt me-1"></i> Delete
+                                        </button>
+                                    </form>
+                                @endcanany
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="text-center py-5 text-muted">
+                                <i class="fas fa-sitemap fa-2x mb-3 d-block" style="opacity:.35;"></i>
+                                Abhi koi department nahi hai. Pehla department add karein.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{{-- Add / Edit Department Modal --}}
+<div class="modal fade" id="departmentModal" tabindex="-1" role="dialog" aria-labelledby="departmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg" style="border-radius:16px; overflow:hidden;">
+            <div class="modal-header bg-white px-4 py-3 border-bottom">
+                <h5 class="modal-title fw-bold text-dark" id="departmentModalLabel">
+                    <i class="fas fa-sitemap text-primary me-2"></i><span id="departmentModalTitle">Add Department</span>
+                </h5>
+                <button type="button" class="close btn-close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form id="departmentForm" action="{{ route('departments.store') }}" method="POST">
+                @csrf
+                <input type="hidden" name="_method" id="departmentMethod" value="">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold text-dark small">Department Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="departmentName" class="form-control"
+                            placeholder="e.g. Kitchen, Beverages, Fast Food, Raw Material" required maxlength="120"
+                            style="border-radius:10px; border:1.5px solid #cbd5e1;">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold text-dark small">Description</label>
+                        <textarea name="description" id="departmentDescription" rows="2" class="form-control"
+                            placeholder="Optional short note" maxlength="255"
+                            style="border-radius:10px; border:1.5px solid #cbd5e1;"></textarea>
+                    </div>
+                    <div class="form-check">
+                        <input type="hidden" name="is_active" value="0">
+                        <input type="checkbox" name="is_active" value="1" id="departmentActive" class="form-check-input" checked>
+                        <label class="form-check-label fw-semibold small" for="departmentActive">Active department</label>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light px-4 py-3 border-top">
+                    <button type="button" class="btn btn-outline-secondary px-4 fw-semibold" data-dismiss="modal" style="border-radius:8px;">Close</button>
+                    <button type="submit" class="btn btn-primary px-4 fw-bold" style="border-radius:8px; background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%); border:none;">
+                        <i class="fas fa-check me-1"></i> <span id="departmentSubmitText">Save Department</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@endsection
+
+@section('js')
+<script>
+    (function () {
+        var storeUrl = @json(route('departments.store'));
+        var form = document.getElementById('departmentForm');
+        var methodInput = document.getElementById('departmentMethod');
+        var titleEl = document.getElementById('departmentModalTitle');
+        var submitText = document.getElementById('departmentSubmitText');
+
+        function resetForm() {
+            if (!form) return;
+            form.action = storeUrl;
+            methodInput.value = '';
+            document.getElementById('departmentName').value = '';
+            document.getElementById('departmentDescription').value = '';
+            document.getElementById('departmentActive').checked = true;
+            titleEl.textContent = 'Add Department';
+            submitText.textContent = 'Save Department';
+        }
+
+        var addBtn = document.getElementById('btnAddDepartment');
+        if (addBtn) {
+            addBtn.addEventListener('click', resetForm);
+        }
+
+        document.querySelectorAll('.btn-edit-department').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (!form) return;
+                form.action = btn.dataset.updateUrl;
+                methodInput.value = 'PUT';
+                document.getElementById('departmentName').value = btn.dataset.name || '';
+                document.getElementById('departmentDescription').value = btn.dataset.description || '';
+                document.getElementById('departmentActive').checked = btn.dataset.active === '1';
+                titleEl.textContent = 'Edit Department';
+                submitText.textContent = 'Update Department';
+                if (window.jQuery && jQuery('#departmentModal').modal) {
+                    jQuery('#departmentModal').modal('show');
+                }
+            });
+        });
+
+        if (window.jQuery) {
+            jQuery('#departmentModal').on('show.bs.modal', function (e) {
+                if (e.relatedTarget && e.relatedTarget.id === 'btnAddDepartment') {
+                    resetForm();
+                }
+            });
+            jQuery('#departmentModal').on('hidden.bs.modal', function () {
+                if (document.activeElement) document.activeElement.blur();
+            });
+        }
+    })();
+</script>
+@endsection

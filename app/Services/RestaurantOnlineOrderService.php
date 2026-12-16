@@ -7,7 +7,6 @@ use App\Models\EcommerceOrder;
 use App\Models\Rider;
 use App\Models\Sale;
 use App\Models\SaleItem;
-use App\Models\WarehouseStock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -128,32 +127,11 @@ class RestaurantOnlineOrderService
                     ]);
                 }
 
-                // 3. When Delivered: Deduct Stock and post to Cash Accounting
+                // 3. When Delivered: Deduct shop stock and post to Cash Accounting
                 if ($isDelivered) {
-                    // A. Stock deduction (only once)
+                    // A. Shop stock deduction (only once; service is idempotent)
                     if (!$order->is_stock_deducted) {
-                        foreach ($order->items as $it) {
-                            if (!empty($it->product_id)) {
-                                $stock = WarehouseStock::firstOrCreate(
-                                    ['warehouse_id' => 1, 'product_id' => $it->product_id],
-                                    ['total_pieces' => 0, 'quantity' => 0, 'price' => 0]
-                                );
-                                $stock->total_pieces = max(0, $stock->total_pieces - $it->quantity);
-                                $stock->quantity = $stock->total_pieces;
-                                $stock->save();
-
-                                DB::table('stock_movements')->insert([
-                                    'product_id' => $it->product_id,
-                                    'type' => 'out',
-                                    'qty' => $it->quantity,
-                                    'ref_type' => 'SALE',
-                                    'ref_id' => $sale->id,
-                                    'note' => "Website Delivery Order #{$order->order_number}",
-                                    'created_at' => now(),
-                                    'updated_at' => now(),
-                                ]);
-                            }
-                        }
+                        app(RestaurantStockService::class)->deductForSale($sale);
 
                         $order->is_stock_deducted = 1;
                         $order->payment_status = 'paid';
@@ -175,7 +153,16 @@ class RestaurantOnlineOrderService
 
                 }
 
-                // C. Release Rider if order is Delivered or Cancelled
+                // C. Cancelled orders restore shop stock if they had been deducted
+                if ($isCancelled) {
+                    app(RestaurantStockService::class)->restoreForCancel($sale);
+                    if ($order->is_stock_deducted) {
+                        $order->is_stock_deducted = 0;
+                        $order->save();
+                    }
+                }
+
+                // D. Release Rider if order is Delivered or Cancelled
                 if (($isDelivered || $isCancelled) && !empty($order->rider_id)) {
                     Rider::syncDutyStatus($order->rider_id);
                 }

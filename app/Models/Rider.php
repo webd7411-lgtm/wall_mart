@@ -92,28 +92,52 @@ class Rider extends Model
      */
     public static function syncDutyStatus($riderId = null)
     {
-        $query = static::query();
+        $query = static::query()->where('duty_status', '!=', 'off_duty');
         if ($riderId) {
             $query->where('id', $riderId);
         }
-        $riders = $query->get();
+        $riders = $query->get(['id', 'duty_status']);
+        if ($riders->isEmpty()) {
+            return;
+        }
+
+        $riderIds = $riders->pluck('id')->all();
+
+        $activeSalesRiderIds = Sale::whereIn('rider_id', $riderIds)
+            ->where('delivery_status', 'dispatched')
+            ->whereNotIn('order_status', ['cancelled', 'completed'])
+            ->where('sale_status', 'booked')
+            ->distinct()
+            ->pluck('rider_id')
+            ->flip();
+
+        $activeOnlineRiderIds = EcommerceOrder::whereIn('rider_id', $riderIds)
+            ->where('order_status', 'shipped')
+            ->distinct()
+            ->pluck('rider_id')
+            ->flip();
+
+        $toOnDelivery = [];
+        $toAvailable = [];
+
         foreach ($riders as $rider) {
-            $hasActiveSales = Sale::where('rider_id', $rider->id)
-                ->where('delivery_status', 'dispatched')
-                ->whereNotIn('order_status', ['cancelled', 'completed'])
-                ->where('sale_status', 'booked')
-                ->exists();
+            $isBusy = $activeSalesRiderIds->has($rider->id) || $activeOnlineRiderIds->has($rider->id);
+            $expectedStatus = $isBusy ? 'on_delivery' : 'available';
 
-            $hasActiveOnline = EcommerceOrder::where('rider_id', $rider->id)
-                ->where('order_status', 'shipped')
-                ->exists();
-
-            $expectedStatus = ($hasActiveSales || $hasActiveOnline) ? 'on_delivery' : 'available';
-
-            if ($rider->duty_status !== 'off_duty' && $rider->duty_status !== $expectedStatus) {
-                $rider->duty_status = $expectedStatus;
-                $rider->save();
+            if ($rider->duty_status !== $expectedStatus) {
+                if ($expectedStatus === 'on_delivery') {
+                    $toOnDelivery[] = $rider->id;
+                } else {
+                    $toAvailable[] = $rider->id;
+                }
             }
+        }
+
+        if (!empty($toOnDelivery)) {
+            static::whereIn('id', $toOnDelivery)->update(['duty_status' => 'on_delivery']);
+        }
+        if (!empty($toAvailable)) {
+            static::whereIn('id', $toAvailable)->update(['duty_status' => 'available']);
         }
     }
 }

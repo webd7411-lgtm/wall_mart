@@ -2,21 +2,82 @@
 
 namespace App\Http\Middleware;
 
+use App\Helpers\BranchHelper;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
-use App\Helpers\BranchHelper;
 
 class EnforceRestaurantBranchRestriction
 {
     /**
+     * Route names explicitly blocked in Restaurant mode.
+     * These are checked BEFORE the allow-list so a broad allow pattern
+     * can never accidentally expose a mart-only module.
+     */
+    protected array $deniedRoutePatterns = [
+        // Catalog helpers that belong to mart catalog management
+        'Brand.*',
+        'brand.*',
+        'Unit.*',
+        'unit.*',
+        'subcategory.*',
+        'Subcategory.*',
+
+        // Mart warehouse / inward modules (Purchase module is enabled for restaurant)
+        'inward.*',
+        'inward-gatepass.*',
+        'vendor.bilties',
+        'vendor.bilties.*',
+        'warehouse.*',
+        'warehouse_stock.*',
+        'stock_transfers.*',
+        'stock_adjustments.*',
+        'products.assembly*',
+
+        // Mart storefront / website management
+        'website_settings.*',
+        'web_orders.*',
+        'web_products.*',
+        'web_users.*',
+        'admin.coupons.*',
+
+        // Mart cashbook / shift closing
+        'checkbook.*',
+        'day-closing.*',
+        'drawer-transaction.*',
+
+        // HR & mart-only sales helpers
+        'hr.*',
+        'zone.*',
+        'sales.officer.*',
+        'sales-officers.*',
+        'bookings.*',
+        'booking.*',
+        'vouchers.*',
+        'all_recepit_vochers',
+        'recepit_vochers.*',
+        'store_rec_vochers',
+        'all_Payment_vochers',
+        'Payment_vochers',
+        'store_Pay_vochers',
+
+        // Mart reports (restaurant reports are whitelisted separately)
+        'report.executive*',
+        'report.purchase*',
+        'report.recovery*',
+        'report.payable*',
+        'report.parties_balance*',
+        'report.aging*',
+        'report.balance_sheet*',
+        'report.profit_loss*',
+    ];
+
+    /**
      * Whitelist of route names allowed in Restaurant POS mode.
      */
     protected array $allowedRoutePatterns = [
-        // Public Customer Website & Storefront
-        'website',
-        'website.*',
+        // Login / software shell
         'software',
         'software.*',
 
@@ -24,16 +85,13 @@ class EnforceRestaurantBranchRestriction
         'home',
         'dashboard',
 
-        // POS Billing
+        // POS Billing, Tables, Deliveries, Riders
         'pos.*',
-        'purchase-pos.*',
         'restaurant.*',
-
-        // Rider Portal
         'rider',
         'rider.*',
 
-        // Products / Catalog / Menu
+        // Products / Menu / Categories / Discounts
         'product',
         'product.*',
         'products.*',
@@ -49,33 +107,25 @@ class EnforceRestaurantBranchRestriction
         'get-all-subcategories',
         'get-categories',
         'get-brands',
+        'category.*',
+        'Category.*',
+        'store.category',
+        'delete.category',
+        'departments.*',
+        'recipes.*',
+        'stock_in.*',
+        'Purchase.*',
+        'purchases.*',
+        'purchase.*',
+        'purchase-pos.*',
+        'add_purchase',
+        'discount.*',
 
-        // Sales / Orders / Invoices
+        // Sales / Orders / Returns / Invoices
         'sale',
         'sale.*',
         'sales.*',
         'invoice_series.*',
-
-        // Categories, Units, Brands (for product management)
-        'category.*',
-        'Category.*',
-        'subcategory.*',
-        'unit.*',
-        'Unit.*',
-        'brand.*',
-        'Brand.*',
-        'store.category',
-        'store.subcategory',
-        'store.brand',
-        'store.Brand',
-        'store.unit',
-        'store.Unit',
-        'delete.category',
-        'delete.subcategory',
-        'delete.brand',
-        'delete.Brand',
-        'delete.unit',
-        'delete.Unit',
 
         // Customer management & Ledger Reports
         'customer',
@@ -88,7 +138,7 @@ class EnforceRestaurantBranchRestriction
         'report.customer.ledger.*',
         'report.customer.*',
 
-        // Expense Vouchers & Categories
+        // Expense Vouchers, Categories & Pay Outs
         'all_expense_vochers',
         'expense_vochers',
         'store_expense_vochers',
@@ -104,13 +154,10 @@ class EnforceRestaurantBranchRestriction
         'account-heads.*',
         'get.accounts.by.head',
 
-        // Settings (Branch specific)
+        // Settings, Users, Roles & Permissions
         'settings.index',
         'settings.update',
-        'website_settings.index',
-        'website_settings.update',
-
-        // User Management, Roles & Permissions
+        'modules.list',
         'users',
         'users.*',
         'roles',
@@ -118,11 +165,18 @@ class EnforceRestaurantBranchRestriction
         'permissions',
         'permissions.*',
 
-        // Sale Report
+        // Sale & Product Reports
         'report.sale',
         'report.sale.*',
         'report.sale_calendar',
         'report.sale_calendar.*',
+        'report.product_sale_customer_wise',
+        'report.product_sale_customer_wise.*',
+
+        // Restaurant Inventory Reports (shop stock based)
+        'reports.onhand',
+        'report.item_stock',
+        'report.item_stock.*',
 
         // Suppliers / Vendors & Vendor Ledger
         'vendors.*',
@@ -134,6 +188,66 @@ class EnforceRestaurantBranchRestriction
         'logout',
         'notifications.*',
         'profile.*',
+    ];
+
+    /**
+     * URI prefixes explicitly blocked in Restaurant mode.
+     */
+    protected array $deniedUriPrefixes = [
+        'brand',
+        'brands',
+        'unit',
+        'units',
+        'subcategory',
+        'subcategories',
+        'inward',
+        'inward-gatepass',
+        'vendor/bilties',
+        'warehouse',
+        'warehouses',
+        'warehouse_stocks',
+        'warehouse-stock',
+        'stock_transfers',
+        'stock-adjustments',
+        'stock_adjustments',
+        'products/assembly',
+        'website-control',
+        'web-orders',
+        'web-products',
+        'web-users',
+        'coupons',
+        'checkbook',
+        'day-closing',
+        'drawer-transaction',
+        'hr',
+        'employees',
+        'attendance',
+        'payroll',
+        'leaves',
+        'shifts',
+        'designations',
+        'holidays',
+        'loans',
+        'biometric',
+        'zone',
+        'zones',
+        'sales-officers',
+        'bookings',
+        'booking',
+        'transport',
+        'vouchers',
+        'all_recepit_vochers',
+        'recepit_vochers',
+        'all_payment_vochers',
+        'payment_vochers',
+        'report/executive',
+        'report/purchase',
+        'report/recovery',
+        'report/payable',
+        'report/parties-balance',
+        'report/aging',
+        'report/balance-sheet',
+        'report/profit-loss',
     ];
 
     /**
@@ -163,17 +277,19 @@ class EnforceRestaurantBranchRestriction
         'get-all-subcategories',
         'get-categories',
         'get-brands',
+        'product-departments',
+        'recipes',
+        'stock-in',
+        'stock-movements',
+        'purchase',
+        'purchase-pos',
+        'add/purchase',
+        'discount',
         'sale',
         'sales',
         'invoice-series',
         'category',
         'categories',
-        'subcategory',
-        'subcategories',
-        'unit',
-        'units',
-        'brand',
-        'brands',
         'customer',
         'customers',
         'salecustomers',
@@ -194,12 +310,15 @@ class EnforceRestaurantBranchRestriction
         'accounts-head',
         'get-accounts-by-head',
         'settings',
-        'website-control',
+        'modules/list',
         'users',
         'roles',
         'permissions',
         'report/sale',
         'report/sale-calendar',
+        'report/product-sale-customer-wise',
+        'report/item-stock',
+        'reports/onhand',
         'vendor',
         'vendors-ledger',
         'report/vendor',
@@ -214,24 +333,42 @@ class EnforceRestaurantBranchRestriction
      */
     public function handle(Request $request, Closure $next)
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return $next($request);
         }
 
         $routeName = $request->route() ? $request->route()->getName() : null;
         $path = trim($request->path(), '/');
 
-        // Always allow public customer website, software login, and restaurant API routes, even if authenticated
-        if ($path === '' || $path === 'menu' || $path === 'software' || Str::is('website*', $routeName) || Str::is('software*', $routeName) || Str::startsWith($path, 'api/restaurant')) {
+        // Public shell / login / restaurant API routes are always accessible
+        if ($path === '' || $path === 'menu' || $path === 'software' || Str::is('software*', $routeName) || Str::startsWith($path, 'api/restaurant')) {
             return $next($request);
         }
 
         // Only enforce when the active branch is a Restaurant
-        if (!BranchHelper::isRestaurantBranch()) {
+        if (! BranchHelper::isRestaurantBranch()) {
             return $next($request);
         }
 
-        // Check if route name matches any allowed pattern
+        $pathLower = strtolower($path);
+
+        // 1) Explicit deny-list always wins (hides mart modules even if a broad allow rule exists)
+        if ($routeName) {
+            foreach ($this->deniedRoutePatterns as $pattern) {
+                if (Str::is($pattern, $routeName)) {
+                    return $this->deny($request);
+                }
+            }
+        }
+
+        foreach ($this->deniedUriPrefixes as $prefix) {
+            $prefixLower = strtolower($prefix);
+            if ($pathLower === $prefixLower || Str::startsWith($pathLower, $prefixLower.'/')) {
+                return $this->deny($request);
+            }
+        }
+
+        // 2) Allow-list by route name
         if ($routeName) {
             foreach ($this->allowedRoutePatterns as $pattern) {
                 if (Str::is($pattern, $routeName)) {
@@ -240,23 +377,26 @@ class EnforceRestaurantBranchRestriction
             }
         }
 
-        // Check if URI matches any allowed prefix (case-insensitive)
-        $pathLower = strtolower($path);
+        // 3) Allow-list by URI prefix
         foreach ($this->allowedUriPrefixes as $prefix) {
             $prefixLower = strtolower($prefix);
-            if ($pathLower === $prefixLower || Str::startsWith($pathLower, $prefixLower . '/')) {
+            if ($pathLower === $prefixLower || Str::startsWith($pathLower, $prefixLower.'/')) {
                 return $next($request);
             }
         }
 
-        // If not allowed, restrict access!
+        return $this->deny($request);
+    }
+
+    protected function deny(Request $request)
+    {
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'error' => 'This module is restricted in Restaurant POS mode.',
-                'message' => 'Your active branch is configured for Restaurant POS only.'
+                'message' => 'Your active branch is configured for Restaurant POS only.',
             ], 403);
         }
 
-        return redirect()->route('pos.index')->with('warning', 'Access restricted: Only POS, Products, Sales, and Branch Settings are accessible in Restaurant POS mode.');
+        return redirect()->route('pos.index')->with('warning', 'Access restricted: This module is not available in Restaurant mode.');
     }
 }

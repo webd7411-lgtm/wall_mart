@@ -55,6 +55,32 @@
         background-color: #f8f9fa;
         pointer-events: none;
     }
+    @media (max-width: 991.98px) {
+        .table-scroll thead,
+        .table-scroll tbody tr {
+            display: table-row-group;
+            table-layout: auto;
+        }
+        .table-scroll thead {
+            display: table-header-group;
+            width: 100%;
+        }
+        .table-scroll tbody {
+            display: table-row-group;
+            max-height: none;
+            overflow-y: visible;
+        }
+        .sale-entry-table {
+            min-width: 820px;
+        }
+        .sale-summary-table {
+            min-width: 720px;
+        }
+        .sale-entry-table .form-control,
+        .sale-summary-table .form-control {
+            min-width: 78px;
+        }
+    }
 </style>
 <style>
     /* Select2: make selection stay in one line and scroll horizontally */
@@ -127,7 +153,7 @@
 
             {{-- Sale Return Table --}}
             <div class="table-responsive">
-                <table class="table table-bordered table-sm align-middle text-center">
+                <table class="table table-bordered table-sm align-middle text-center sale-entry-table">
                     <thead>
                         <tr class="text-center">
                             <th>Product</th>
@@ -179,7 +205,8 @@
             </div>
 
             {{-- Amount Summary --}}
-            <table class="table table-bordered table-sm mt-4 text-center">
+            <div class="table-responsive mt-4">
+                <table class="table table-bordered table-sm mb-0 text-center sale-summary-table">
                 <tr>
                     <th>Amount In Words</th>
                     <th>BILL AMOUNT</th>
@@ -209,9 +236,10 @@
                             id="change" readonly></td>
                 </tr>
             </table>
+            </div>
 
             {{-- Buttons --}}
-            <div class="d-flex justify-content-between align-items-center mt-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4">
                 <div>
                     <strong>TOTAL PIECES : </strong> <span id="totalPieces">0</span>
                 </div>

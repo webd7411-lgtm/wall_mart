@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Helpers\BranchHelper;
+use App\Models\ProductDepartment;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+
+class ProductDepartmentController extends Controller
+{
+    public function index()
+    {
+        $departments = ProductDepartment::withCount('products')
+            ->orderBy('name')
+            ->get();
+
+        return view('admin_panel.departments.index', compact('departments'));
+    }
+
+    public function store(Request $request)
+    {
+        $branchId = BranchHelper::getActiveBranchId();
+        $editId = $request->filled('edit_id') ? (int) $request->edit_id : null;
+
+        $validator = Validator::make($request->all(), [
+            'name' => [
+                'required',
+                'string',
+                'max:120',
+                Rule::unique('product_departments', 'name')
+                    ->where('branch_id', $branchId)
+                    ->ignore($editId),
+            ],
+            'description' => 'nullable|string|max:255',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $validator->errors()->first(),
+                    'errors' => $validator->errors(),
+                ], 422);
+            }
+
+            return redirect()->back()->withErrors($validator)->withInput();
+        }
+
+        $data = [
+            'name' => trim($request->name),
+            'description' => $request->filled('description') ? trim($request->description) : null,
+            'is_active' => $request->has('is_active') ? (bool) $request->is_active : true,
+        ];
+
+        if ($editId) {
+            $department = ProductDepartment::findOrFail($editId);
+            $department->update($data);
+            $message = 'Department updated successfully.';
+        } else {
+            $data['branch_id'] = $branchId;
+            ProductDepartment::create($data);
+            $message = 'Department created successfully.';
+        }
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => $message,
+            ]);
+        }
+
+        return redirect()->route('departments.index')->with('success', $message);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $request->merge(['edit_id' => $id]);
+
+        return $this->store($request);
+    }
+
+    public function destroy($id)
+    {
+        $department = ProductDepartment::findOrFail($id);
+
+        DB::transaction(function () use ($department) {
+            // Keep products, just unassign them from the deleted department.
+            \App\Models\Product::withoutBranch()
+                ->where('department_id', $department->id)
+                ->update(['department_id' => null]);
+
+            $department->delete();
+        });
+
+        if (request()->ajax() || request()->wantsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Department deleted successfully.',
+            ]);
+        }
+
+        return redirect()->route('departments.index')->with('success', 'Department deleted successfully.');
+    }
+}

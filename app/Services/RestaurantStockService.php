@@ -1,0 +1,452 @@
+<?php
+
+namespace App\Services;
+
+use App\Helpers\BranchHelper;
+use App\Models\Branch;
+use App\Models\Product;
+use App\Models\ProductRecipe;
+use App\Models\Sale;
+use App\Models\SaleItem;
+use App\Models\SaleReturn;
+use App\Models\StockMovement;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class RestaurantStockService
+{
+    public const REF_DIRECT = 'SALE_DIRECT';
+    public const REF_RECIPE = 'SALE_RECIPE';
+    public const REF_RETURN = 'SALE_RETURN';
+    public const REF_CANCEL = 'SALE_CANCEL';
+
+    public function __construct(private ShopStockService $shopStock)
+    {
+    }
+
+    /**
+     * Whether a sale belongs to a restaurant branch and should use shop_stocks.
+     */
+    public function isRestaurantSale(?Sale $sale): bool
+    {
+        if (! $sale) {
+            return false;
+        }
+
+        $branchId = $sale->branch_id ?: BranchHelper::getActiveBranchId();
+        if ($branchId) {
+            $branch = Branch::find($branchId);
+            if ($branch && strtolower(trim((string) $branch->type)) === 'restaurant') {
+                return true;
+            }
+        }
+
+        return BranchHelper::isRestaurantBranch()
+            && (! $sale->branch_id || (int) $sale->branch_id === (int) BranchHelper::getActiveBranchId());
+    }
+
+    /**
+     * Deduct shop stock when a restaurant sale is posted/completed.
+     * Direct menu items deduct their own stock; recipe items deduct raw materials.
+     */
+    public function deductForSale(Sale $sale): void
+    {
+        if (! $this->isRestaurantSale($sale) || ! $sale->id) {
+            return;
+        }
+
+        $branchId = $this->branchIdForSale($sale);
+
+        DB::transaction(function () use ($sale, $branchId) {
+            // Idempotency: never deduct an already-active sale twice.
+            if ($this->hasSaleDeduction($branchId, (int) $sale->id)) {
+                return;
+            }
+
+            $sale->loadMissing('items');
+            $saleLabel = $sale->invoice_no ?: ('Sale #' . $sale->id);
+
+            foreach ($sale->items as $item) {
+                if ($item->is_manual || ! $item->product_id) {
+                    continue;
+                }
+
+                $qty = $this->saleItemQuantity($item);
+                if ($qty <= 0) {
+                    continue;
+                }
+
+                $product = Product::withoutBranch()->find($item->product_id);
+                if (! $product) {
+                    continue;
+                }
+
+                $itemName = Str::limit((string) ($item->product_name ?: $product->item_name), 70, '');
+
+                // Always deduct the menu item's own shop stock
+                $this->shopStock->deductStock(
+                    $branchId,
+                    (int) $product->id,
+                    $qty,
+                    self::REF_DIRECT,
+                    (int) $sale->id,
+                    Str::limit(
+                        'Sale Deduction: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel,
+                        250,
+                        ''
+                    )
+                );
+
+                // For recipe-based items, also deduct all linked raw materials
+                if ($this->isRecipeProduct($product)) {
+                    $this->applyRecipeDelta(
+                        $branchId,
+                        $product,
+                        $qty,
+                        false,
+                        self::REF_RECIPE,
+                        (int) $sale->id,
+                        'Recipe Consumption: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel
+                    );
+                }
+            }
+        });
+    }
+
+    /**
+     * Restore shop stock when a posted restaurant sale is cancelled/voided.
+     */
+    public function restoreForCancel(Sale $sale): void
+    {
+        if (! $this->isRestaurantSale($sale) || ! $sale->id) {
+            return;
+        }
+
+        $branchId = $this->branchIdForSale($sale);
+
+        DB::transaction(function () use ($sale, $branchId) {
+            // Nothing was deducted (e.g. cancelled running order) or already restored.
+            if (! $this->hasSaleDeduction($branchId, (int) $sale->id)) {
+                return;
+            }
+
+            $this->restoreSaleItems($sale, $branchId, self::REF_CANCEL, 'Sale Cancel Restore');
+        });
+    }
+
+    /**
+     * Reverse a posted restaurant sale before it is edited/re-posted.
+     * Restores the outstanding consumed quantities and clears sale-level movements
+     * so the updated sale is deducted fresh.
+     */
+    public function rollbackForSaleEdit(Sale $sale): void
+    {
+        if (! $this->isRestaurantSale($sale) || ! $sale->id) {
+            return;
+        }
+
+        $branchId = $this->branchIdForSale($sale);
+
+        DB::transaction(function () use ($sale, $branchId) {
+            if ($this->hasSaleDeduction($branchId, (int) $sale->id)) {
+                $this->restoreSaleItems($sale, $branchId, self::REF_CANCEL, 'Sale Edit Rollback');
+            }
+
+            StockMovement::query()
+                ->where('branch_id', $branchId)
+                ->where('location_type', ShopStockService::LOCATION_TYPE)
+                ->where('ref_id', (int) $sale->id)
+                ->whereIn('ref_type', [self::REF_DIRECT, self::REF_RECIPE, self::REF_CANCEL])
+                ->delete();
+        });
+    }
+
+    /**
+     * Restore shop stock for a restaurant sale return.
+     */
+    public function restoreForReturn(SaleReturn $return): void
+    {
+        if (! $return->id || ! $return->sale_id) {
+            return;
+        }
+
+        $sale = Sale::withoutBranch()->find($return->sale_id);
+        if (! $sale || ! $this->isRestaurantSale($sale)) {
+            return;
+        }
+
+        $branchId = $this->branchIdForSale($sale);
+
+        DB::transaction(function () use ($return, $sale, $branchId) {
+            if (! $this->hasSaleDeduction($branchId, (int) $sale->id)) {
+                return;
+            }
+
+            if ($this->hasMovement($branchId, self::REF_RETURN, (int) $return->id)) {
+                return;
+            }
+
+            $return->loadMissing('items');
+            $returnLabel = $return->return_invoice ?: ('Return #' . $return->id);
+
+            foreach ($return->items as $item) {
+                if ($item->is_manual || ! $item->product_id) {
+                    continue;
+                }
+
+                $qty = (float) $item->qty;
+                if ($qty <= 0) {
+                    continue;
+                }
+
+                $product = Product::withoutBranch()->find($item->product_id);
+                if (! $product) {
+                    continue;
+                }
+
+                $itemName = Str::limit((string) $product->item_name, 70, '');
+                $note = 'Sale Return Restore: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $returnLabel;
+
+                // Restore the menu item's own shop stock
+                $this->shopStock->addStock(
+                    $branchId,
+                    (int) $product->id,
+                    $qty,
+                    self::REF_RETURN,
+                    (int) $return->id,
+                    Str::limit($note, 250, '')
+                );
+
+                // For recipe-based items, also restore linked raw materials
+                if ($this->isRecipeProduct($product)) {
+                    $this->applyRecipeDelta(
+                        $branchId,
+                        $product,
+                        $qty,
+                        true,
+                        self::REF_RETURN,
+                        (int) $return->id,
+                        $note
+                    );
+                }
+            }
+        });
+    }
+
+    public function saleItemQuantity(SaleItem $item): float
+    {
+        $totalPieces = (float) $item->total_pieces;
+        $baseQty = $totalPieces > 0 ? $totalPieces : (float) $item->qty;
+        $multiplier = $this->variantMultiplier($item->color ?? null);
+
+        return round($baseQty * $multiplier, 3);
+    }
+
+    private function variantMultiplier(?string $rawColor): float
+    {
+        if (empty($rawColor)) {
+            return 1.0;
+        }
+
+        $decoded = base64_decode($rawColor, true);
+        $vData = $decoded !== false ? json_decode($decoded, true) : json_decode($rawColor, true);
+        if (! is_array($vData)) {
+            $vData = json_decode($rawColor, true);
+        }
+
+        if (is_array($vData) && isset($vData['multiplier']) && (float) $vData['multiplier'] > 0) {
+            return (float) $vData['multiplier'];
+        }
+
+        return 1.0;
+    }
+
+    /**
+     * Restore all outstanding sale items (quantity already returned is excluded).
+     */
+    private function restoreSaleItems(Sale $sale, int $branchId, string $refType, string $notePrefix): void
+    {
+        $sale->loadMissing('items');
+        $saleLabel = $sale->invoice_no ?: ('Sale #' . $sale->id);
+        $returnedByProduct = $this->returnedQtyByProduct((int) $sale->id);
+
+        foreach ($sale->items as $item) {
+            if ($item->is_manual || ! $item->product_id) {
+                continue;
+            }
+
+            $qty = $this->saleItemQuantity($item);
+            if ($qty <= 0) {
+                continue;
+            }
+
+            $alreadyReturned = min($qty, $returnedByProduct[(int) $item->product_id] ?? 0.0);
+            if ($alreadyReturned > 0) {
+                $returnedByProduct[(int) $item->product_id] = max(
+                    0.0,
+                    ($returnedByProduct[(int) $item->product_id] ?? 0.0) - $alreadyReturned
+                );
+            }
+
+            $qtyToRestore = round($qty - $alreadyReturned, 3);
+            if ($qtyToRestore <= 0) {
+                continue;
+            }
+
+            $product = Product::withoutBranch()->find($item->product_id);
+            if (! $product) {
+                continue;
+            }
+
+            $itemName = Str::limit((string) ($item->product_name ?: $product->item_name), 70, '');
+            $note = $notePrefix . ': ' . $itemName . ' x' . $this->formatQty($qtyToRestore) . ' - ' . $saleLabel;
+
+            // Restore the menu item's own shop stock
+            $this->shopStock->addStock(
+                $branchId,
+                (int) $product->id,
+                $qtyToRestore,
+                $refType,
+                (int) $sale->id,
+                Str::limit($note, 250, '')
+            );
+
+            // For recipe-based items, also restore linked raw materials
+            if ($this->isRecipeProduct($product)) {
+                $this->applyRecipeDelta(
+                    $branchId,
+                    $product,
+                    $qtyToRestore,
+                    true,
+                    $refType,
+                    (int) $sale->id,
+                    $note
+                );
+            }
+        }
+    }
+
+    /**
+     * Sum of already returned quantities per product for a sale.
+     */
+    private function returnedQtyByProduct(int $saleId): array
+    {
+        return DB::table('sale_return_items as sri')
+            ->join('sale_returns as sr', 'sr.id', '=', 'sri.sale_return_id')
+            ->where('sr.sale_id', $saleId)
+            ->where('sri.is_manual', 0)
+            ->whereNotNull('sri.product_id')
+            ->groupBy('sri.product_id')
+            ->selectRaw('sri.product_id, SUM(sri.qty) as returned_qty')
+            ->pluck('returned_qty', 'product_id')
+            ->map(fn ($qty) => (float) $qty)
+            ->all();
+    }
+
+    private function applyRecipeDelta(
+        int $branchId,
+        Product $menuProduct,
+        float $soldQty,
+        bool $restore,
+        string $refType,
+        int $refId,
+        string $note
+    ): void {
+        $recipe = ProductRecipe::withoutBranch()
+            ->where('branch_id', $branchId)
+            ->where('product_id', $menuProduct->id)
+            ->where('is_active', 1)
+            ->with('items')
+            ->first();
+
+        if (! $recipe || $recipe->items->isEmpty()) {
+            return;
+        }
+
+        foreach ($recipe->items as $recipeItem) {
+            $rawQty = round((float) $recipeItem->quantity * $soldQty, 3);
+            if ($rawQty <= 0) {
+                continue;
+            }
+
+            $rawMaterial = Product::withoutBranch()->find($recipeItem->raw_material_id);
+            if (! $rawMaterial) {
+                continue;
+            }
+
+            $movementNote = Str::limit($note . ' [' . $rawMaterial->item_name . ']', 250, '');
+
+            if ($restore) {
+                $this->shopStock->addStock(
+                    $branchId,
+                    (int) $rawMaterial->id,
+                    $rawQty,
+                    $refType,
+                    $refId,
+                    $movementNote
+                );
+            } else {
+                $this->shopStock->deductStock(
+                    $branchId,
+                    (int) $rawMaterial->id,
+                    $rawQty,
+                    $refType,
+                    $refId,
+                    $movementNote
+                );
+            }
+        }
+    }
+
+    private function isRecipeProduct(Product $product): bool
+    {
+        return ($product->product_type ?? Product::TYPE_MENU_DIRECT) === Product::TYPE_MENU_RECIPE;
+    }
+
+    private function branchIdForSale(Sale $sale): int
+    {
+        return (int) ($sale->branch_id ?: BranchHelper::getActiveBranchId());
+    }
+
+    /**
+     * A sale has an active (not cancelled) deduction when its latest
+     * direct/recipe deduction movement is newer than its latest cancel restore.
+     */
+    private function hasSaleDeduction(int $branchId, int $saleId): bool
+    {
+        $lastDeductionId = StockMovement::query()
+            ->where('branch_id', $branchId)
+            ->where('location_type', ShopStockService::LOCATION_TYPE)
+            ->where('ref_id', $saleId)
+            ->whereIn('ref_type', [self::REF_DIRECT, self::REF_RECIPE])
+            ->max('id');
+
+        if (! $lastDeductionId) {
+            return false;
+        }
+
+        $lastCancelId = StockMovement::query()
+            ->where('branch_id', $branchId)
+            ->where('location_type', ShopStockService::LOCATION_TYPE)
+            ->where('ref_id', $saleId)
+            ->where('ref_type', self::REF_CANCEL)
+            ->max('id');
+
+        return ! $lastCancelId || (int) $lastDeductionId > (int) $lastCancelId;
+    }
+
+    private function hasMovement(int $branchId, string $refType, int $refId): bool
+    {
+        return StockMovement::query()
+            ->where('branch_id', $branchId)
+            ->where('location_type', ShopStockService::LOCATION_TYPE)
+            ->where('ref_type', $refType)
+            ->where('ref_id', $refId)
+            ->exists();
+    }
+
+    private function formatQty(float $qty): string
+    {
+        return rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.') ?: '0';
+    }
+}

@@ -38,8 +38,8 @@ class RestaurantController extends Controller
         }
         $categories = $categoriesQuery->orderBy('name')->get();
 
-        // 2. Fetch Products for this branch
-        $productsQuery = Product::where('is_active', true);
+        // 2. Fetch Products for this branch (raw materials are hidden from the selling POS)
+        $productsQuery = Product::where('is_active', true)->menuItems();
         if ($activeBranchId) {
             $productsQuery->where('branch_id', $activeBranchId);
         }
@@ -166,6 +166,10 @@ class RestaurantController extends Controller
             ->orderBy('name')
             ->get();
 
+        // 9. Waiters & Order Deals for restaurant POS
+        $waiters = \App\Models\Waiter::where('branch_id', $activeBranchId)->where('is_active', 1)->orderBy('name')->get();
+        $deals = \App\Models\OrderDeal::where('branch_id', $activeBranchId)->where('is_active', 1)->orderBy('name')->get();
+
         return view('admin_panel.pos.restaurant_pos', compact(
             'branch',
             'categories',
@@ -175,7 +179,9 @@ class RestaurantController extends Controller
             'customers',
             'nextTokenNo',
             'tables',
-            'riders'
+            'riders',
+            'waiters',
+            'deals'
         ));
     }
 
@@ -517,7 +523,11 @@ class RestaurantController extends Controller
                 $discount = (float)$request->discount;
                 $sale->total_extradiscount = $discount;
             }
-            $sale->total_net = max(0, (float)$sale->total_bill_amount - $discount + (float)($sale->delivery_charges ?? 0));
+            if ((int) ($sale->is_complementary ?? 0) === 1) {
+                $sale->total_net = 0;
+            } else {
+                $sale->total_net = max(0, (float)$sale->total_bill_amount - $discount + (float)($sale->delivery_charges ?? 0) + (float)($sale->service_charge ?? 0));
+            }
 
             $totalNet = (float)($sale->total_net ?: $sale->total_bill_amount);
             $cashReceived = $request->filled('cash_received') ? (float)$request->cash_received : $totalNet;
@@ -699,6 +709,12 @@ class RestaurantController extends Controller
                 'customer_name' => $customerDisplayName,
                 'walkin_name' => $sale->walkin_name ?: ($sale->customer_id ? optional($sale->customer_relation)->name : 'Walk-in Customer'),
                 'order_notes' => $sale->order_notes ?? '',
+                'waiter_id' => $sale->waiter_id,
+                'waiter_name' => $sale->waiter_name ?? '',
+                'service_charge' => (float) ($sale->service_charge ?? 0),
+                'is_complementary' => (int) ($sale->is_complementary ?? 0),
+                'order_deal_id' => $sale->order_deal_id,
+                'deal_discount' => (float) ($sale->deal_discount ?? 0),
                 'rider_id' => $sale->rider_id,
                 'rider_name' => $sale->rider_name ?? '',
                 'rider_phone' => $sale->rider_phone ?? '',
@@ -724,10 +740,33 @@ class RestaurantController extends Controller
             return response()->json(['success' => false, 'message' => 'Order not found.'], 404);
         }
 
-        $sale->order_status = 'cancelled';
-        $sale->sale_status = 'cancelled';
-        $sale->order_notes = ($sale->order_notes ? $sale->order_notes . ' | ' : '') . 'Cancelled: ' . ($request->reason ?? 'By cashier');
-        $sale->save();
+        if ($sale->sale_status === 'cancelled' || $sale->order_status === 'cancelled') {
+            return response()->json([
+                'success' => true,
+                'message' => 'Order #' . $sale->invoice_no . ' is already cancelled.',
+            ]);
+        }
+
+        DB::beginTransaction();
+        try {
+            $sale->order_status = 'cancelled';
+            $sale->sale_status = 'cancelled';
+            $sale->order_notes = ($sale->order_notes ? $sale->order_notes . ' | ' : '') . 'Cancelled: ' . ($request->reason ?? 'By cashier');
+            $sale->save();
+
+            // Restore restaurant shop stock if this sale had been posted/deducted.
+            app(\App\Services\RestaurantStockService::class)->restoreForCancel($sale);
+
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('Restaurant order cancel error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to cancel order: ' . $e->getMessage(),
+            ], 500);
+        }
 
         // BIDIRECTIONAL SYNC: Cancel linked EcommerceOrder
         try {

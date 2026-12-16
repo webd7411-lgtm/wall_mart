@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\WarehouseStock;
 use App\Models\StockMovement;
 use App\Models\Account;
+use App\Services\RestaurantStockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -188,18 +189,22 @@ class SaleReturnController extends Controller
                 throw new \Exception("Please enter a return quantity for at least one item.");
             }
 
+            $sale = $validated['sale_id'] ? Sale::withoutBranch()->with('items')->find($validated['sale_id']) : null;
+            $restaurantStock = app(RestaurantStockService::class);
+            $isRestaurantSale = $sale && $restaurantStock->isRestaurantSale($sale);
+
             // Create Sale Return Header
             $return = SaleReturn::create([
                 'sale_id' => $validated['sale_id'] ?? null,
                 'return_invoice' => $nextInvoice,
                 'customer_id' => $customerId,
                 'warehouse_id' => $validated['warehouse_id'],
+                'branch_id' => $sale->branch_id ?? \App\Helpers\BranchHelper::getActiveBranchId(),
                 'return_date' => $validated['return_date'],
                 'remarks' => $validated['return_reason'] ?? null,
                 'status' => 'posted',
             ]);
 
-            $sale = $validated['sale_id'] ? Sale::find($validated['sale_id']) : null;
             $now = Carbon::now();
             $movements = [];
             $subtotal = 0;
@@ -263,53 +268,59 @@ class SaleReturnController extends Controller
                     } catch (\Exception $e) {}
                 }
 
-                // Update Stock (INCREMENT - goods coming back)
-                $stock = WarehouseStock::where('warehouse_id', $validated['warehouse_id'])
-                    ->where('product_id', $productId)
-                    ->lockForUpdate()
-                    ->first();
+                // Restaurant returns restore shop stock; mart returns restore warehouse stock.
+                if (! $isRestaurantSale) {
+                    $stock = WarehouseStock::where('warehouse_id', $validated['warehouse_id'])
+                        ->where('product_id', $productId)
+                        ->lockForUpdate()
+                        ->first();
 
-                if ($stock) {
-                    // Use total_pieces as primary source of truth to avoid losing loose pieces, fallback only if zero
-                    $currentTotalPieces = $stock->total_pieces;
-                    if ($currentTotalPieces == 0 && $stock->quantity > 0) {
-                        $currentTotalPieces = $stock->quantity * $ppb;
+                    if ($stock) {
+                        // Use total_pieces as primary source of truth to avoid losing loose pieces, fallback only if zero
+                        $currentTotalPieces = $stock->total_pieces;
+                        if ($currentTotalPieces == 0 && $stock->quantity > 0) {
+                            $currentTotalPieces = $stock->quantity * $ppb;
+                        }
+                        $newTotalPieces = $currentTotalPieces + $stockQty;
+                        
+                        $stock->total_pieces = $newTotalPieces;
+                        $stock->quantity = $newTotalPieces / $ppb;
+                        $stock->save();
+                    } else {
+                        // Create new stock entry
+                        WarehouseStock::create([
+                            'warehouse_id' => $validated['warehouse_id'],
+                            'product_id' => $productId,
+                            'total_pieces' => $stockQty,
+                            'quantity' => $stockQty / $ppb,
+                            'price' => 0
+                        ]);
                     }
-                    $newTotalPieces = $currentTotalPieces + $stockQty;
-                    
-                    $stock->total_pieces = $newTotalPieces;
-                    $stock->quantity = $newTotalPieces / $ppb;
-                    $stock->save();
-                } else {
-                    // Create new stock entry
-                    WarehouseStock::create([
-                        'warehouse_id' => $validated['warehouse_id'],
-                        'product_id' => $productId,
-                        'total_pieces' => $stockQty,
-                        'quantity' => $stockQty / $ppb,
-                        'price' => 0
-                    ]);
-                }
 
-                // Stock Movement (IN - goods returned to warehouse)
-                $movements[] = [
-                    'product_id' => $productId,
-                    'type' => 'in',
-                    'qty' => $stockQty,
-                    'ref_type' => 'SALE_RETURN',
-                    'ref_id' => $return->id,
-                    'note' => "Return #{$nextInvoice}",
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
+                    // Stock Movement (IN - goods returned to warehouse)
+                    $movements[] = [
+                        'product_id' => $productId,
+                        'type' => 'in',
+                        'qty' => $stockQty,
+                        'ref_type' => 'SALE_RETURN',
+                        'ref_id' => $return->id,
+                        'note' => "Return #{$nextInvoice}",
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
 
                 $subtotal += $lineTotal;
                 $totalItemDiscount += $itemDisc;
             }
 
-            // Bulk Insert Stock Movements
+            // Bulk Insert Stock Movements (mart warehouse)
             if (!empty($movements)) {
                 DB::table('stock_movements')->insert($movements);
+            }
+
+            if ($isRestaurantSale) {
+                $restaurantStock->restoreForReturn($return);
             }
 
             $netAmount = ($subtotal - $totalItemDiscount) - ($request->extra_discount ?? 0);

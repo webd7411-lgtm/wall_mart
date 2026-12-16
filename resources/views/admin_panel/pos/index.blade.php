@@ -2,18 +2,62 @@
 
 @section('content')
 <style>
-    /* Force main template to be static and scroll-free on viewport */
-    html, body {
-        overflow: hidden !important;
-        height: 100% !important;
-        background-color: #f3f4f6;
-    }
-    
-    .page-container, .main-panel, .content-wrapper, .main-content-inner, .main-content {
-        height: calc(100vh - 140px) !important;
-        overflow: hidden !important;
-        padding-bottom: 0 !important;
-        margin-bottom: 0 !important;
+    /* Force main template to be static and scroll-free on desktop viewport */
+    @media (min-width: 992px) {
+        html, body {
+            overflow: hidden !important;
+            height: 100% !important;
+            background-color: #f3f4f6;
+        }
+        .container-scroller {
+            display: flex !important;
+            flex-direction: column !important;
+            height: 100vh !important;
+            height: 100dvh !important;
+            overflow: hidden !important;
+        }
+        .rt_nav_header.horizontal-layout {
+            flex: 0 0 auto !important;
+        }
+        .app-page-body {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            padding: 6px 8px 8px 8px !important;
+            margin: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
+        }
+        .main-content, .page-container, .main-panel, .content-wrapper, .main-content-inner {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            overflow: hidden !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+        }
+        .main-content > .container-fluid {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            padding: 0 4px !important;
+            overflow: hidden !important;
+        }
+        .pos-header-card {
+            flex-shrink: 0 !important;
+            margin-bottom: 8px !important;
+            padding: 10px 14px !important;
+        }
+        .pos-wrapper {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            margin-top: 0 !important;
+        }
     }
     
     footer {
@@ -512,31 +556,130 @@
         border-radius: 6px;
     }
     
+    /* ── MOBILE POS BOTTOM BAR ── */
+    .mobile-pos-bottom-bar {
+        display: none;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1040;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-top: 1.5px solid #e2e8f0;
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.12);
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    @keyframes slideUpRetailCart {
+        from { transform: translateY(100%); }
+        to   { transform: translateY(0); }
+    }
+
     /* RESPONSIVE DESIGN */
     @media (max-width: 991.98px) {
-        .pos-wrapper {
-            flex-direction: column;
-            height: auto !important;
-            overflow: visible;
+        body {
+            padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
         }
         html, body {
-            overflow: auto !important;
+            overflow-y: auto !important;
+            overflow-x: clip !important;
             height: auto !important;
         }
         .page-container, .main-panel, .content-wrapper, .main-content-inner, .main-content {
             height: auto !important;
             overflow: visible !important;
         }
-        .pos-products-panel {
-            min-height: 500px;
-            height: auto;
+        .pos-header-card {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 10px !important;
+            padding: 12px !important;
+            margin-bottom: 10px !important;
         }
+        .pos-header-actions {
+            display: grid !important;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            width: 100%;
+        }
+        .pos-header-actions .btn {
+            width: 100%;
+            justify-content: center;
+            padding: 9px 10px !important;
+            font-size: 12.5px !important;
+        }
+        .pos-wrapper {
+            flex-direction: column;
+            height: auto !important;
+            overflow: visible;
+            gap: 12px;
+        }
+        .pos-products-panel {
+            min-height: 360px;
+            height: auto;
+            padding: 12px !important;
+            border-radius: 14px !important;
+        }
+        .pos-search-controls > div {
+            min-width: 0 !important;
+            flex: 1 1 100% !important;
+        }
+        .pos-grid {
+            grid-template-columns: repeat(3, 1fr) !important;
+            gap: 10px !important;
+        }
+        /* Slide-up Cart Drawer on Mobile & Tablet */
         .pos-cart-panel {
+            position: fixed !important;
+            top: 0 !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
             width: 100% !important;
             max-width: 100% !important;
-            flex: none;
-            height: auto !important;
-            min-height: 600px;
+            height: 100vh !important;
+            height: 100dvh !important;
+            flex: none !important;
+            z-index: 1055 !important;
+            border-radius: 0 !important;
+            display: none !important;
+            box-shadow: none !important;
+            overflow-y: auto !important;
+            padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+        }
+        .pos-cart-panel.mobile-drawer-open {
+            display: flex !important;
+            animation: slideUpRetailCart 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .mobile-pos-bottom-bar {
+            display: flex !important;
+        }
+        .qty-btn {
+            width: 34px !important;
+            height: 34px !important;
+            font-size: 15px !important;
+        }
+        .qty-input {
+            height: 34px !important;
+            font-size: 14px !important;
+        }
+    }
+
+    @media (max-width: 575.98px) {
+        .pos-grid {
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 9px !important;
+        }
+        .product-card-image {
+            height: 78px !important;
+        }
+        .product-card-title {
+            font-size: 11.5px !important;
         }
     }
 </style>
@@ -544,14 +687,14 @@
 <div class="main-content">
     <div class="container-fluid p-2">
         <!-- POS Header Section -->
-        <div class="d-flex justify-content-between align-items-center mb-3 p-3 rounded-4 shadow-sm" style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #f1f5f9;">
+        <div class="pos-header-card d-flex justify-content-between align-items-center mb-3 p-3 rounded-4 shadow-sm" style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #f1f5f9;">
             <div>
                 <h4 class="mb-1 fw-bolder" style="color: #1e293b; letter-spacing: -0.5px;">
                     <i class="fas fa-cash-register me-2" style="color: #4f46e5;"></i>Point Of Sale (POS)
                 </h4>
                 <small class="text-muted fw-medium">Process new sales, returns, and product exchanges in one place</small>
             </div>
-            <div class="d-flex gap-2">
+            <div class="pos-header-actions d-flex gap-2">
                 <button type="button" class="btn d-flex align-items-center gap-2 px-4 py-2 fw-bold text-white shadow-sm transition-all" id="btnManualProductModal" data-toggle="modal" data-target="#manualProductModal" style="border-radius: 10px; background: linear-gradient(135deg, #10b981, #059669); border: none;">
                     <i class="fas fa-plus"></i> Manual Product
                 </button>
@@ -565,7 +708,7 @@
             
             <!-- LEFT PANEL: Products Grid -->
             <div class="pos-products-panel">
-                <div class="d-flex gap-2 mb-3 align-items-center flex-wrap">
+                <div class="pos-search-controls d-flex gap-2 mb-3 align-items-center flex-wrap">
                     <!-- Fast Barcode Scanner Input -->
                     <div style="flex: 1.2; min-width: 280px;">
                         <div class="input-group shadow-sm" style="border-radius: 999px; overflow: hidden; border: 2px solid #4f46e5;">
@@ -666,6 +809,9 @@
                                 <label class="btn btn-outline-light py-0 px-2" for="pos_mode_wholesale" style="font-size: 10px; line-height: 18px; border-color: rgba(255,255,255,0.2);">Wholesale</label>
                             </div>
                             <span class="cart-count" id="cartCountBadge">0</span>
+                            <button type="button" class="btn btn-sm btn-outline-light d-lg-none ms-1" id="btnCloseMobileCartDrawer" aria-label="Close Cart" style="border-radius: 8px; padding: 2px 9px;">
+                                <i class="fas fa-times"></i>
+                            </button>
                         </div>
                     </div>
                     
@@ -814,9 +960,14 @@
                         <input type="hidden" name="total_extra_cost" id="backendExtraDiscount" value="0">
                         <input type="hidden" name="warehouse_id[]" id="backendWarehouseId" value="1">
                         
-                        <button type="submit" class="btn-checkout" id="btnPOSSubmit" disabled>
-                            <i class="fas fa-check-circle me-1"></i> Submit & Print
-                        </button>
+                        <div class="d-flex flex-column gap-2 mt-2">
+                            <button type="submit" class="btn-checkout" id="btnPOSSubmit" disabled>
+                                <i class="fas fa-check-circle me-1"></i> Submit & Print
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary w-100 py-2 fw-bold d-lg-none" id="btnBackToProducts" style="border-radius: 10px;">
+                                <i class="fas fa-arrow-left me-1"></i> Back / Add More Products
+                            </button>
+                        </div>
                     </div>
                 </form>
             </div>
@@ -1183,6 +1334,23 @@
             </div>
         </div>
     </div>
+</div>
+
+<!-- STICKY FLOATING CART BAR FOR MOBILE -->
+<div class="mobile-pos-bottom-bar" id="mobilePosBottomBar">
+    <div class="d-flex align-items-center gap-2">
+        <div class="position-relative" style="padding: 4px 8px 4px 2px;">
+            <i class="fas fa-shopping-cart text-primary" style="font-size: 1.35rem;"></i>
+            <span class="badge badge-danger rounded-pill" id="mobileCartCountBadge" style="position: absolute; top: -4px; right: -2px; font-size: 10px;">0</span>
+        </div>
+        <div class="ms-1">
+            <div class="text-muted" style="font-size: 9px; font-weight: 700; text-transform: uppercase;">Total Payable</div>
+            <div class="fw-bolder text-dark" id="mobileCartTotal" style="font-size: 1rem; font-weight: 800; color: #0f172a;">Rs 0.00</div>
+        </div>
+    </div>
+    <button type="button" class="btn btn-primary fw-bold px-3 py-2" id="btnOpenMobileCart" style="border-radius: 10px; background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); border: none; font-size: 0.85rem;">
+        Cart (0) <i class="fas fa-arrow-right ms-1"></i>
+    </button>
 </div>
 @endsection
 
@@ -2005,7 +2173,32 @@
             $('#backendSubTotal2').val(subtotal.toFixed(2));
             $('#backendTotalNet').val((subtotal - typedDiscount).toFixed(2)); // backend Total Net is Replacement Price
             $('#backendCash').val(totalReceived.toFixed(2));
+
+            updateMobileCartBar(payable);
         }
+
+        function updateMobileCartBar(payableOverride) {
+            let totalQty = cart.reduce((sum, item) => sum + (parseFloat(item.qty) || 0), 0);
+            let displayTotal = typeof payableOverride === 'number'
+                ? payableOverride
+                : cart.reduce((sum, item) => sum + ((parseFloat(item.qty) || 0) * (parseFloat(item.price) || 0)), 0);
+
+            $('#mobileCartCountBadge').text(totalQty);
+            $('#mobileCartTotal').text('Rs ' + displayTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+            $('#btnOpenMobileCart').html(`Cart (${totalQty}) <i class="fas fa-arrow-right ms-1"></i>`);
+        }
+
+        $('#btnOpenMobileCart, #mobilePosBottomBar').on('click', function() {
+            $('.pos-cart-panel').addClass('mobile-drawer-open');
+            $('body').css('overflow', 'hidden');
+        });
+
+        $('#btnCloseMobileCartDrawer, #btnBackToProducts').on('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            $('.pos-cart-panel').removeClass('mobile-drawer-open');
+            $('body').css('overflow', '');
+        });
 
         // Form Submit
         $('#posCheckoutForm').on('submit', function(e) {

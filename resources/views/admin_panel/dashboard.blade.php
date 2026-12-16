@@ -32,7 +32,8 @@
         width: 100%;
         max-width: 100%;
         box-sizing: border-box;
-        overflow-x: hidden;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     /* =============================================
@@ -557,29 +558,36 @@
         .db-nav-pills { margin-bottom: 1.25rem; }
     }
     @media (max-width: 768px) {
-        .spark-grid { grid-template-columns: 1fr !important; gap: 0.75rem; }
-        .kpi-grid { grid-template-columns: 1fr !important; gap: 0.75rem; }
+        .spark-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 0.75rem; }
+        .kpi-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 0.7rem; }
     }
     @media (max-width: 576px) {
-        .db-wrap { padding: 0.75rem 0.5rem 2rem; }
-        .db-header { flex-direction: column; align-items: flex-start; gap: 0.75rem; margin-bottom: 1.25rem; }
+        .db-wrap { padding: 0.75rem 0.6rem 2rem; }
+        .db-header { flex-direction: column; align-items: flex-start; gap: 0.75rem; margin-bottom: 1.15rem; }
         .db-header-left h1 { font-size: 1.25rem; }
         .db-header-left p { font-size: 0.78rem; }
-        .db-btn-sync { width: 100%; justify-content: center; padding: 0.5rem 1rem; }
-        .kpi-card { padding: 0.9rem 1rem; }
-        .kpi-value { font-size: 1.15rem; }
+        .db-btn-sync { width: 100%; justify-content: center; padding: 0.55rem 1rem; }
+        .kpi-card { padding: 0.85rem 0.9rem; border-radius: 12px; }
+        .kpi-top { margin-bottom: 0.45rem; }
+        .kpi-icon { width: 30px; height: 30px; font-size: 0.85rem; }
+        .kpi-value { font-size: 1.05rem; }
+        .kpi-label { font-size: 0.66rem; }
         .biz-grid { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
         .biz-box { padding: 0.65rem; }
-        .biz-val { font-size: 1rem; }
-        .panel { padding: 0.9rem 0.75rem; border-radius: 12px; }
+        .biz-val { font-size: 0.98rem; }
+        .panel { padding: 0.9rem 0.85rem; border-radius: 12px; }
         .panel-hd { margin-bottom: 0.75rem; }
         .panel-title { font-size: 0.85rem; }
         .legend-row { font-size: 0.74rem; }
         .legend-amt { font-size: 0.74rem; }
         .act-row { padding: 0.55rem 0; }
-        .act-title { font-size: 0.74rem; max-width: 110px; }
+        .act-row > div:first-child { min-width: 0; flex: 1; }
+        .act-title { font-size: 0.76rem; max-width: none; }
         .act-amt { font-size: 0.74rem; }
         .db-section-label { font-size: 0.68rem; margin-bottom: 0.75rem; }
+    }
+    @media (max-width: 359px) {
+        .kpi-grid, .spark-grid { grid-template-columns: 1fr !important; }
     }
 </style>
 

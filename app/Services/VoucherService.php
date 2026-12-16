@@ -158,21 +158,26 @@ class VoucherService
         
         $year = date('Y');
         
-        // Find last voucher of this type in this year
-        $lastVoucher = VoucherMaster::where('voucher_type', $type)
+        // Find last voucher of this type in this year across ALL branches (voucher_no is globally unique)
+        $lastVoucher = VoucherMaster::withoutGlobalScopes()
             ->where('voucher_no', 'like', "{$prefix}-{$year}-%")
             ->orderBy('id', 'desc')
             ->first();
             
         if ($lastVoucher) {
-            // Extract number part (Last 4 digits)
             $parts = explode('-', $lastVoucher->voucher_no);
-            $nextNum = (int)end($parts) + 1;
+            $nextNum = (int) end($parts) + 1;
         } else {
             $nextNum = 1;
         }
-        
-        return sprintf('%s-%s-%04d', $prefix, $year, $nextNum);
+
+        $candidate = sprintf('%s-%s-%04d', $prefix, $year, $nextNum);
+        while (VoucherMaster::withoutGlobalScopes()->where('voucher_no', $candidate)->exists()) {
+            $nextNum++;
+            $candidate = sprintf('%s-%s-%04d', $prefix, $year, $nextNum);
+        }
+
+        return $candidate;
     }
     
     private function getCurrentFiscalYear()

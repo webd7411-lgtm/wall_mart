@@ -29,19 +29,67 @@
             overflow: hidden !important;
             height: 100% !important;
         }
-        .page-container, .main-panel, .content-wrapper, .main-content-inner, .main-content {
-            height: calc(100vh - 128px) !important;
+        .container-scroller {
+            display: flex !important;
+            flex-direction: column !important;
+            height: 100vh !important;
+            height: 100dvh !important;
             overflow: hidden !important;
-            padding: 4px 10px !important;
+        }
+        .rt_nav_header.horizontal-layout {
+            flex: 0 0 auto !important;
+        }
+        .app-page-body {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            padding: 6px 10px 8px 10px !important;
+            margin: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
+        }
+        .page-container, .main-panel, .content-wrapper, .main-content-inner, .main-content {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            overflow: hidden !important;
+            padding: 0 !important;
             margin: 0 !important;
         }
         .rest-pos-container {
             display: flex;
             flex-direction: column;
-            height: calc(100vh - 138px);
-            gap: 8px;
-            max-width: 100vw;
+            flex: 1 1 0;
+            min-height: 0;
+            height: 100%;
+            gap: 6px;
+            max-width: 100%;
             overflow: hidden;
+        }
+        .desktop-topbar {
+            flex-shrink: 0;
+            padding: 5px 12px !important;
+        }
+        .rest-main-split {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            overflow: hidden !important;
+        }
+        .rest-menu-panel,
+        .rest-cart-panel {
+            height: 100% !important;
+            min-height: 0 !important;
+        }
+        .rest-cart-footer {
+            max-height: 62% !important;
+            padding: 6px 10px 8px !important;
+        }
+        .cart-footer-config {
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            max-height: 185px !important;
         }
     }
 
@@ -1060,13 +1108,14 @@
     }
 
     @media (max-width: 991px) {
-        /* Zero desktop overflows */
+        /* Allow smooth horizontal scroll if any element exceeds viewport so nothing is cut off */
         html, body {
             overflow-y: auto !important;
-            overflow-x: hidden !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
             height: auto !important;
             width: 100% !important;
-            max-width: 100vw !important;
+            max-width: 100% !important;
             background: #f8fafc !important;
         }
 
@@ -1076,8 +1125,8 @@
             padding: 0 !important;
             margin: 0 !important;
             width: 100% !important;
-            max-width: 100vw !important;
-            overflow-x: hidden !important;
+            max-width: 100% !important;
+            overflow-x: auto !important;
         }
 
         /* Hide desktop bulk navigation on mobile POS */
@@ -2360,6 +2409,37 @@
                             <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size: 9px; border-radius: 3px;" onclick="applyQuickPercent(15)">15%</button>
                             <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size: 9px; border-radius: 3px;" onclick="applyQuickPercent(20)">20%</button>
                             <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" style="font-size: 9px; border-radius: 3px;" onclick="clearDiscount()" title="Clear Discount"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- Waiter / Deal / Complementary / Service -->
+                    <div class="mb-1 p-1 px-2 bg-white rounded border" style="font-size:0.72rem;">
+                        <div class="d-flex gap-1 mb-1">
+                            <select id="posWaiterSelect" class="form-select form-select-sm" style="font-size:0.72rem; height:26px; padding:1px 4px;" onchange="renderCart()">
+                                <option value="">-- Waiter --</option>
+                                @foreach(($waiters ?? []) as $w)
+                                    <option value="{{ $w->id }}">{{ $w->name }} ({{ number_format((float)$w->commission_rate, 1) }}%)</option>
+                                @endforeach
+                            </select>
+                            <select id="posDealSelect" class="form-select form-select-sm" style="font-size:0.72rem; height:26px; padding:1px 4px;" onchange="renderCart()">
+                                <option value="">-- Order Deal --</option>
+                                @foreach(($deals ?? []) as $d)
+                                    <option value="{{ $d->id }}" data-type="{{ $d->discount_type }}" data-value="{{ $d->discount_value }}" data-min="{{ $d->min_order_amount }}">{{ $d->name }} ({{ $d->discount_type === 'percent' ? number_format((float)$d->discount_value,1).'%' : 'Rs '.number_format((float)$d->discount_value,0) }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between gap-1">
+                            <label class="d-flex align-items-center gap-1 mb-0 fw-bold text-secondary" style="cursor:pointer;">
+                                <input type="checkbox" id="posComplementaryCheck" onchange="renderCart()"> Complimentary
+                            </label>
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="text-muted">Service Rs:</span>
+                                <input type="number" step="any" min="0" id="posServiceCharge" class="form-control form-control-sm text-end" value="0" oninput="renderCart()" style="width:62px; height:23px; padding:1px 4px; font-size:0.72rem;">
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between text-muted mt-1">
+                            <span>Deal Discount:</span>
+                            <span class="fw-bold text-danger" id="cartDealDiscountDisplay">- Rs. 0</span>
                         </div>
                     </div>
                 </div>
@@ -3952,12 +4032,14 @@
         let deliveryCharges = currentOrderMode === 'delivery' ? (parseFloat($('#posDeliveryCharges').val()) || 0) : 0;
         let subtotal = total + deliveryCharges;
         let discount = getDiscountAmount();
-        let grandTotal = Math.max(0, subtotal - discount);
+        let dealDisc = getDealDiscount();
+        let grandTotal = getTotalBill();
 
         $list.html(html);
         $('#cartItemBadge').text(count + ' Items');
         $('#cartSubtotalDisplay').text('Rs. ' + subtotal.toLocaleString());
         $('#cartDiscountAmountDisplay').text('- Rs. ' + discount.toLocaleString());
+        $('#cartDealDiscountDisplay').text('- Rs. ' + dealDisc.toLocaleString());
         $('#cartTotalDisplay').text('Rs. ' + grandTotal.toLocaleString());
         $('#mobFloatCount').text(count);
         $('#mobFloatTotal').text('Rs. ' + grandTotal.toLocaleString());
@@ -4207,10 +4289,30 @@
         return Math.min(subtotal, Math.round(disc * 100) / 100);
     }
 
+    function getDealDiscount() {
+        let opt = $('#posDealSelect option:selected');
+        if (!opt.val()) return 0;
+        let afterManual = Math.max(0, getSubtotal() - getDiscountAmount());
+        let min = parseFloat(opt.data('min')) || 0;
+        if (afterManual < min) return 0;
+        let type = opt.data('type');
+        let val = parseFloat(opt.data('value')) || 0;
+        let d = type === 'percent' ? (afterManual * val) / 100 : val;
+        return Math.min(afterManual, Math.round(d * 100) / 100);
+    }
+
+    function getServiceCharge() {
+        if ($('#posComplementaryCheck').is(':checked')) return 0;
+        return Math.max(0, parseFloat($('#posServiceCharge').val()) || 0);
+    }
+
     function getTotalBill() {
+        if ($('#posComplementaryCheck').is(':checked')) return 0;
         let subtotal = getSubtotal();
         let disc = getDiscountAmount();
-        return Math.max(0, subtotal - disc);
+        let dealDisc = getDealDiscount();
+        let service = getServiceCharge();
+        return Math.max(0, subtotal - disc - dealDisc + service);
     }
 
     function resetCart() {
@@ -4222,6 +4324,10 @@
         $('#btnDiscTypeFlat, #modalBtnDiscTypeFlat').addClass('active');
         $('#btnDiscTypePercent, #modalBtnDiscTypePercent').removeClass('active');
         $('#orderRemarksInput').val('');
+        $('#posWaiterSelect').val('');
+        $('#posDealSelect').val('');
+        $('#posComplementaryCheck').prop('checked', false);
+        $('#posServiceCharge').val(0);
         $('#customerWalkinName').val('Walk-in Customer');
         $('#posDeliveryCustomerName').val('');
         $('#posCustomerPhone').val('');
@@ -4489,6 +4595,9 @@
         }
 
         let discount = getDiscountAmount();
+        let dealDiscount = getDealDiscount();
+        let serviceCharge = getServiceCharge();
+        let isComplementary = $('#posComplementaryCheck').is(':checked') ? 1 : 0;
 
         let formData = {
             _token: '{{ csrf_token() }}',
@@ -4507,7 +4616,12 @@
             is_walkin: isRegistered ? '0' : '1',
             reference: remarks,
             order_notes: remarks,
-            total_extra_cost: discount,
+            waiter_id: $('#posWaiterSelect').val() || null,
+            order_deal_id: $('#posDealSelect').val() || null,
+            deal_discount: dealDiscount,
+            service_charge: serviceCharge,
+            is_complementary: isComplementary,
+            total_extra_cost: discount + dealDiscount,
             cash: cash,
             change: actionType === 'post' ? Math.max(0, cash - total) : 0,
             receipt_account_id: receiptAccountId,

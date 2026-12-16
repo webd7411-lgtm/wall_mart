@@ -30,16 +30,22 @@ class Customer extends Model
         return $this->morphMany(JournalEntry::class, 'party');
     }
 
+    protected ?float $resolvedPreviousBalance = null;
+
     /**
      * Get current balance from BalanceService
      */
     public function getPreviousBalanceAttribute()
     {
+        if ($this->resolvedPreviousBalance !== null) {
+            return $this->resolvedPreviousBalance;
+        }
+
         // Use BalanceService to calculate the real-time balance
         // including opening balance and journal entries.
         try {
             $balanceService = app(\App\Services\BalanceService::class);
-            return $balanceService->getCustomerBalance($this);
+            return $this->resolvedPreviousBalance = (float) $balanceService->getCustomerBalance($this);
         } catch (\Exception $e) {
             // Fallback to column if service fails
             return $this->attributes['previous_balance'] ?? 0;

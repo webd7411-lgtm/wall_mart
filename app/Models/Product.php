@@ -12,6 +12,38 @@ class Product extends Model
 
     protected $guarded = [];
 
+    public const TYPE_RAW_MATERIAL = 'raw_material';
+    public const TYPE_MENU_DIRECT = 'menu_direct';
+    public const TYPE_MENU_RECIPE = 'menu_recipe';
+
+    public static function typeLabels(): array
+    {
+        return [
+            self::TYPE_RAW_MATERIAL => 'Raw Material',
+            self::TYPE_MENU_DIRECT => 'Menu Item - Direct Stock',
+            self::TYPE_MENU_RECIPE => 'Menu Item - Recipe Based',
+        ];
+    }
+
+    public function typeLabel(): string
+    {
+        return self::typeLabels()[$this->product_type ?? self::TYPE_MENU_DIRECT]
+            ?? 'Menu Item - Direct Stock';
+    }
+
+    public function isRawMaterial(): bool
+    {
+        return ($this->product_type ?? self::TYPE_MENU_DIRECT) === self::TYPE_RAW_MATERIAL;
+    }
+
+    public function scopeMenuItems($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('product_type')
+                ->orWhere('product_type', '!=', self::TYPE_RAW_MATERIAL);
+        });
+    }
+
     // protected $fillable = [
     //     'creater_id', 'category_id', 'sub_category_id', 'item_code', 'item_name', 'size',
     //     'opening_carton_quantity', 'carton_quantity', 'loose_pieces', 'pcs_in_carton',
@@ -35,6 +67,16 @@ class Product extends Model
     public function category()
     {
         return $this->belongsTo(Category::class, 'category_id');
+    }
+
+    public function department()
+    {
+        return $this->belongsTo(ProductDepartment::class, 'department_id');
+    }
+
+    public function recipe()
+    {
+        return $this->hasOne(ProductRecipe::class, 'product_id');
     }
 
     public function category_relation()
@@ -72,6 +114,11 @@ class Product extends Model
         return $this->hasMany(\App\Models\WarehouseStock::class);
     }
 
+    public function shopStocks()
+    {
+        return $this->hasMany(\App\Models\ShopStock::class);
+    }
+
     public function movements()
     {
         return $this->hasMany(StockMovement::class);
@@ -90,10 +137,21 @@ class Product extends Model
     protected static function booted()
     {
         static::saved(function ($product) {
-            if (!is_null($product->alert_quantity)) {
-                $totalPieces = \App\Models\WarehouseStock::where('product_id', $product->id)->sum('total_pieces');
-                if ($totalPieces < $product->alert_quantity) {
-                    \App\Models\SystemNotification::createStockAlertNotification($product, $totalPieces);
+            if (! is_null($product->alert_quantity)) {
+                try {
+                    $branchType = $product->branch_id
+                        ? strtolower(trim((string) \App\Models\Branch::where('id', $product->branch_id)->value('type')))
+                        : '';
+
+                    $currentStock = $branchType === 'restaurant'
+                        ? (float) \App\Models\ShopStock::withoutBranch()->where('product_id', $product->id)->sum('quantity')
+                        : (float) \App\Models\WarehouseStock::where('product_id', $product->id)->sum('total_pieces');
+
+                    if ($currentStock < (float) $product->alert_quantity) {
+                        \App\Models\SystemNotification::createStockAlertNotification($product, $currentStock);
+                    }
+                } catch (\Throwable $e) {
+                    // Never block product save due to alert notification errors.
                 }
             }
         });

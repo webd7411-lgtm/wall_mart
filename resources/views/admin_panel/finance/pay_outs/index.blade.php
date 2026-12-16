@@ -42,7 +42,7 @@
 
             {{-- Summary Cards --}}
             <div class="row mb-4">
-                <div class="col-md-3 col-sm-6 mb-3 mb-md-0">
+                <div class="col-md-3 col-6 mb-3 mb-md-0">
                     <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #ef4444 !important;">
                         <div class="card-body py-3">
                             <div class="text-muted small font-weight-bold text-uppercase">Today's Pay Outs</div>
@@ -50,7 +50,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-md-3 col-sm-6 mb-3 mb-md-0">
+                <div class="col-md-3 col-6 mb-3 mb-md-0">
                     <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #f59e0b !important;">
                         <div class="card-body py-3">
                             <div class="text-muted small font-weight-bold text-uppercase">This Month</div>
@@ -58,7 +58,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-md-3 col-sm-6 mb-3 mb-sm-0">
+                <div class="col-md-3 col-6 mb-3 mb-sm-0">
                     <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #3b82f6 !important;">
                         <div class="card-body py-3">
                             <div class="text-muted small font-weight-bold text-uppercase">Filtered Total</div>
@@ -66,7 +66,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-md-3 col-sm-6">
+                <div class="col-md-3 col-6">
                     <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #10b981 !important;">
                         <div class="card-body py-3">
                             <div class="text-muted small font-weight-bold text-uppercase">Total Entries</div>
@@ -80,12 +80,12 @@
             <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px;">
                 <div class="card-body py-3">
                     <form method="GET" action="{{ route('pay_outs.index') }}" class="row align-items-end">
-                        <div class="col-md-3 mb-2 mb-md-0">
+                        <div class="col-12 col-md-3 mb-2 mb-md-0">
                             <label class="small font-weight-bold text-muted mb-1">Search</label>
                             <input type="text" name="search" value="{{ request('search') }}" class="form-control form-control-sm"
                                    placeholder="Pay Out #, Paid To, Remarks...">
                         </div>
-                        <div class="col-md-2 mb-2 mb-md-0">
+                        <div class="col-6 col-md-2 mb-2 mb-md-0">
                             <label class="small font-weight-bold text-muted mb-1">Category</label>
                             <select name="category" class="form-control form-control-sm">
                                 <option value="">All Categories</option>
@@ -94,7 +94,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-2 mb-2 mb-md-0">
+                        <div class="col-6 col-md-2 mb-2 mb-md-0">
                             <label class="small font-weight-bold text-muted mb-1">Method</label>
                             <select name="payment_method" class="form-control form-control-sm">
                                 <option value="">All Methods</option>
@@ -103,19 +103,19 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-2 mb-2 mb-md-0">
+                        <div class="col-6 col-md-2 mb-2 mb-md-0">
                             <label class="small font-weight-bold text-muted mb-1">From Date</label>
                             <input type="date" name="from_date" value="{{ request('from_date') }}" class="form-control form-control-sm">
                         </div>
-                        <div class="col-md-2 mb-2 mb-md-0">
+                        <div class="col-6 col-md-2 mb-2 mb-md-0">
                             <label class="small font-weight-bold text-muted mb-1">To Date</label>
                             <input type="date" name="to_date" value="{{ request('to_date') }}" class="form-control form-control-sm">
                         </div>
-                        <div class="col-md-1 d-flex gap-1">
-                            <button type="submit" class="btn btn-primary btn-sm mr-1" title="Filter">
+                        <div class="col-12 col-md-1 d-flex gap-1 mt-1 mt-md-0">
+                            <button type="submit" class="btn btn-primary btn-sm flex-fill mr-1" title="Filter">
                                 <i class="fas fa-filter"></i>
                             </button>
-                            <a href="{{ route('pay_outs.index') }}" class="btn btn-light border btn-sm" title="Reset">
+                            <a href="{{ route('pay_outs.index') }}" class="btn btn-light border btn-sm flex-fill" title="Reset">
                                 <i class="fas fa-undo"></i>
                             </a>
                         </div>

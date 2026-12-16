@@ -168,11 +168,20 @@
                                 .gp-action-btn i {
                                     font-size: 20px;
                                 }
+                                @media (max-width: 767.98px) {
+                                    .gp-header {
+                                        row-gap: 10px;
+                                    }
+                                    .gp-actions-center {
+                                        justify-content: flex-start;
+                                        flex-wrap: wrap;
+                                    }
+                                }
                             </style>
                             <div class="gp-header row align-items-center mb-2">
 
                                 <!-- Left : Title -->
-                                <div class="col-md-3">
+                                <div class="col-12 col-md-3">
                                     <div class="gp-title">
                                         <h5 class="mb-0 fw-semibold" style="font-size:20px">Purchase Product</h5>
                                         {{-- <small class="text-muted">Create & manage inward stock entries</small> --}}
@@ -180,7 +189,7 @@
                                 </div>
 
                                 {{-- <div class="row"> --}}
-                                <div class="col-7">
+                                <div class="col-8 col-md-7">
                                     <div class="gp-actions-center text-center">
 
                                         <a href="javascript:void(0)" class="gp-action-btn" data-bs-toggle="modal"
@@ -206,7 +215,7 @@
                                 {{-- </div> --}}
 
                                 <!-- Right : Back Button -->
-                                <div class="col-md-2 text-end">
+                                <div class="col-4 col-md-2 text-end">
                                     <a href="{{ route('Purchase.home') }}" class="btn btn-outline-danger btn-sm">
                                         <i class="fa fa-arrow-left"></i> Back
                                     </a>

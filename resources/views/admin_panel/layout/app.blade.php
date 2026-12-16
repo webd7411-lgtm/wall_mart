@@ -232,8 +232,8 @@
         .restaurant-page-nav > .nav-item > .nav-link {
             display: inline-flex !important;
             align-items: center !important;
-            padding: 7px 12px !important;
-            font-size: 13px !important;
+            padding: 7px 10px !important;
+            font-size: 12.5px !important;
             font-weight: 600 !important;
             color: #475569 !important;
             border-radius: 8px !important;
@@ -241,7 +241,8 @@
             transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1) !important;
             text-decoration: none !important;
             background: transparent !important;
-            gap: 6px !important;
+            gap: 5px !important;
+            white-space: nowrap !important;
         }
         .restaurant-page-nav > .nav-item > .nav-link .menu_icon {
             font-size: 13.5px !important;
@@ -287,14 +288,14 @@
             color: #ffffff !important;
             font-weight: 700 !important;
             border-radius: 8px !important;
-            padding: 7px 16px !important;
+            padding: 7px 13px !important;
             box-shadow: 0 3px 10px rgba(79, 70, 229, 0.3) !important;
-            margin: 0 4px !important;
+            margin: 0 2px !important;
             letter-spacing: 0.2px !important;
             border: 1px solid rgba(255, 255, 255, 0.2) !important;
             display: inline-flex !important;
             align-items: center !important;
-            gap: 7px !important;
+            gap: 6px !important;
         }
         .restaurant-page-nav > .nav-item.nav-item-pos > .nav-link .menu-title,
         .restaurant-page-nav > .nav-item.nav-item-pos.active > .nav-link .menu-title,
@@ -419,6 +420,60 @@
             display: none !important;
         }
 
+        @media (max-width: 1439.98px) and (min-width: 992px) {
+            .rt_nav_header.horizontal-layout .nav-bottom > .container-fluid {
+                padding: 0 8px !important;
+            }
+            .restaurant-page-nav {
+                gap: 2px !important;
+            }
+            .restaurant-page-nav > .nav-item > .nav-link {
+                padding: 6px 7px !important;
+                font-size: 11.8px !important;
+                gap: 4px !important;
+            }
+            .restaurant-page-nav > .nav-item > .nav-link .menu_icon {
+                font-size: 12px !important;
+            }
+            .restaurant-page-nav > .nav-item.nav-item-pos > .nav-link {
+                padding: 6px 10px !important;
+                margin: 0 2px !important;
+            }
+            .restaurant-page-nav > .nav-item.nav-item-pos > .nav-link .menu-title {
+                font-size: 11.8px !important;
+            }
+            .restaurant-page-nav > .nav-item-divider {
+                margin: 0 2px !important;
+                height: 16px !important;
+            }
+        }
+
+        @media (max-width: 1199.98px) and (min-width: 992px) {
+            .restaurant-page-nav {
+                gap: 1px !important;
+            }
+            .restaurant-page-nav > .nav-item > .nav-link {
+                padding: 5px 5.5px !important;
+                font-size: 11px !important;
+                gap: 3px !important;
+            }
+            .restaurant-page-nav > .nav-item.nav-item-pos > .nav-link {
+                padding: 5px 8px !important;
+            }
+            .restaurant-page-nav > .nav-item.nav-item-pos > .nav-link .menu-title {
+                font-size: 11px !important;
+            }
+            .restaurant-page-nav > .nav-item-divider {
+                display: none !important;
+            }
+            .header-right-actions {
+                gap: 8px;
+            }
+            .header-company-pill {
+                display: none !important;
+            }
+        }
+
         @media (max-width: 991.98px) {
             .restaurant-page-nav > .nav-item > .nav-link {
                 padding: 6px 9px !important;
@@ -511,7 +566,8 @@
     *===========================-->
     <meta charset="UTF-8">
     <meta http-equiv="x-ua-compatible" content="ie=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#090e1a">
     <meta name="description" content="Zare Bootstrap 4 Admin Template">
 
     <!--=========================*
@@ -597,6 +653,7 @@
             align-items: center;
             gap: 8px;
             margin-left: 20px;
+            white-space: nowrap;
         }
         .header-support-btn {
             background: rgba(15, 23, 42, 0.7);
@@ -735,14 +792,15 @@
             z-index: 1061 !important;
             position: relative;
         }
-        /* Universal Anti-Horizontal-Overflow */
+        /* Allow horizontal scroll if any content exceeds viewport so nothing is ever cut off */
         html, body {
-            max-width: 100vw !important;
-            overflow-x: hidden !important;
+            max-width: 100% !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
         }
         .container-scroller {
-            max-width: 100vw !important;
-            overflow-x: hidden !important;
+            max-width: 100% !important;
+            overflow-x: auto !important;
         }
 
         /* Top Header Styling */
@@ -753,6 +811,11 @@
             color: #ffffff;
             line-height: 1.15;
             letter-spacing: -0.2px;
+            white-space: nowrap;
+        }
+        .header-right-actions {
+            gap: 12px;
+            flex-shrink: 0;
         }
         .header-brand-sub {
             font-size: 10.5px;
@@ -799,11 +862,11 @@
             .main-content {
                 padding-top: 10px !important;
             }
-            /* Brand Logo & Name - Starts at the very beginning */
+            /* Brand Logo & Name - Full visibility without harsh clipping */
             .nav_logo {
-                max-width: 130px !important;
+                max-width: 58vw !important;
                 flex-shrink: 1 !important;
-                overflow: hidden !important;
+                overflow: visible !important;
             }
             .header-pw-badge {
                 width: 28px !important;
@@ -815,24 +878,24 @@
             }
             .header-brand-info {
                 min-width: 0 !important;
-                overflow: hidden !important;
+                overflow: visible !important;
             }
             .header-brand-title {
                 font-size: 12px !important;
                 font-weight: 800 !important;
-                white-space: nowrap !important;
-                overflow: hidden !important;
-                text-overflow: ellipsis !important;
+                white-space: normal !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
                 line-height: 1.15 !important;
                 display: block !important;
             }
             .header-brand-sub {
                 font-size: 8.5px !important;
                 letter-spacing: 0.5px !important;
-                white-space: nowrap !important;
-                overflow: hidden !important;
-                text-overflow: ellipsis !important;
-                line-height: 1 !important;
+                white-space: normal !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
+                line-height: 1.1 !important;
                 display: block !important;
             }
 
@@ -872,10 +935,10 @@
                 align-items: center !important;
             }
             #activeBranchLabel {
-                max-width: 60px !important;
+                max-width: none !important;
                 white-space: nowrap !important;
-                overflow: hidden !important;
-                text-overflow: ellipsis !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
                 display: inline-block !important;
                 vertical-align: middle !important;
                 font-size: 10.5px !important;
@@ -920,16 +983,17 @@
 
         @media (max-width: 360px) {
             .nav_logo {
-                max-width: 105px !important;
+                max-width: 55vw !important;
             }
             .header-brand-title {
                 font-size: 11px !important;
             }
             .header-brand-sub {
-                display: none !important;
+                font-size: 8px !important;
+                display: block !important;
             }
             #activeBranchLabel {
-                max-width: 48px !important;
+                max-width: none !important;
             }
         }
 
@@ -1077,7 +1141,7 @@
         .m-nav-link {
             display: flex;
             align-items: center;
-            padding: 9px 12px;
+            padding: 11px 12px;
             border-radius: 8px;
             color: #cbd5e1 !important;
             text-decoration: none !important;
@@ -1100,7 +1164,7 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 9px 12px;
+            padding: 11px 12px;
             border-radius: 8px;
             color: #e2e8f0;
             cursor: pointer;
@@ -1130,11 +1194,11 @@
         .m-submenu li a {
             display: flex;
             align-items: center;
-            padding: 7px 10px;
+            padding: 9px 10px;
             border-radius: 6px;
             color: #94a3b8 !important;
             text-decoration: none !important;
-            font-size: 12.5px;
+            font-size: 13px;
             font-weight: 500;
             transition: all 0.15s;
             gap: 8px;
@@ -1181,6 +1245,8 @@
             overflow: hidden !important;
         }
     </style>
+
+    <link rel="stylesheet" href="{{ asset('assets/css/mobile-responsive.css') }}?v=20261217">
 
     {{-- Vite bundle (Alpine/axios/Tailwind) removed: the admin panel does not use
          Alpine components or axios, so loading it only slowed every page down. --}}
@@ -1327,12 +1393,17 @@
                             </div>
                         </div>
 
+                        <!-- Quick Mobile POS Shortcut -->
+                        <a href="{{ route('pos.index') }}" class="btn-mobile-quick-pos d-inline-flex d-lg-none" title="Open POS" aria-label="Open POS">
+                            <i class="fas fa-cash-register"></i>
+                        </a>
+
                         <!-- Dedicated Mobile Hamburger Button -->
                         <button class="btn-mobile-sidebar-toggle d-lg-none" type="button" id="openMobileDrawerBtn" aria-label="Open Navigation Sidebar">
                             <i class="fas fa-bars"></i>
                         </button>
                     </div>
-
+                </div>
             </div>
 
             <!-- Notifications Polling Script -->
@@ -1470,7 +1541,7 @@
                 }
             </script>
             <div class="nav-bottom">
-                <div class="container-fluid" style="padding: 0 20px;">
+                <div class="container-fluid" style="padding: 0 12px;">
                     <ul class="nav page-navigation {{ !empty($is_restaurant_branch) ? 'restaurant-page-nav' : 'justify-content-center' }}">
                         @if(!empty($is_restaurant_branch))
                             <!-- =========================================
@@ -1495,40 +1566,46 @@
                                 </a>
                             </li>
 
-                            {{-- 3. Dine-In Tables --}}
-                            @can('restaurant.tables.view')
-                            <li class="nav-item {{ request()->is('restaurant/tables*') ? 'active' : '' }}">
-                                <a href="{{ route('restaurant.tables.index') }}" class="nav-link">
-                                    <i class="menu_icon fas fa-chair text-info"></i>
-                                    <span class="menu-title">Tables</span>
+                            {{-- 3. Tables, Deliveries & Riders Dropdown --}}
+                            @canany(['restaurant.tables.view', 'restaurant.deliveries.view', 'restaurant.riders.view'])
+                            <li class="nav-item has-dropdown {{ request()->is('restaurant/tables*') || request()->is('restaurant/deliveries*') || request()->is('restaurant/riders*') ? 'active' : '' }}">
+                                <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
+                                    <i class="menu_icon fas fa-concierge-bell text-info"></i>
+                                    <span class="menu-title">Tables &amp; Delivery</span>
+                                    <i class="menu-arrow fas fa-chevron-down"></i>
                                 </a>
+                                <div class="submenu">
+                                    <ul class="submenu-item">
+                                        @can('restaurant.tables.view')
+                                        <li>
+                                            <a href="{{ route('restaurant.tables.index') }}">
+                                                <i class="fas fa-chair text-info"></i> Tables
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('restaurant.deliveries.view')
+                                        <li>
+                                            <a href="{{ route('restaurant.deliveries.index') }}">
+                                                <i class="fas fa-shipping-fast text-warning"></i> Deliveries
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('restaurant.riders.view')
+                                        <li>
+                                            <a href="{{ route('restaurant.riders.index') }}">
+                                                <i class="fas fa-motorcycle text-success"></i> Riders
+                                            </a>
+                                        </li>
+                                        @endcan
+                                    </ul>
+                                </div>
                             </li>
-                            @endcan
-
-                            {{-- 4. Deliveries Dispatch --}}
-                            @can('restaurant.deliveries.view')
-                            <li class="nav-item {{ request()->is('restaurant/deliveries*') ? 'active' : '' }}">
-                                <a href="{{ route('restaurant.deliveries.index') }}" class="nav-link">
-                                    <i class="menu_icon fas fa-shipping-fast text-warning"></i>
-                                    <span class="menu-title">Deliveries</span>
-                                </a>
-                            </li>
-                            @endcan
-
-                            {{-- 5. Riders Fleet --}}
-                            @can('restaurant.riders.view')
-                            <li class="nav-item {{ request()->is('restaurant/riders*') ? 'active' : '' }}">
-                                <a href="{{ route('restaurant.riders.index') }}" class="nav-link">
-                                    <i class="menu_icon fas fa-motorcycle text-success"></i>
-                                    <span class="menu-title">Riders</span>
-                                </a>
-                            </li>
-                            @endcan
+                            @endcanany
 
                             <li class="nav-item-divider d-none d-md-block"></li>
 
                             {{-- 6. Menu & Catalog Dropdown --}}
-                            <li class="nav-item has-dropdown {{ request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') || request()->is('recipes*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-utensils text-success"></i>
                                     <span class="menu-title">Menu</span>
@@ -1539,6 +1616,16 @@
                                         <li>
                                             <a href="{{ url('product-catalog') }}">
                                                 <i class="fas fa-boxes text-success"></i> Products / Menu Items
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('departments.index') }}">
+                                                <i class="fas fa-sitemap text-primary"></i> Product Departments
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('recipes.index') }}">
+                                                <i class="fas fa-blender text-warning"></i> Recipes
                                             </a>
                                         </li>
                                         <li>
@@ -1557,8 +1644,71 @@
                                 </div>
                             </li>
 
+                            {{-- 6.1 Inventory / Shop Stock Dropdown --}}
+                            @canany(['products.view', 'products.edit'])
+                            <li class="nav-item has-dropdown {{ request()->is('stock-in*') || request()->is('stock-movements*') || request()->is('report/item-stock*') || request()->is('reports/onhand*') || request()->is('Purchase*') || request()->is('add/Purchase*') || request()->is('purchase*') ? 'active' : '' }}">
+                                <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
+                                    <i class="menu_icon fas fa-boxes text-success"></i>
+                                    <span class="menu-title">Inventory</span>
+                                    <i class="menu-arrow fas fa-chevron-down"></i>
+                                </a>
+                                <div class="submenu">
+                                    <ul class="submenu-item">
+                                        @can('purchases.create')
+                                        <li>
+                                            <a href="{{ route('add_purchase') }}">
+                                                <i class="fas fa-cart-plus text-success"></i> Create Purchase
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('purchase.quick_create') }}">
+                                                <i class="fas fa-bolt text-warning"></i> Quick Purchase
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('purchases.view')
+                                        <li>
+                                            <a href="{{ route('Purchase.home') }}">
+                                                <i class="fas fa-shopping-bag text-primary"></i> All Purchases
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('purchase.return.index') }}">
+                                                <i class="fas fa-undo-alt text-danger"></i> Purchase Returns
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        <li>
+                                            <a href="{{ route('stock_in.index') }}">
+                                                <i class="fas fa-boxes text-success"></i> Stock In (No Purchase)
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('stock_in.history') }}">
+                                                <i class="fas fa-history text-primary"></i> Stock Movement History
+                                            </a>
+                                        </li>
+                                        @can('inventory.onhand.view')
+                                        <li>
+                                            <a href="{{ route('reports.onhand') }}">
+                                                <i class="fas fa-warehouse text-info"></i> Inventory On-Hand
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('item.stock.report.view')
+                                        <li>
+                                            <a href="{{ route('report.item_stock') }}">
+                                                <i class="fas fa-boxes-stacked text-primary"></i> Item Stock &amp; Ledger
+                                            </a>
+                                        </li>
+                                        @endcan
+                                    </ul>
+                                </div>
+                            </li>
+                            @endcanany
+
                             {{-- 7. Orders & Reports Dropdown --}}
-                            <li class="nav-item has-dropdown {{ request()->is('sale*') || request()->is('report/sale*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('sale*') || request()->is('report/sale*') || request()->is('report/product-sale-customer-wise*') || request()->is('restaurant/reports*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-receipt text-warning"></i>
                                     <span class="menu-title">Orders &amp; Reports</span>
@@ -1582,6 +1732,11 @@
                                                 <i class="fas fa-calendar-alt text-success"></i> Sale Calendar Report
                                             </a>
                                         </li>
+                                        <li>
+                                            <a href="{{ route('report.product_sale_customer_wise') }}">
+                                                <i class="fas fa-box-open text-primary"></i> Product Sale Report
+                                            </a>
+                                        </li>
                                         @endcan
                                         @can('customer.ledger.view')
                                         <li>
@@ -1590,16 +1745,44 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        @canany(['sale.report.view', 'products.view', 'item.stock.report.view'])
+                                        <li>
+                                            <a href="{{ route('restaurant.reports.index') }}">
+                                                <i class="fas fa-chart-pie text-danger"></i> Reports Center (All Reports)
+                                            </a>
+                                        </li>
+                                        @endcanany
                                     </ul>
                                 </div>
                             </li>
 
-                            {{-- 7.1 Customers Dropdown --}}
+{{-- 7.0 Restaurant Operations Dropdown --}}
+                            <li class="nav-item has-dropdown {{ request()->is('restaurant/waiters*') || request()->is('restaurant/deals*') || request()->is('restaurant/waste*') || request()->is('restaurant/stock-adjustment*') || request()->is('restaurant/stock-transfers*') || request()->is('restaurant/till*') || request()->is('restaurant/clocking*') || request()->is('restaurant/shifts*') ? 'active' : '' }}">
+                                <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
+                                    <i class="menu_icon fas fa-sliders-h text-danger"></i>
+                                    <span class="menu-title">Operations</span>
+                                    <i class="menu-arrow fas fa-chevron-down"></i>
+                                </a>
+                                <div class="submenu">
+                                    <ul class="submenu-item">
+                                        <li><a href="{{ route('restaurant.waiters.index') }}"><i class="fas fa-user-tie text-primary"></i> Waiters</a></li>
+                                        <li><a href="{{ route('restaurant.deals.index') }}"><i class="fas fa-tags text-danger"></i> Order Deals</a></li>
+                                        <li><a href="{{ route('restaurant.stock_waste.index') }}"><i class="fas fa-trash text-danger"></i> Waste / Damage Entry</a></li>
+                                        <li><a href="{{ route('restaurant.stock_adjustment.index') }}"><i class="fas fa-sliders text-warning"></i> Stock Adjustment</a></li>
+                                        <li><a href="{{ route('restaurant.stock_transfers.index') }}"><i class="fas fa-right-left text-info"></i> Stock Transfer</a></li>
+                                        <li><a href="{{ route('restaurant.till.index') }}"><i class="fas fa-cash-register text-success"></i> Cash Float &amp; Till</a></li>
+                                        <li><a href="{{ route('restaurant.clocking.index') }}"><i class="fas fa-clock text-primary"></i> Employee Clocking</a></li>
+                                        <li><a href="{{ route('restaurant.shifts.index') }}"><i class="fas fa-business-time text-info"></i> Staff Shifts</a></li>
+                                    </ul>
+                                </div>
+                            </li>
+
+                                                        {{-- 7.1 Customers & Suppliers Dropdown --}}
                             @canany(['customers.view', 'vendors.view'])
                             <li class="nav-item has-dropdown {{ request()->is('customer*') || request()->is('salecustomers*') || request()->is('report/customer*') || request()->is('vendor*') || request()->is('report/vendor*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-users text-primary"></i>
-                                    <span class="menu-title">Customers</span>
+                                    <span class="menu-title">Customers &amp; Suppliers</span>
                                     <i class="menu-arrow fas fa-chevron-down"></i>
                                 </a>
                                 <div class="submenu">
@@ -1688,9 +1871,9 @@
 
                             <li class="nav-item-divider d-none d-md-block"></li>
 
-                            {{-- 9. Settings, Roles & Website Control Combined Dropdown --}}
+                            {{-- 9. Settings & Roles --}}
                             @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update', 'users.view', 'roles.view', 'permissions.view'])
-                            <li class="nav-item has-dropdown {{ request()->is('settings*') || request()->is('website-control*') || request()->is('users*') || request()->is('roles*') || request()->is('permissions*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('settings*') || request()->is('users*') || request()->is('roles*') || request()->is('permissions*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-user-cog text-info"></i>
                                     <span class="menu-title">Settings &amp; Roles</span>
@@ -1704,13 +1887,6 @@
                                                 <i class="fas fa-sliders-h text-secondary"></i> POS Settings
                                             </a>
                                         </li>
-                                        @if(config('features.website_control'))
-                                        <li>
-                                            <a href="{{ route('website_settings.index') }}">
-                                                <i class="fas fa-globe text-primary"></i> Website Control
-                                            </a>
-                                        </li>
-                                        @endif
                                         @endcanany
 
                                         @can('users.view')
@@ -2171,6 +2347,57 @@
         {{-- Off-Canvas Mobile Navigation Drawer --}}
         @include('admin_panel.layout.mobile_sidebar')
 
+        {{-- Global Mobile Bottom App Navigation Bar (< 992px) --}}
+        @if(auth()->check())
+        <nav id="globalMobileBottomNav" aria-label="Mobile Bottom Navigation">
+            @canany(['dashboard.view', 'home.view'])
+                <a href="{{ url('/home') }}" class="g-bnav-item {{ request()->is('home*') || request()->is('dashboard*') ? 'active' : '' }}">
+                    <i class="fas fa-home"></i>
+                    <span>Home</span>
+                </a>
+            @endcanany
+
+            @if(!empty($is_restaurant_branch))
+                <a href="{{ route('restaurant.running_orders') }}" class="g-bnav-item {{ request()->is('restaurant/running-orders*') ? 'active' : '' }}">
+                    <i class="fas fa-clock"></i>
+                    <span>Running</span>
+                </a>
+                <a href="{{ route('pos.index') }}" class="g-bnav-item g-bnav-pos {{ request()->is('pos*') || request()->is('restaurant/pos*') ? 'active' : '' }}">
+                    <div class="g-bnav-pos-pill"><i class="fas fa-cash-register"></i></div>
+                    <span>POS</span>
+                </a>
+                <a href="{{ url('sale') }}" class="g-bnav-item {{ request()->is('sale*') ? 'active' : '' }}">
+                    <i class="fas fa-receipt"></i>
+                    <span>Orders</span>
+                </a>
+            @else
+                @canany(['sales.view', 'sales.view_own'])
+                    <a href="{{ url('sale') }}" class="g-bnav-item {{ request()->is('sale*') ? 'active' : '' }}">
+                        <i class="fas fa-receipt"></i>
+                        <span>Sales</span>
+                    </a>
+                @endcanany
+                @can('sales.create')
+                    <a href="{{ route('pos.index') }}" class="g-bnav-item g-bnav-pos {{ request()->is('pos*') ? 'active' : '' }}">
+                        <div class="g-bnav-pos-pill"><i class="fas fa-cash-register"></i></div>
+                        <span>POS</span>
+                    </a>
+                @endcan
+                @can('products.view')
+                    <a href="{{ url('product-catalog') }}" class="g-bnav-item {{ request()->is('product-catalog*') ? 'active' : '' }}">
+                        <i class="fas fa-boxes"></i>
+                        <span>Products</span>
+                    </a>
+                @endcan
+            @endif
+
+            <button type="button" class="g-bnav-item" onclick="document.getElementById('openMobileDrawerBtn')?.click()">
+                <i class="fas fa-bars"></i>
+                <span>Menu</span>
+            </button>
+        </nav>
+        @endif
+
         <div class="app-page-body">
             @yield('content')
         </div>
@@ -2525,6 +2752,7 @@
             });
         });
     </script>
+    <script src="{{ asset('assets/js/mobile-responsive.js') }}?v=20261217"></script>
     @stack('scripts')
 </body>
 

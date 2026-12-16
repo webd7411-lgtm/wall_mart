@@ -1400,6 +1400,18 @@ class SaleController extends Controller
             if ($request->filled('order_notes')) {
                 $sale->order_notes = $request->order_notes;
             }
+            if ($request->filled('waiter_id')) {
+                $waiter = \App\Models\Waiter::find($request->waiter_id);
+                $sale->waiter_id = $request->waiter_id;
+                $sale->waiter_name = $waiter ? $waiter->name : $request->waiter_name;
+            } else {
+                $sale->waiter_id = null;
+                $sale->waiter_name = null;
+            }
+            $sale->service_charge = max(0, (float) $request->input('service_charge', 0));
+            $sale->is_complementary = $request->boolean('is_complementary') ? 1 : 0;
+            $sale->order_deal_id = $request->filled('order_deal_id') ? (int) $request->order_deal_id : null;
+            $sale->deal_discount = max(0, (float) $request->input('deal_discount', 0));
             if ($request->filled('rider_id')) {
                 $sale->rider_id = $request->rider_id;
             }
@@ -1734,8 +1746,18 @@ class SaleController extends Controller
             // Update Sale Totals
             $sale->total_bill_amount = $total_bill;
             $sale->total_extradiscount = $request->total_extra_cost ?? 0;
-            $sale->total_net = max(0, ($total_bill + $deliveryCharges) - $sale->total_extradiscount);
+            if ((int) ($sale->is_complementary ?? 0) === 1) {
+                $sale->total_net = 0;
+            } else {
+                $sale->total_net = max(0, ($total_bill + $deliveryCharges + (float) $sale->service_charge) - $sale->total_extradiscount);
+            }
             $sale->total_items = $total_items;
+            if ($sale->waiter_id) {
+                $waiter = \App\Models\Waiter::find($sale->waiter_id);
+                $sale->waiter_commission = $waiter ? round(($total_bill * (float) $waiter->commission_rate) / 100, 2) : 0;
+            } else {
+                $sale->waiter_commission = 0;
+            }
 
             $sale->cash = $request->cash ?? 0;
             $sale->change = max(0, $sale->cash - $sale->total_net);
@@ -1752,6 +1774,9 @@ class SaleController extends Controller
                     $origSale = Sale::with('items')->find($origSaleId);
                     if (!$origSale) continue;
 
+                    $restaurantStock = app(\App\Services\RestaurantStockService::class);
+                    $isRestaurantOriginal = $restaurantStock->isRestaurantSale($origSale);
+
                     $lastReturnId = \App\Models\SaleReturn::max('id') ?? 0;
                     do {
                         $lastReturnId++;
@@ -1763,6 +1788,7 @@ class SaleController extends Controller
                         'return_invoice' => $nextInvoice,
                         'customer_id' => $sale->customer_id ?: null,
                         'warehouse_id' => 1,
+                        'branch_id' => $origSale->branch_id ?: \App\Helpers\BranchHelper::getActiveBranchId(),
                         'return_date' => now()->format('Y-m-d'),
                         'remarks' => 'POS Exchange Return (Sales Invoice #' . $sale->invoice_no . ')',
                         'status' => 'posted',
@@ -1853,38 +1879,41 @@ class SaleController extends Controller
                                         }
                                     } catch (\Exception $e) {}
                                 }
-                                // Restore stock
-                                $stock = \App\Models\WarehouseStock::where('warehouse_id', 1)
-                                    ->where('product_id', $rPid)
-                                    ->lockForUpdate()
-                                    ->first();
 
-                                if ($stock) {
-                                    $newTotalPieces = $stock->total_pieces + $stockQty;
-                                    $stock->total_pieces = $newTotalPieces;
-                                    $stock->quantity = $newTotalPieces / $ppb;
-                                    $stock->save();
-                                } else {
-                                    \App\Models\WarehouseStock::create([
-                                        'warehouse_id' => 1,
+                                if (!$isRestaurantOriginal) {
+                                    // Restore warehouse stock (mart)
+                                    $stock = \App\Models\WarehouseStock::where('warehouse_id', 1)
+                                        ->where('product_id', $rPid)
+                                        ->lockForUpdate()
+                                        ->first();
+
+                                    if ($stock) {
+                                        $newTotalPieces = $stock->total_pieces + $stockQty;
+                                        $stock->total_pieces = $newTotalPieces;
+                                        $stock->quantity = $newTotalPieces / $ppb;
+                                        $stock->save();
+                                    } else {
+                                        \App\Models\WarehouseStock::create([
+                                            'warehouse_id' => 1,
+                                            'product_id' => $rPid,
+                                            'total_pieces' => $stockQty,
+                                            'quantity' => $stockQty / $ppb,
+                                            'price' => 0
+                                        ]);
+                                    }
+
+                                    // Movement
+                                    $movements[] = [
                                         'product_id' => $rPid,
-                                        'total_pieces' => $stockQty,
-                                        'quantity' => $stockQty / $ppb,
-                                        'price' => 0
-                                    ]);
+                                        'type' => 'in',
+                                        'qty' => $stockQty,
+                                        'ref_type' => 'SALE_RETURN',
+                                        'ref_id' => $returnHeader->id,
+                                        'note' => "Exchange Return #{$nextInvoice} on Sale #{$sale->invoice_no}",
+                                        'created_at' => now(),
+                                        'updated_at' => now(),
+                                    ];
                                 }
-
-                                // Movement
-                                $movements[] = [
-                                    'product_id' => $rPid,
-                                    'type' => 'in',
-                                    'qty' => $stockQty,
-                                    'ref_type' => 'SALE_RETURN',
-                                    'ref_id' => $returnHeader->id,
-                                    'note' => "Exchange Return #{$nextInvoice} on Sale #{$sale->invoice_no}",
-                                    'created_at' => now(),
-                                    'updated_at' => now(),
-                                ];
                             }
                             
                             // Note: We DO NOT decrement from the original Sale Item.
@@ -1894,6 +1923,11 @@ class SaleController extends Controller
 
                     if (!empty($movements)) {
                         DB::table('stock_movements')->insert($movements);
+                    }
+
+                    if ($isRestaurantOriginal) {
+                        // Restore shop stock for all exchange-returned items at once
+                        $restaurantStock->restoreForReturn($returnHeader);
                     }
 
                     // Recalculate true change based on net payable
@@ -2173,7 +2207,21 @@ class SaleController extends Controller
 
     public function handleStockImpact(Sale $sale, $type = 'out')
     {
-        // Type: 'out' (Sale Posted), 'in' (Sale Cancelled), 'return' (Returned)
+        // Type: 'out' (Sale Posted), 'in' (Sale Cancelled/Rollback), 'return' (Returned)
+
+        // Restaurant branches use their own shop_stocks, never warehouse_stocks.
+        $restaurantStock = app(\App\Services\RestaurantStockService::class);
+        if ($restaurantStock->isRestaurantSale($sale)) {
+            if ($type === 'out') {
+                $restaurantStock->deductForSale($sale);
+            } elseif ($type === 'in') {
+                $restaurantStock->rollbackForSaleEdit($sale);
+            } elseif ($type === 'return') {
+                $restaurantStock->restoreForCancel($sale);
+            }
+
+            return;
+        }
 
         // Load items relationship if not already loaded
         if (! $sale->relationLoaded('items')) {
@@ -2509,7 +2557,8 @@ class SaleController extends Controller
         // 1. Restore Stock
         $this->handleStockImpact($sale, 'in');
 
-        // Delete stock movements for this sale
+        // Delete warehouse stock movements for this sale
+        // (restaurant shop movements are cleared inside RestaurantStockService::rollbackForSaleEdit)
         DB::table('stock_movements')->where('ref_type', 'sale')->where('ref_id', $sale->id)->delete();
 
         // 2. Reverse and delete Vouchers & Journal Entries

@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Models;
+
+use App\Traits\BelongsToBranch;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class ShopStock extends Model
+{
+    use HasFactory, BelongsToBranch;
+
+    protected $fillable = [
+        'branch_id',
+        'product_id',
+        'quantity',
+        'expiry_date',
+    ];
+
+    protected $casts = [
+        'branch_id' => 'integer',
+        'product_id' => 'integer',
+        'quantity' => 'float',
+        'expiry_date' => 'date',
+    ];
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class, 'branch_id');
+    }
+
+    public function product()
+    {
+        return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    protected static function booted()
+    {
+        static::saved(function ($shopStock) {
+            try {
+                $product = \App\Models\Product::withoutBranch()->find($shopStock->product_id);
+                if ($product && ! is_null($product->alert_quantity) && (float) $shopStock->quantity < (float) $product->alert_quantity) {
+                    \App\Models\SystemNotification::createStockAlertNotification($product, (float) $shopStock->quantity);
+                }
+            } catch (\Throwable $e) {
+                // Never block stock save due to notification failure.
+            }
+        });
+    }
+}

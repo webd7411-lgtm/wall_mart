@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\BranchHelper;
 use App\Models\Product;
 use App\Models\Category;
 use App\Models\Warehouse;
@@ -13,6 +14,38 @@ class ReportingController extends Controller
 {
     public function onhand()
     {
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $isRestaurant = BranchHelper::isRestaurantBranch();
+
+        if ($isRestaurant) {
+            // Restaurant branch: on-hand comes from the restaurant's own shop stock.
+            $rows = DB::table('shop_stocks')
+                ->join('products', 'products.id', '=', 'shop_stocks.product_id')
+                ->leftJoin('units', 'units.id', '=', 'products.unit_id')
+                ->leftJoin('product_departments', 'product_departments.id', '=', 'products.department_id')
+                ->where('shop_stocks.branch_id', $activeBranchId)
+                ->whereNull('products.deleted_at')
+                ->selectRaw('
+                    shop_stocks.product_id as id,
+                    products.item_code,
+                    products.item_name,
+                    COALESCE(product_departments.name, "-") as department_name,
+                    COALESCE(NULLIF(products.unit_label, ""), units.name, "-") as unit_name,
+                    shop_stocks.quantity as onhand_qty
+                ')
+                ->orderBy('products.item_name')
+                ->get()
+                ->map(function ($row) {
+                    $row->brand_name = '-';
+                    $row->is_part = false;
+                    $row->is_assembled = false;
+
+                    return $row;
+                });
+
+            return view('admin_panel.Reporting.onhand', compact('rows', 'isRestaurant'));
+        }
+
         $rows = Product::leftJoin('v_stock_onhand as soh', 'soh.product_id', '=', 'products.id')
             ->leftJoin('brands', 'brands.id', '=', 'products.brand_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
@@ -27,28 +60,34 @@ class ReportingController extends Controller
             ->orderBy('products.item_name')
             ->get();
 
-        return view('admin_panel.Reporting.onhand', compact('rows'));
+        return view('admin_panel.Reporting.onhand', compact('rows', 'isRestaurant'));
     }
 
     public function item_stock_report()
     {
         $user = auth()->user();
+        $isRestaurant = BranchHelper::isRestaurantBranch();
         $categories = Category::orderBy('name')->get();
         $units      = Unit::orderBy('name')->get();
 
         // Warehouse Permission Filter: Show warehouses only if user has warehouse permission
-        if ($user && ($user->email === 'admin@admin.com' || $user->hasRole('Super Admin') || $user->hasRole('Admin') || $user->can('warehouse.view') || $user->can('warehouse.stock.view'))) {
+        // (Restaurant branch uses shop stock, so the warehouse filter is not applicable.)
+        if (! $isRestaurant && $user && ($user->email === 'admin@admin.com' || $user->hasRole('Super Admin') || $user->hasRole('Admin') || $user->can('warehouse.view') || $user->can('warehouse.stock.view'))) {
             $warehouses = Warehouse::orderBy('warehouse_name')->get();
         } else {
             $warehouses = collect();
         }
 
-        return view('admin_panel.reporting.item_stock_report', compact('categories', 'warehouses', 'units'));
+        return view('admin_panel.reporting.item_stock_report', compact('categories', 'warehouses', 'units', 'isRestaurant'));
     }
 
     // AJAX endpoint to fetch report rows
     public function fetchItemStock(Request $request)
     {
+        if (BranchHelper::isRestaurantBranch()) {
+            return $this->fetchItemStockForRestaurant($request);
+        }
+
         $productId   = $request->product_id;
         $categoryId  = $request->category_id;
         $warehouseId = $request->warehouse_id;
@@ -480,6 +519,141 @@ class ReportingController extends Controller
     }
 
     /**
+     * Restaurant Item Stock & Ledger data: reads the restaurant's own shop stock
+     * (shop_stocks + shop stock_movements) for the active branch only.
+     */
+    private function fetchItemStockForRestaurant(Request $request)
+    {
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $productId   = $request->product_id;
+        $categoryId  = $request->category_id;
+        $dateFrom    = $request->date_from;
+        $dateTo      = $request->date_to;
+
+        $productsQuery = Product::with(['unit', 'category_relation', 'department']);
+        if ($productId && $productId !== 'all') {
+            $productsQuery->where('id', $productId);
+        }
+        if ($categoryId && $categoryId !== 'all') {
+            $productsQuery->where('category_id', $categoryId);
+        }
+        $products = $productsQuery->orderBy('item_name')->get();
+
+        // Current shop stock balances for this branch.
+        $stockRows = DB::table('shop_stocks')
+            ->where('branch_id', $activeBranchId)
+            ->get()
+            ->keyBy('product_id');
+
+        // Aggregate shop stock movements for this branch.
+        $movementQuery = DB::table('stock_movements')
+            ->where('branch_id', $activeBranchId)
+            ->where('location_type', 'shop');
+        if ($dateFrom) {
+            $movementQuery->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $movementQuery->whereDate('created_at', '<=', $dateTo);
+        }
+
+        $movementStats = [];
+        foreach ($movementQuery->get() as $movement) {
+            $pid = (int) $movement->product_id;
+            if (! isset($movementStats[$pid])) {
+                $movementStats[$pid] = [
+                    'purchased'   => 0.0,
+                    'sold'        => 0.0,
+                    'returned'    => 0.0,
+                    'adjustments' => 0.0,
+                ];
+            }
+
+            $refType = strtoupper((string) $movement->ref_type);
+            $qty = (float) $movement->qty;
+
+            if ($movement->type === 'in' && in_array($refType, ['SHOP_OPENING', 'SHOP_STOCK_IN'], true)) {
+                $movementStats[$pid]['purchased'] += $qty;
+            } elseif ($movement->type === 'out') {
+                $movementStats[$pid]['sold'] += $qty;
+            } elseif ($movement->type === 'in' && $refType === 'SALE_RETURN') {
+                $movementStats[$pid]['returned'] += $qty;
+            } elseif ($movement->type === 'adjustment') {
+                $movementStats[$pid]['adjustments'] += $qty;
+            }
+        }
+
+        $rows = [];
+        $grandTotalValue = 0;
+        $totalCurrentStock = 0;
+        $totalAdjustments = 0;
+        $totalSoldAmount = 0;
+
+        foreach ($products as $product) {
+            $stockRow = $stockRows->get($product->id);
+            $balance = $stockRow ? (float) $stockRow->quantity : 0.0;
+            $stats = $movementStats[$product->id] ?? [
+                'purchased'   => 0.0,
+                'sold'        => 0.0,
+                'returned'    => 0.0,
+                'adjustments' => 0.0,
+            ];
+
+            $avgPrice = (float) ($product->purchase_price_per_piece ?? 0);
+            if ($product->size_mode === 'by_size' || $product->size_mode === 'by_m2') {
+                $avgPrice = (float) ($product->pieces_per_m2 ?? 0) * (float) ($product->purchase_price_per_m2 ?? 0);
+            }
+
+            $stockValue = $balance * $avgPrice;
+            $grandTotalValue += $stockValue;
+            $totalCurrentStock += $balance;
+            $totalAdjustments += $stats['adjustments'];
+            $totalSoldAmount += $stats['sold'] * $avgPrice;
+
+            $unitName = $product->unit->name ?? 'Pcs';
+            $status = 'healthy';
+            if ($balance <= 0) {
+                $status = 'out_of_stock';
+            } elseif ($product->alert_quantity && $balance < $product->alert_quantity) {
+                $status = 'low_stock';
+            }
+
+            $rows[] = [
+                'id'                 => $product->id,
+                'item_code'          => $product->item_code,
+                'item_name'          => $product->item_name,
+                'category_name'      => $product->category_relation->name ?? 'Standard',
+                'department_name'    => $product->department->name ?? '-',
+                'unit_name'          => $unitName,
+                'size_mode'          => $product->size_mode ?: 'std',
+                'initial_stock'      => $stats['purchased'],
+                'purchased'          => $stats['purchased'],
+                'purchase_amount'    => $stats['purchased'] * $avgPrice,
+                'sold'               => $stats['sold'],
+                'sale_amount'        => $stats['sold'] * $avgPrice,
+                'returned_qty'       => $stats['returned'],
+                'purch_returned_qty' => 0,
+                'adjustments'        => $stats['adjustments'],
+                'balance'            => $balance,
+                'formatted_stock'    => number_format($balance, 2) . ' ' . $unitName,
+                'carton_display'     => '-',
+                'cartons'            => '-',
+                'loose'              => $balance,
+                'average_price'      => $avgPrice,
+                'stock_value'        => $stockValue,
+                'status'             => $status,
+            ];
+        }
+
+        return response()->json([
+            'data'                  => $rows,
+            'grand_total'           => $grandTotalValue,
+            'total_current_stock'   => $totalCurrentStock,
+            'total_adjustments_qty' => $totalAdjustments,
+            'total_sold_amount'     => $totalSoldAmount,
+        ]);
+    }
+
+    /**
      * AJAX endpoint to fetch full chronological movement timeline history for a product
      */
     public function fetchProductHistory(Request $request, $productId)
@@ -514,8 +688,14 @@ class ReportingController extends Controller
             $matchedVariantStock = (float)$initialStockParam;
         }
 
-        $movements = DB::table('stock_movements')
-            ->where('product_id', $productId)
+        $movementsQuery = DB::table('stock_movements')
+            ->where('product_id', $productId);
+        if (BranchHelper::isRestaurantBranch()) {
+            $movementsQuery->where('branch_id', BranchHelper::getActiveBranchId())
+                ->where('location_type', 'shop');
+        }
+
+        $movements = $movementsQuery
             ->orderBy('created_at', 'desc')
             ->get()
             ->filter(function ($m) use ($hasVariants, $cleanVariantName) {
@@ -1221,7 +1401,14 @@ class ReportingController extends Controller
 
     public function sale_report()
     {
-        $users = \App\Models\User::orderBy('name')->get();
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $usersQuery = \App\Models\User::orderBy('name');
+        if ($activeBranchId !== null) {
+            $usersQuery->where(function ($q) use ($activeBranchId) {
+                $q->where('branch_id', $activeBranchId)->orWhereNull('branch_id');
+            });
+        }
+        $users = $usersQuery->get();
         return view('admin_panel.reporting.sale_report', compact('users'));
     }
 
@@ -1448,9 +1635,15 @@ class ReportingController extends Controller
                 ];
             });
 
-            // Calculate Expenses for date range
+            // Calculate Expenses for date range (restricted to active branch)
+            $activeBranchId = BranchHelper::getActiveBranchId();
             $expenseQueryV1 = DB::table('expense_vouchers');
             $expenseQueryV2 = DB::table('voucher_masters')->where('voucher_type', 'expense');
+
+            if ($activeBranchId !== null) {
+                $expenseQueryV1->where('branch_id', $activeBranchId);
+                $expenseQueryV2->where('branch_id', $activeBranchId);
+            }
 
             if ($start && $end) {
                 $startDt = \Carbon\Carbon::parse($start)->format('Y-m-d H:i:s');
@@ -1622,8 +1815,15 @@ class ReportingController extends Controller
             ]);
         }
 
-        // Single customer
-        $customer = DB::table('customers')->where('id', $customerId)->first();
+        // Single customer (restricted to active branch or global)
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $customerQuery = DB::table('customers')->where('id', $customerId);
+        if ($activeBranchId !== null) {
+            $customerQuery->where(function ($q) use ($activeBranchId) {
+                $q->where('branch_id', $activeBranchId)->orWhereNull('branch_id');
+            });
+        }
+        $customer = $customerQuery->first();
         if (!$customer) {
             return response()->json(['error' => 'Customer not found'], 400);
         }
@@ -1705,7 +1905,14 @@ class ReportingController extends Controller
 
     public function vendor_ledger_report()
     {
-        $vendors = DB::table('vendors')->select('id', 'name')->orderBy('name')->get();
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $vendorsQuery = DB::table('vendors')->select('id', 'name');
+        if ($activeBranchId !== null) {
+            $vendorsQuery->where(function ($q) use ($activeBranchId) {
+                $q->where('branch_id', $activeBranchId)->orWhereNull('branch_id');
+            });
+        }
+        $vendors = $vendorsQuery->orderBy('name')->get();
 
         return view('admin_panel.reporting.vendor_ledger_report', compact('vendors'));
     }
@@ -1806,8 +2013,15 @@ class ReportingController extends Controller
             ]);
         }
 
-        // Single vendor
-        $vendor = DB::table('vendors')->where('id', $vendorId)->first();
+        // Single vendor (restricted to active branch or global)
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $vendorQuery = DB::table('vendors')->where('id', $vendorId);
+        if ($activeBranchId !== null) {
+            $vendorQuery->where(function ($q) use ($activeBranchId) {
+                $q->where('branch_id', $activeBranchId)->orWhereNull('branch_id');
+            });
+        }
+        $vendor = $vendorQuery->first();
         if (!$vendor) {
             return response()->json(['error' => 'Vendor not found'], 400);
         }
@@ -2694,12 +2908,29 @@ class ReportingController extends Controller
      */
     public function product_sale_customer_wise_report(Request $request)
     {
-        $customers  = \App\Models\Customer::orderBy('customer_name')->get();
-        $products   = \App\Models\Product::orderBy('item_name')->get();
-        $categories = \App\Models\Category::orderBy('name')->get();
-        $brands     = \App\Models\Brand::orderBy('name')->get();
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $isRestaurant = BranchHelper::isRestaurantBranch();
 
-        return view('admin_panel.reporting.product_sale_customer_wise_report', compact('customers', 'products', 'categories', 'brands'));
+        $customers  = \App\Models\Customer::orderBy('customer_name')->get();
+        // Only sellable menu items in the product filter (raw materials are never sold)
+        $products   = \App\Models\Product::menuItems()->orderBy('item_name')->get();
+        $categories = \App\Models\Category::orderBy('name')->get();
+        $departments = $isRestaurant
+            ? \App\Models\ProductDepartment::orderBy('name')->get()
+            : collect();
+        $brands     = $isRestaurant
+            ? collect()
+            : \App\Models\Brand::orderBy('name')->get();
+
+        return view('admin_panel.reporting.product_sale_customer_wise_report', compact(
+            'customers',
+            'products',
+            'categories',
+            'brands',
+            'departments',
+            'isRestaurant',
+            'activeBranchId'
+        ));
     }
 
     /**
@@ -2709,26 +2940,30 @@ class ReportingController extends Controller
     {
         $fromDate = $request->from_date;
         $toDate   = $request->to_date;
+        $activeBranchId = BranchHelper::getActiveBranchId();
 
         // Normalize filters into arrays for Multi-Select support
         $customerIds = is_array($request->customer_id) ? $request->customer_id : ($request->customer_id && $request->customer_id !== 'all' ? [$request->customer_id] : []);
         $productIds  = is_array($request->product_id) ? $request->product_id : ($request->product_id && $request->product_id !== 'all' ? [$request->product_id] : []);
         $categoryIds = is_array($request->category_id) ? $request->category_id : ($request->category_id && $request->category_id !== 'all' ? [$request->category_id] : []);
         $brandIds    = is_array($request->brand_id) ? $request->brand_id : ($request->brand_id && $request->brand_id !== 'all' ? [$request->brand_id] : []);
+        $departmentIds = is_array($request->department_id) ? $request->department_id : ($request->department_id && $request->department_id !== 'all' ? [$request->department_id] : []);
 
         // Filter out 'all' values
         $customerIds = array_filter($customerIds, fn($v) => $v !== 'all' && !empty($v));
         $productIds  = array_filter($productIds, fn($v) => $v !== 'all' && !empty($v));
         $categoryIds = array_filter($categoryIds, fn($v) => $v !== 'all' && !empty($v));
         $brandIds    = array_filter($brandIds, fn($v) => $v !== 'all' && !empty($v));
+        $departmentIds = array_filter($departmentIds, fn($v) => $v !== 'all' && !empty($v));
 
-        // 1. Query Sales Items
+        // 1. Query Sales Items (restricted to active branch)
         $salesQuery = DB::table('sale_items')
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->leftJoin('customers', 'sales.customer_id', '=', 'customers.id')
             ->leftJoin('products', 'sale_items.product_id', '=', 'products.id')
             ->leftJoin('brands', 'products.brand_id', '=', 'brands.id')
             ->leftJoin('categories', 'products.category_id', '=', 'categories.id')
+            ->leftJoin('product_departments', 'products.department_id', '=', 'product_departments.id')
             ->select(
                 'sales.customer_id',
                 DB::raw("COALESCE(customers.customer_name, 'Walking Customer') as customer_name"),
@@ -2739,6 +2974,7 @@ class ReportingController extends Controller
                 DB::raw("COALESCE(products.item_code, 'MANUAL') as product_code"),
                 DB::raw("COALESCE(sale_items.product_name, products.item_name) as product_name"),
                 DB::raw("COALESCE(brands.name, '-') as brand_name"),
+                DB::raw("COALESCE(product_departments.name, '-') as department_name"),
                 DB::raw("COALESCE(categories.name, '-') as category_name"),
                 DB::raw("SUM(sale_items.total_pieces) as sold_qty"),
                 DB::raw("SUM(sale_items.total) as gross_amount"),
@@ -2747,6 +2983,10 @@ class ReportingController extends Controller
             ->whereIn('sales.sale_status', ['posted', 'completed', 'booked', 'draft'])
             ->where('sales.order_status', '!=', 'cancelled')
             ->where('sales.sale_status', '!=', 'cancelled');
+
+        if ($activeBranchId !== null) {
+            $salesQuery->where('sales.branch_id', $activeBranchId);
+        }
 
         if ($fromDate) {
             $salesQuery->whereDate('sales.created_at', '>=', $fromDate);
@@ -2766,6 +3006,9 @@ class ReportingController extends Controller
         if (!empty($brandIds)) {
             $salesQuery->whereIn('products.brand_id', $brandIds);
         }
+        if (!empty($departmentIds)) {
+            $salesQuery->whereIn('products.department_id', $departmentIds);
+        }
 
         $salesData = $salesQuery->groupBy(
             'sales.customer_id',
@@ -2778,10 +3021,11 @@ class ReportingController extends Controller
             'sale_items.product_name',
             'products.item_name',
             'brands.name',
+            'product_departments.name',
             'categories.name'
         )->get();
 
-        // 2. Query Returns Data
+        // 2. Query Returns Data (restricted to active branch)
         $returnQuery = DB::table('sale_return_items')
             ->join('sale_returns', 'sale_return_items.sale_return_id', '=', 'sale_returns.id')
             ->select(
@@ -2791,6 +3035,10 @@ class ReportingController extends Controller
                 DB::raw("SUM(sale_return_items.line_total) as return_amount")
             )
             ->whereIn('sale_returns.status', ['approved', 'posted', 'completed']);
+
+        if ($activeBranchId !== null) {
+            $returnQuery->where('sale_returns.branch_id', $activeBranchId);
+        }
 
         if ($fromDate) {
             $returnQuery->whereDate('sale_returns.created_at', '>=', $fromDate);
@@ -2864,6 +3112,7 @@ class ReportingController extends Controller
                 'product_code' => $row->product_code,
                 'product_name' => $row->product_name,
                 'brand_name' => $row->brand_name,
+                'department_name' => $row->department_name,
                 'category_name' => $row->category_name,
                 'sold_qty' => $soldQty,
                 'avg_price' => $avgPrice,

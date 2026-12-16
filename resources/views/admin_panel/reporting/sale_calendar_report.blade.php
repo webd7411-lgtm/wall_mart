@@ -214,8 +214,27 @@
         .cal-report-wrap {
             padding: 10px;
         }
+        .cal-header-card {
+            padding: 14px;
+        }
+        .cal-controls {
+            width: 100%;
+        }
+        .cal-controls select.form-control {
+            width: auto !important;
+            flex: 1 1 120px;
+        }
+        .cal-controls .btn {
+            flex: 1 1 auto;
+        }
+        .cal-board-top {
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 12px 14px;
+        }
         .cal-board-scroll {
             overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
         }
         .cal-weekdays,
         .cal-grid {
@@ -223,6 +242,9 @@
         }
         .cal-cell {
             min-height: 92px;
+        }
+        .cal-stat-val {
+            font-size: 1.05rem;
         }
     }
     @media print {

@@ -186,11 +186,17 @@ class BalanceService
 
         $openingBalance = $this->getVendorBalanceBeforeDate($vendorId, $startDate);
 
+        $activeBranchId = \App\Helpers\BranchHelper::getActiveBranchId();
+
         // Purchases in range (Increase payable - they go in Debit column = money we owe)
-        $purchases = DB::table('purchases')
+        $purchasesQuery = DB::table('purchases')
             ->where('vendor_id', $vendorId)
             ->whereIn('status_purchase', ['approved', 'Returned'])
-            ->whereBetween('purchase_date', [$startDate, $endDate])
+            ->whereBetween('purchase_date', [$startDate, $endDate]);
+        if ($activeBranchId !== null) {
+            $purchasesQuery->where('branch_id', $activeBranchId);
+        }
+        $purchases = $purchasesQuery
             ->select('id', 'invoice_no', 'net_amount', 'purchase_date')
             ->get()
             ->map(fn($p) => [
@@ -204,9 +210,13 @@ class BalanceService
             ]);
 
         // Purchase Returns in range (Reduce payable)
-        $returns = DB::table('purchase_returns')
+        $returnsQuery = DB::table('purchase_returns')
             ->where('vendor_id', $vendorId)
-            ->whereBetween('return_date', [$startDate, $endDate])
+            ->whereBetween('return_date', [$startDate, $endDate]);
+        if ($activeBranchId !== null) {
+            $returnsQuery->where('branch_id', $activeBranchId);
+        }
+        $returns = $returnsQuery
             ->select('id', 'return_invoice', 'net_amount', 'return_date')
             ->get()
             ->map(fn($r) => [
@@ -431,19 +441,25 @@ class BalanceService
         };
 
         $year = date('Y');
-        $lastVoucher = VoucherMaster::where('voucher_type', $type)
+        $lastVoucher = VoucherMaster::withoutGlobalScopes()
             ->where('voucher_no', 'like', "{$prefix}-{$year}-%")
             ->orderBy('id', 'desc')
             ->first();
 
         if ($lastVoucher) {
-            $lastNum = (int) substr($lastVoucher->voucher_no, -4);
-            $nextNum = $lastNum + 1;
+            $parts = explode('-', $lastVoucher->voucher_no);
+            $nextNum = (int) end($parts) + 1;
         } else {
             $nextNum = 1;
         }
 
-        return "{$prefix}-{$year}-".str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+        $candidate = "{$prefix}-{$year}-" . str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
+        while (VoucherMaster::withoutGlobalScopes()->where('voucher_no', $candidate)->exists()) {
+            $nextNum++;
+            $candidate = "{$prefix}-{$year}-" . str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
+        }
+
+        return $candidate;
     }
 
     /**

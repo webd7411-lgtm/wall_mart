@@ -262,9 +262,11 @@
             <a href="{{ route('vendor.payments') }}" class="btn-vendor-sub">
                 <i class="fas fa-money-check-alt me-1"></i> Payments
             </a>
+            @if(empty($is_restaurant_branch))
             <a href="{{ url('vendor/bilties') }}" class="btn-vendor-sub">
                 <i class="fas fa-shipping-fast me-1"></i> Bilty
             </a>
+            @endif
         </div>
     </div>
 
