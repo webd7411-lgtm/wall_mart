@@ -743,38 +743,38 @@
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05) !important;
         }
 
-        /* Universal App Page Body - Generous Top Clearance */
+        /* Universal App Page Body - No extra blank gap under relative navbar */
         .app-page-body {
             position: relative;
             width: 100%;
             min-height: calc(100vh - 140px);
-            padding-top: 55px !important;
-            padding-bottom: 60px !important;
+            padding-top: 0 !important;
+            padding-bottom: 40px !important;
             box-sizing: border-box;
         }
 
         .main-content {
             position: relative !important;
             width: 100% !important;
-            padding-top: 15px !important;
-            padding-bottom: 40px !important;
+            padding-top: 8px !important;
+            padding-bottom: 30px !important;
             min-height: auto !important;
         }
         .main-content-inner {
-            padding: 10px 0 30px 0 !important;
+            padding: 6px 0 24px 0 !important;
         }
         .sale-report-container,
         .report-page-container,
         .cat-page,
         .brand-page,
         .erp-page {
-            padding-top: 15px !important;
+            padding-top: 10px !important;
         }
         .app-page-body > .card:first-child,
         .app-page-body > .container:first-child,
         .app-page-body > .container-fluid:first-child,
         .app-page-body > form:first-child {
-            margin-top: 10px;
+            margin-top: 0;
         }
         .page-header {
             margin-top: 5px !important;
@@ -857,10 +857,10 @@
                 max-width: 100% !important;
             }
             .app-page-body {
-                padding-top: 25px !important;
+                padding-top: 0 !important;
             }
             .main-content {
-                padding-top: 10px !important;
+                padding-top: 6px !important;
             }
             /* Brand Logo & Name - Full visibility without harsh clipping */
             .nav_logo {
@@ -1644,9 +1644,9 @@
                                 </div>
                             </li>
 
-                            {{-- 6.1 Inventory / Shop Stock Dropdown --}}
-                            @canany(['products.view', 'products.edit'])
-                            <li class="nav-item has-dropdown {{ request()->is('stock-in*') || request()->is('stock-movements*') || request()->is('report/item-stock*') || request()->is('reports/onhand*') || request()->is('Purchase*') || request()->is('add/Purchase*') || request()->is('purchase*') ? 'active' : '' }}">
+                            {{-- 6.1 Inventory / Shop Stock, Warehouse & Purchases Dropdown --}}
+                            @canany(['products.view', 'products.edit', 'purchases.view', 'purchases.create', 'warehouse.view', 'warehouse.stock.view', 'stock.transfer.view', 'stock.adjust.view'])
+                            <li class="nav-item has-dropdown {{ request()->is('stock-in*') || request()->is('stock-movements*') || request()->is('report/item-stock*') || request()->is('reports/onhand*') || request()->is('Purchase*') || request()->is('add/Purchase*') || request()->is('purchase*') || request()->is('warehouse*') || request()->is('stock_transfers*') || request()->is('stock-adjustments*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-boxes text-success"></i>
                                     <span class="menu-title">Inventory</span>
@@ -1678,6 +1678,34 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        @can('warehouse.view')
+                                        <li>
+                                            <a href="{{ url('warehouse') }}">
+                                                <i class="fas fa-warehouse text-secondary"></i> Warehouses
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('warehouse.stock.view')
+                                        <li>
+                                            <a href="{{ url('warehouse_stocks') }}">
+                                                <i class="fas fa-cubes text-primary"></i> Warehouse Stock
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('stock.transfer.view')
+                                        <li>
+                                            <a href="{{ url('stock_transfers') }}">
+                                                <i class="fas fa-exchange-alt text-info"></i> Warehouse Transfers
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @canany(['stock.adjust.view', 'stock.adjust.create'])
+                                        <li>
+                                            <a href="{{ route('stock_adjustments.index') }}">
+                                                <i class="fas fa-sliders-h text-warning"></i> Warehouse Adjustments
+                                            </a>
+                                        </li>
+                                        @endcanany
                                         <li>
                                             <a href="{{ route('stock_in.index') }}">
                                                 <i class="fas fa-boxes text-success"></i> Stock In (No Purchase)

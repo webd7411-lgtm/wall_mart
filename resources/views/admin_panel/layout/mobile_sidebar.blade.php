@@ -134,8 +134,8 @@
                         @endcan
                     </ul>
                 </li>
-                {{-- Inventory / Shop Stock (accordion) --}}
-                @canany(['products.view', 'products.edit'])
+                {{-- Inventory / Shop Stock, Warehouse & Purchases (accordion) --}}
+                @canany(['products.view', 'products.edit', 'purchases.view', 'purchases.create', 'warehouse.view', 'warehouse.stock.view', 'stock.transfer.view', 'stock.adjust.view'])
                 <li class="m-nav-item m-nav-group">
                     <div class="m-nav-group-header {{ $restStockActive ? 'active' : '' }}" data-target="#mSubRestStock">
                         <div class="d-flex align-items-center">
@@ -153,6 +153,18 @@
                         <li><a href="{{ route('Purchase.home') }}"><i class="fas fa-shopping-bag text-primary"></i> All Purchases</a></li>
                         <li><a href="{{ route('purchase.return.index') }}"><i class="fas fa-undo-alt text-danger"></i> Purchase Returns</a></li>
                         @endcan
+                        @can('warehouse.view')
+                        <li><a href="{{ url('warehouse') }}"><i class="fas fa-warehouse text-secondary"></i> Warehouses</a></li>
+                        @endcan
+                        @can('warehouse.stock.view')
+                        <li><a href="{{ url('warehouse_stocks') }}"><i class="fas fa-cubes text-primary"></i> Warehouse Stock</a></li>
+                        @endcan
+                        @can('stock.transfer.view')
+                        <li><a href="{{ url('stock_transfers') }}"><i class="fas fa-exchange-alt text-info"></i> Warehouse Transfers</a></li>
+                        @endcan
+                        @canany(['stock.adjust.view', 'stock.adjust.create'])
+                        <li><a href="{{ route('stock_adjustments.index') }}"><i class="fas fa-sliders-h text-warning"></i> Warehouse Adjustments</a></li>
+                        @endcanany
                         <li><a href="{{ route('stock_in.index') }}"><i class="fas fa-boxes text-success"></i> Stock In (No Purchase)</a></li>
                         <li><a href="{{ route('stock_in.history') }}"><i class="fas fa-history text-primary"></i> Stock Movement History</a></li>
                         @can('inventory.onhand.view')

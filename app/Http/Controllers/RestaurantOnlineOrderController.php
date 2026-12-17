@@ -23,7 +23,7 @@ class RestaurantOnlineOrderController extends Controller
     public function index(Request $request)
     {
         // 1. Fetch Restaurant Branch info
-        $branch = Branch::where('type', 'restaurant')->orWhere('id', 2)->first() ?? Branch::find(2);
+        $branch = \App\Helpers\BranchHelper::getActiveBranch() ?? Branch::first();
 
         $query = EcommerceOrder::with(['items.product', 'rider', 'sale'])->orderBy('id', 'desc');
 
@@ -210,7 +210,7 @@ class RestaurantOnlineOrderController extends Controller
         if ($order->sale_id) {
             return redirect()->route('sales.receipt', $order->sale_id);
         }
-        $branch = Branch::where('type', 'restaurant')->orWhere('id', 2)->first() ?? Branch::find(2);
+        $branch = \App\Helpers\BranchHelper::getActiveBranch() ?? Branch::first();
 
         $branchSettings = DB::table('settings')->where('branch_id', $branch->id)->pluck('value', 'key');
         $phone = $branchSettings['company_phone'] ?? ($branch->number ?? '0300-1234567');
@@ -226,7 +226,7 @@ class RestaurantOnlineOrderController extends Controller
     public function kotSlip($id)
     {
         $order = EcommerceOrder::with(['items', 'rider', 'sale'])->findOrFail($id);
-        $branch = Branch::where('type', 'restaurant')->orWhere('id', 2)->first() ?? Branch::find(2);
+        $branch = \App\Helpers\BranchHelper::getActiveBranch() ?? Branch::first();
 
         return view('admin_panel.restaurant.online_order_kot', compact('order', 'branch'));
     }

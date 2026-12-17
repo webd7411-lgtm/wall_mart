@@ -18,11 +18,9 @@ class RestaurantWebsiteController extends Controller
      */
     private function getRestaurantBranchId(): int
     {
-        $branch = Branch::where('type', 'restaurant')
-            ->orWhere('id', 2)
-            ->first();
+        $branch = \App\Helpers\BranchHelper::getActiveBranch() ?? Branch::first();
 
-        return $branch ? (int)$branch->id : 2;
+        return $branch ? (int) $branch->id : (int) config('restaurant.branch_id', 2);
     }
 
     /**

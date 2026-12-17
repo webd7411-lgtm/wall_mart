@@ -139,13 +139,9 @@ class Product extends Model
         static::saved(function ($product) {
             if (! is_null($product->alert_quantity)) {
                 try {
-                    $branchType = $product->branch_id
-                        ? strtolower(trim((string) \App\Models\Branch::where('id', $product->branch_id)->value('type')))
-                        : '';
-
-                    $currentStock = $branchType === 'restaurant'
-                        ? (float) \App\Models\ShopStock::withoutBranch()->where('product_id', $product->id)->sum('quantity')
-                        : (float) \App\Models\WarehouseStock::where('product_id', $product->id)->sum('total_pieces');
+                    $currentStock = (float) \App\Models\ShopStock::withoutBranch()
+                        ->where('product_id', $product->id)
+                        ->sum('quantity');
 
                     if ($currentStock < (float) $product->alert_quantity) {
                         \App\Models\SystemNotification::createStockAlertNotification($product, $currentStock);

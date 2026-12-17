@@ -80,16 +80,10 @@ class BranchHelper
     }
 
     /**
-     * Get the active branch type: 'restaurant' or 'mart'.
+     * Get the active branch type (pure restaurant software).
      */
     public static function getActiveBranchType(): string
     {
-        $branch = static::getActiveBranch();
-
-        if ($branch && ! empty($branch->type)) {
-            return strtolower(trim($branch->type));
-        }
-
         return 'restaurant';
     }
 
@@ -98,7 +92,7 @@ class BranchHelper
      */
     public static function isRestaurantBranch(): bool
     {
-        return static::getActiveBranchType() === 'restaurant';
+        return true;
     }
 
     /**
@@ -106,7 +100,7 @@ class BranchHelper
      */
     public static function isMartBranch(): bool
     {
-        return static::getActiveBranchType() === 'mart';
+        return false;
     }
 
     /**
@@ -124,10 +118,6 @@ class BranchHelper
         $martOnly = [
             'inward.gatepass',
             'vendor.bilties',
-            'warehouse',
-            'warehouse.stock',
-            'stock.transfer',
-            'stock.adjust',
             'subcategories',
             'brands',
             'zones',

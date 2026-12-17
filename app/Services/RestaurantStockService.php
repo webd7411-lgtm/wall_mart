@@ -29,20 +29,7 @@ class RestaurantStockService
      */
     public function isRestaurantSale(?Sale $sale): bool
     {
-        if (! $sale) {
-            return false;
-        }
-
-        $branchId = $sale->branch_id ?: BranchHelper::getActiveBranchId();
-        if ($branchId) {
-            $branch = Branch::find($branchId);
-            if ($branch && strtolower(trim((string) $branch->type)) === 'restaurant') {
-                return true;
-            }
-        }
-
-        return BranchHelper::isRestaurantBranch()
-            && (! $sale->branch_id || (int) $sale->branch_id === (int) BranchHelper::getActiveBranchId());
+        return (bool) $sale;
     }
 
     /**
