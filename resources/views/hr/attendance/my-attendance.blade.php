@@ -460,7 +460,7 @@
         </div>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="{{ asset('assets/js/jquery.min.js') }}"></script>
     <script>
         let currentType = 'check_in';
         let stream = null;
@@ -474,7 +474,7 @@
 
         // Preload Face API Models
         $(document).ready(async function() {
-            const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+            const MODEL_URL = '{{ asset('assets/vendors/face-api/models') }}';
             try {
                 await Promise.all([
                     faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),

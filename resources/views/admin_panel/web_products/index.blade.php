@@ -4,7 +4,7 @@
 <link href="{{ asset('assets/vendors/bootstrap5/css/bootstrap.min.css') }}" rel="stylesheet">
 <link href="{{ asset('assets/vendors/datatables/css/jquery.dataTables.min.css') }}" rel="stylesheet">
 {{-- Toastr for ajax notifications --}}
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
+<link rel="stylesheet" href="{{ asset('assets/vendors/toastr/css/toastr.min.css') }}">
 
 <style>
     .page-container {
@@ -451,7 +451,7 @@
 
 @section('js')
 <script src="{{ asset('assets/vendors/datatables/js/jquery.dataTables.min.js') }}"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+<script src="{{ asset('assets/vendors/toastr/js/toastr.min.js') }}"></script>
 <script>
     $(document).ready(function() {
         // CSRF Token setup for AJAX

@@ -758,7 +758,7 @@
                         $('#face_status').html(
                             '<div class="d-inline-block px-3 py-1 rounded-pill bg-info bg-opacity-10 text-info border border-info border-opacity-25"><i class="fa fa-spinner fa-spin me-1"></i> Loading AI Models...</div>'
                         );
-                        const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+                        const MODEL_URL = '{{ asset('assets/vendors/face-api/models') }}';
                         await Promise.all([
                             faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
                             faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
@@ -1009,7 +1009,7 @@
             }
 
             // Preload Models
-            const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+            const MODEL_URL = '{{ asset('assets/vendors/face-api/models') }}';
             (async function loadModels() {
                 try {
                     setStatus('loading');

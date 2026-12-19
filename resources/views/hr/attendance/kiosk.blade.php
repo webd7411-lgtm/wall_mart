@@ -246,10 +246,10 @@
         </div>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="{{ asset('assets/js/jquery.min.js') }}"></script>
     <script>
         // Configuration
-        const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models'; // Using main demo repo for models
+        const MODEL_URL = '{{ asset('assets/vendors/face-api/models') }}';
         let brandedDescriptors = [];
         let faceMatcher = null;
         let verifiedEmployeeId = null;
@@ -459,8 +459,7 @@
                             if (response.employee.photo) {
                                 $('#employeePhoto').attr('src', response.employee.photo);
                             } else {
-                                $('#employeePhoto').attr('src', 'https://ui-avatars.com/api/?name=' + response
-                                    .employee.name + '&background=random');
+                                $('#employeePhoto').attr('src', '{{ asset('assets/images/default-avatar.svg') }}');
                             }
                             $('#attendanceStatus')
                                 .text(type === 'check_in' ? 'Checked In' : 'Checked Out')

@@ -6,14 +6,12 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $restaurantName }} - Fresh & Crispy Golden Fried Chicken</title>
 
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Bebas+Neue&display=swap" rel="stylesheet">
+    <!-- Local Fonts (no internet/CDN dependency) -->
+    <link rel="stylesheet" href="{{ asset('assets/fonts/google/fonts.css') }}">
 
     <!-- Bootstrap 5 & Bootstrap Icons -->
     <link href="{{ asset('assets/vendors/bootstrap5/css/bootstrap.min.css') }}" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('assets/vendors/bootstrap-icons/css/bootstrap-icons.min.css') }}">
     <!-- SweetAlert2 for notifications -->
 
     <style>
@@ -1043,7 +1041,7 @@
                 <div class="col-lg-6">
                     <div class="hero-image-wrap">
                         <div class="hero-glow-circle"></div>
-                        <img src="{{ $settings['hero_image'] ?? 'https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?auto=format&fit=crop&w=1000&q=85' }}" alt="{{ $restaurantName }}" class="hero-main-img img-fluid">
+                        <img src="{{ $settings['hero_image'] ?? asset('assets/images/hero-default.jpg') }}" alt="{{ $restaurantName }}" class="hero-main-img img-fluid">
                         <div class="floating-deal-badge">
                             <span class="fs-1">{{ $settings['hero_deal_emoji'] ?? '🔥' }}</span>
                             <div class="text-start">

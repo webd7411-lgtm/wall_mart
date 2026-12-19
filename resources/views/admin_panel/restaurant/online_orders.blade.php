@@ -746,7 +746,7 @@
 
 {{-- Audio chime for new incoming orders --}}
 <audio id="orderChime" preload="auto">
-    <source src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" type="audio/mpeg">
+    <source src="{{ asset('assets/audio/order-chime.mp3') }}" type="audio/mpeg">
 </audio>
 
 <script>
