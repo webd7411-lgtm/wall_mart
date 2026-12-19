@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\CustomerLedger;
 use App\Models\Product;
 use App\Models\ProductBooking;
+use App\Models\ProductDeal;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleReturn;
@@ -1576,13 +1577,57 @@ class SaleController extends Controller
 
             foreach ($productIds as $index => $pid) {
                 $isManual = (isset($request->is_manual[$index]) && $request->is_manual[$index] == '1');
+                $isDealRow = ((int) ($request->deal_id[$index] ?? 0)) > 0;
 
-                if (! $isManual && ! $pid) {
+                if (! $isManual && ! $pid && ! $isDealRow) {
                     continue;
                 }
 
                 $qtyInput = (float) ($quantities[$index] ?? 0);
                 if ($qtyInput <= 0) {
+                    continue;
+                }
+
+                // Product Deal: one bill line for the deal, component products stored for stock deduction
+                $dealId = (int) ($request->deal_id[$index] ?? 0);
+                if ($dealId > 0) {
+                    $deal = ProductDeal::with('items.product')->find($dealId);
+                    if (! $deal) {
+                        continue;
+                    }
+
+                    $dealCount = max(1, (int) $qtyInput);
+                    $dealUnitPrice = (float) $deal->deal_price;
+                    $dealLineTotal = round($dealUnitPrice * $dealCount, 2);
+                    $components = [];
+                    foreach ($deal->items as $dealItem) {
+                        if (! $dealItem->product_id) {
+                            continue;
+                        }
+                        $components[] = [
+                            'product_id' => (int) $dealItem->product_id,
+                            'name' => $dealItem->product->item_name ?? 'Item',
+                            'qty' => max(1, (int) $dealItem->quantity) * $dealCount,
+                        ];
+                    }
+
+                    $saleItem = new SaleItem;
+                    $saleItem->sale_id = $sale->id;
+                    $saleItem->product_id = null;
+                    $saleItem->deal_id = $deal->id;
+                    $saleItem->deal_items = $components;
+                    $saleItem->warehouse_id = $defaultWhId;
+                    $saleItem->product_name = $deal->name;
+                    $saleItem->qty = $dealCount;
+                    $saleItem->total_pieces = $dealCount;
+                    $saleItem->loose_pieces = 0;
+                    $saleItem->price = $dealUnitPrice;
+                    $saleItem->total = $dealLineTotal;
+                    $saleItem->size_mode = 'by_pieces';
+                    $saleItem->save();
+
+                    $total_bill += $dealLineTotal;
+                    $total_items += $dealCount;
                     continue;
                 }
 

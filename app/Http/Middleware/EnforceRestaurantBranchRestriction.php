@@ -113,6 +113,7 @@ class EnforceRestaurantBranchRestriction
         'purchase-pos.*',
         'add_purchase',
         'discount.*',
+        'product_deals.*',
 
         // Sales / Orders / Returns / Invoices
         'sale',
@@ -293,6 +294,7 @@ class EnforceRestaurantBranchRestriction
         'add/purchase',
         'report/purchase',
         'discount',
+        'product-deals',
         'sale',
         'sales',
         'invoice-series',

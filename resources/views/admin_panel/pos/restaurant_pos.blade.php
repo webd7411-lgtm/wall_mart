@@ -2168,6 +2168,21 @@
                 </div>
             </div>
 
+            @php $posProductDeals = $productDeals ?? collect(); @endphp
+            @if($posProductDeals->count() > 0)
+                <div class="rest-deals-strip d-flex align-items-center gap-2 mb-2" style="overflow-x:auto; flex-shrink:0; padding:2px 0;">
+                    <span class="fw-bold text-danger text-nowrap" style="font-size:0.78rem;"><i class="fas fa-tags me-1"></i> Deals</span>
+                    @foreach($posProductDeals as $pd)
+                        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold text-nowrap" style="border-radius:20px; font-size:0.78rem; padding:4px 12px; box-shadow:0 1px 4px rgba(0,0,0,0.12);" onclick="addDealToCart({{ $pd['id'] }})" title="Add all deal products to cart at deal price">
+                            {{ $pd['name'] }} &middot; Rs. {{ number_format($pd['deal_price'], 0) }}
+                            @if($pd['savings'] > 0)
+                                <span class="badge bg-danger ms-1" style="font-size:0.65rem;">Save Rs. {{ number_format($pd['savings'], 0) }}</span>
+                            @endif
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+
             <!-- Products Grid -->
             <div class="rest-products-grid" id="productsGridContainer">
                 @forelse($menuItems as $item)
@@ -3067,6 +3082,7 @@
     let orderDiscountValue = 0;
     let nextToken = {{ $nextTokenNo ?? 1 }};
     const menuItems = @json($menuItems->keyBy('id'));
+    const productDeals = @json(($productDeals ?? collect())->keyBy('id'));
     let currentModalProduct = null;
     let highlightedIndex = 0;
     let activeMobileView = 'menu';
@@ -3972,6 +3988,33 @@
         renderCart();
     }
 
+    // Add a Product Deal to cart as one line at the deal price (one click)
+    function addDealToCart(dealId) {
+        let deal = productDeals[dealId];
+        if (!deal || !deal.items || deal.items.length === 0) return;
+
+        let cartKey = 'deal_' + deal.id;
+        let existing = cart.find(x => x.cartKey === cartKey);
+        if (existing) {
+            existing.qty += 1;
+        } else {
+            cart.push({
+                cartKey: cartKey,
+                id: null,
+                is_deal: true,
+                deal_id: deal.id,
+                deal_name: deal.name,
+                name: deal.name,
+                price: parseFloat(deal.deal_price) || 0,
+                qty: 1,
+                notes: '',
+                image: '',
+                variant_data: ''
+            });
+        }
+        renderCart();
+    }
+
     // Render Cart (Row matches screenshot: thumb, name, price, notes input, stepper, trash icon)
     function renderCart() {
         let $list = $('#cartItemsList');
@@ -4013,7 +4056,7 @@
                         ${thumbHtml}
                     </div>
                     <div class="cart-row-info">
-                        <span class="cart-row-item-title" title="${item.name}">${item.name}</span>
+                        <span class="cart-row-item-title" title="${item.name}">${item.deal_name ? '<span class="badge bg-warning text-dark me-1" style="font-size:9px;">Deal</span>' : ''}${item.name}</span>
                         <div class="cart-stepper">
                             <button type="button" class="btn-cart-stepper" onclick="updateQty(${index}, -1)">&minus;</button>
                             <input type="number" class="cart-stepper-input cart-qty-val" id="cart-qty-${index}" data-index="${index}" value="${item.qty}" min="1" onchange="setDirectQty(${index}, this.value)" onfocus="this.select()" onkeydown="handleQtyKeydown(event, ${index})">
@@ -4626,11 +4669,12 @@
             change: actionType === 'post' ? Math.max(0, cash - total) : 0,
             receipt_account_id: receiptAccountId,
             receipt_amount: receiptAmount,
-            product_id: cart.map(x => x.id),
+            product_id: cart.map(x => x.is_deal ? null : x.id),
             qty: cart.map(x => x.qty),
             price_per_piece: cart.map(x => x.price),
             item_notes: cart.map(x => x.notes || ''),
-            color: cart.map(x => x.variant_data || '')
+            color: cart.map(x => x.variant_data || ''),
+            deal_id: cart.map(x => x.is_deal ? x.deal_id : '')
         };
 
         let submitUrl = activeSaleId ? `{{ url('sales') }}/${activeSaleId}` : `{{ route('sales.store') }}`;
@@ -5443,10 +5487,14 @@
 
                 cart = s.items.map(it => {
                     let vData = it.variant_data || '';
-                    let cartKey = it.id + (vData ? '_' + vData : '');
+                    let isDeal = !!(it.is_deal || it.deal_id);
+                    let cartKey = isDeal ? ('deal_' + it.deal_id) : (it.id + (vData ? '_' + vData : ''));
                     return {
                         cartKey: cartKey,
                         id: it.id,
+                        is_deal: isDeal,
+                        deal_id: it.deal_id || null,
+                        deal_name: isDeal ? it.name : '',
                         name: it.name,
                         price: it.price,
                         qty: it.qty,

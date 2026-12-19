@@ -699,6 +699,25 @@
             50% { transform: scale(1.3); opacity: 0.7; }
         }
 
+        .rt_nav_header.horizontal-layout .top_nav {
+            position: relative;
+            z-index: 1030;
+            overflow: visible;
+        }
+
+        .profile-dropdown-container {
+            position: relative;
+            z-index: 1065;
+        }
+
+        #profileDropdown + .profile-dropdown-menu {
+            width: 280px;
+            max-width: calc(100vw - 24px);
+            max-height: calc(100vh - 84px);
+            overflow-y: auto;
+            z-index: 1100;
+        }
+
         /* Mobile Dropdown Fix */
         @media (max-width: 768px) {
             .rt_nav_header.horizontal-layout .top_nav {
@@ -792,15 +811,16 @@
             z-index: 1061 !important;
             position: relative;
         }
-        /* Allow horizontal scroll if any content exceeds viewport so nothing is ever cut off */
+        /* Keep page-level overflow clipped; tables scroll in their own wrappers. */
         html, body {
             max-width: 100% !important;
-            overflow-x: auto !important;
-            -webkit-overflow-scrolling: touch;
+            overflow-x: hidden !important;
+            overflow-x: clip !important;
         }
         .container-scroller {
             max-width: 100% !important;
-            overflow-x: auto !important;
+            overflow-x: hidden !important;
+            overflow-x: clip !important;
         }
 
         /* Top Header Styling */
@@ -1246,7 +1266,7 @@
         }
     </style>
 
-    <link rel="stylesheet" href="{{ asset('assets/css/mobile-responsive.css') }}?v=20261217">
+    <link rel="stylesheet" href="{{ asset('assets/css/mobile-responsive.css') }}?v=20261219">
 
     {{-- Vite bundle (Alpine/axios/Tailwind) removed: the admin panel does not use
          Alpine components or axios, so loading it only slowed every page down. --}}
@@ -1365,16 +1385,16 @@
                         </div>
 
                         <!-- Profile Dropdown (Desktop only, mobile user is inside the slide-in drawer) -->
-                        <div class="dropdown position-relative d-none d-md-block">
+                        <div class="dropdown position-relative d-none d-md-block profile-dropdown-container">
                             <a class="d-flex align-items-center justify-content-center p-0 text-decoration-none" 
-                               href="#" data-toggle="dropdown" data-display="static" id="profileDropdown" style="cursor: pointer;">
+                               href="#" data-toggle="dropdown" data-display="dynamic" data-boundary="viewport" id="profileDropdown" style="cursor: pointer;">
                                 <div class="rounded-circle d-flex align-items-center justify-content-center" 
                                      style="width: 32px; height: 32px; border: 1.5px solid rgba(255,255,255,0.45); color: #ffffff; font-size: 14px; transition: all 0.2s;">
                                     <i class="far fa-user"></i>
                                 </div>
                             </a>
-                            <div class="dropdown-menu dropdown-menu-right border-0 shadow-lg p-2"
-                                aria-labelledby="profileDropdown" style="border-radius: 12px; margin-top: 10px; min-width: 220px;">
+                            <div class="dropdown-menu dropdown-menu-right border-0 shadow-lg p-2 profile-dropdown-menu"
+                                aria-labelledby="profileDropdown" style="border-radius: 12px; min-width: 220px;">
                                 <div class="px-3 py-2 border-bottom mb-2 bg-light rounded">
                                     <p class="mb-0 text-dark font-weight-bold" style="font-size: 13px;">{{ Auth::user()->name }}</p>
                                     <small class="text-muted text-break" style="font-size: 11px;">{{ Auth::user()->email ?? '' }}</small>
@@ -1605,7 +1625,7 @@
                             <li class="nav-item-divider d-none d-md-block"></li>
 
                             {{-- 6. Menu & Catalog Dropdown --}}
-                            <li class="nav-item has-dropdown {{ request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') || request()->is('recipes*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') || request()->is('product-deals*') || request()->is('recipes*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-utensils text-success"></i>
                                     <span class="menu-title">Menu</span>
@@ -1640,6 +1660,11 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        <li>
+                                            <a href="{{ route('product_deals.index') }}">
+                                                <i class="fas fa-box-open text-danger"></i> Product Deals
+                                            </a>
+                                        </li>
                                     </ul>
                                 </div>
                             </li>

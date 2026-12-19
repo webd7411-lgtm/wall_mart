@@ -190,6 +190,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/barcode/{id}', [DiscountController::class, 'barcode'])->middleware('permission:discount.products.view')->name('discount.barcode');
     });
 
+    Route::prefix('product-deals')->name('product_deals.')->group(function () {
+        Route::get('/', [App\Http\Controllers\ProductDealController::class, 'index'])->name('index');
+        Route::post('/', [App\Http\Controllers\ProductDealController::class, 'store'])->name('store');
+        Route::get('/{id}/edit', [App\Http\Controllers\ProductDealController::class, 'edit'])->name('edit');
+        Route::put('/{id}', [App\Http\Controllers\ProductDealController::class, 'update'])->name('update');
+        Route::delete('/{id}', [App\Http\Controllers\ProductDealController::class, 'destroy'])->name('destroy');
+        Route::post('/{id}/toggle-status', [App\Http\Controllers\ProductDealController::class, 'toggleStatus'])->name('toggle_status');
+    });
+
     // routes/web.php
 
     // Customer Routes

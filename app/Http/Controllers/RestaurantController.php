@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\ProductDeal;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use Illuminate\Http\Request;
@@ -170,6 +171,80 @@ class RestaurantController extends Controller
         $waiters = \App\Models\Waiter::where('branch_id', $activeBranchId)->where('is_active', 1)->orderBy('name')->get();
         $deals = \App\Models\OrderDeal::where('branch_id', $activeBranchId)->where('is_active', 1)->orderBy('name')->get();
 
+        // 10. Active Product Deals (combo bundles) for one-click add in POS
+        $productDeals = ProductDeal::where('branch_id', $activeBranchId)
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('start_date')->orWhereDate('start_date', '<=', today());
+            })
+            ->where(function ($q) {
+                $q->whereNull('end_date')->orWhereDate('end_date', '>=', today());
+            })
+            ->with(['items.product'])
+            ->orderBy('name')
+            ->get()
+            ->map(function ($deal) {
+                $rows = [];
+                $origTotal = 0;
+                foreach ($deal->items as $it) {
+                    $p = $it->product;
+                    if (! $p) {
+                        continue;
+                    }
+                    $regularUnit = (float) ($p->sale_price_per_piece > 0 ? $p->sale_price_per_piece : ($p->wholesale_price ?? 0));
+                    $qty = max(1, (int) $it->quantity);
+                    $origTotal += $regularUnit * $qty;
+                    $rows[] = [
+                        'product' => $p,
+                        'qty' => $qty,
+                        'regular_unit' => $regularUnit,
+                        'regular_line' => $regularUnit * $qty,
+                    ];
+                }
+                if (empty($rows)) {
+                    return null;
+                }
+
+                $dealPrice = max(0, (float) $deal->deal_price);
+                $count = count($rows);
+                $allocated = 0;
+                foreach ($rows as $i => &$r) {
+                    if ($dealPrice <= 0) {
+                        $line = 0;
+                    } elseif ($i === $count - 1) {
+                        $line = max(0, $dealPrice - $allocated);
+                    } elseif ($origTotal > 0) {
+                        $line = round($dealPrice * ($r['regular_line'] / $origTotal), 2);
+                        $allocated += $line;
+                    } else {
+                        $line = round($dealPrice / $count, 2);
+                        $allocated += $line;
+                    }
+                    $r['unit_price'] = round($line / $r['qty'], 2);
+                }
+                unset($r);
+
+                return [
+                    'id' => $deal->id,
+                    'name' => $deal->name,
+                    'deal_price' => round($dealPrice, 2),
+                    'original_total' => round($origTotal, 2),
+                    'savings' => round(max(0, $origTotal - $dealPrice), 2),
+                    'items' => array_map(function ($r) {
+                        return [
+                            'product_id' => $r['product']->id,
+                            'name' => $r['product']->item_name,
+                            'image' => $r['product']->image ? asset('uploads/products/' . $r['product']->image) : null,
+                            'qty' => $r['qty'],
+                            'price' => $r['unit_price'],
+                            'regular_price' => round($r['regular_unit'], 2),
+                        ];
+                    }, $rows),
+                ];
+            })
+            ->filter()
+            ->values();
+
         return view('admin_panel.pos.restaurant_pos', compact(
             'branch',
             'categories',
@@ -181,7 +256,8 @@ class RestaurantController extends Controller
             'tables',
             'riders',
             'waiters',
-            'deals'
+            'deals',
+            'productDeals'
         ));
     }
 
@@ -670,6 +746,8 @@ class RestaurantController extends Controller
                 'line_total' => (float) $item->total,
                 'kot_printed_qty' => (float) ($item->kot_printed_qty ?? 0),
                 'variant_data' => $item->color ?? '',
+                'deal_id' => $item->deal_id,
+                'is_deal' => $item->deal_id ? 1 : 0,
             ];
         });
 

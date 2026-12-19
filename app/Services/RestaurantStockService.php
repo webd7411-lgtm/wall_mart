@@ -9,6 +9,7 @@ use App\Models\ProductRecipe;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleReturn;
+use App\Models\SaleReturnItem;
 use App\Models\StockMovement;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -54,47 +55,45 @@ class RestaurantStockService
             $saleLabel = $sale->invoice_no ?: ('Sale #' . $sale->id);
 
             foreach ($sale->items as $item) {
-                if ($item->is_manual || ! $item->product_id) {
-                    continue;
-                }
+                foreach ($this->stockComponentsForItem($item) as $component) {
+                    $qty = (float) $component['qty'];
+                    if ($qty <= 0 || $component['product_id'] <= 0) {
+                        continue;
+                    }
 
-                $qty = $this->saleItemQuantity($item);
-                if ($qty <= 0) {
-                    continue;
-                }
+                    $product = Product::withoutBranch()->find($component['product_id']);
+                    if (! $product) {
+                        continue;
+                    }
 
-                $product = Product::withoutBranch()->find($item->product_id);
-                if (! $product) {
-                    continue;
-                }
+                    $itemName = Str::limit((string) ($component['name'] ?: ($item->product_name ?: $product->item_name)), 70, '');
 
-                $itemName = Str::limit((string) ($item->product_name ?: $product->item_name), 70, '');
-
-                // Always deduct the menu item's own shop stock
-                $this->shopStock->deductStock(
-                    $branchId,
-                    (int) $product->id,
-                    $qty,
-                    self::REF_DIRECT,
-                    (int) $sale->id,
-                    Str::limit(
-                        'Sale Deduction: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel,
-                        250,
-                        ''
-                    )
-                );
-
-                // For recipe-based items, also deduct all linked raw materials
-                if ($this->isRecipeProduct($product)) {
-                    $this->applyRecipeDelta(
+                    // Always deduct the menu item's own shop stock
+                    $this->shopStock->deductStock(
                         $branchId,
-                        $product,
+                        (int) $product->id,
                         $qty,
-                        false,
-                        self::REF_RECIPE,
+                        self::REF_DIRECT,
                         (int) $sale->id,
-                        'Recipe Consumption: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel
+                        Str::limit(
+                            'Sale Deduction: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel,
+                            250,
+                            ''
+                        )
                     );
+
+                    // For recipe-based items, also deduct all linked raw materials
+                    if ($this->isRecipeProduct($product)) {
+                        $this->applyRecipeDelta(
+                            $branchId,
+                            $product,
+                            $qty,
+                            false,
+                            self::REF_RECIPE,
+                            (int) $sale->id,
+                            'Recipe Consumption: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel
+                        );
+                    }
                 }
             }
         });
@@ -177,47 +176,116 @@ class RestaurantStockService
             $returnLabel = $return->return_invoice ?: ('Return #' . $return->id);
 
             foreach ($return->items as $item) {
-                if ($item->is_manual || ! $item->product_id) {
-                    continue;
-                }
+                foreach ($this->stockComponentsForReturnItem($item) as $component) {
+                    $productId = (int) $component['product_id'];
+                    $qty = (float) $component['qty'];
+                    if ($productId <= 0 || $qty <= 0) {
+                        continue;
+                    }
 
-                $qty = (float) $item->qty;
-                if ($qty <= 0) {
-                    continue;
-                }
+                    $product = Product::withoutBranch()->find($productId);
+                    if (! $product) {
+                        continue;
+                    }
 
-                $product = Product::withoutBranch()->find($item->product_id);
-                if (! $product) {
-                    continue;
-                }
+                    $itemName = Str::limit((string) (($component['name'] ?? '') ?: $product->item_name), 70, '');
+                    $note = 'Sale Return Restore: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $returnLabel;
 
-                $itemName = Str::limit((string) $product->item_name, 70, '');
-                $note = 'Sale Return Restore: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $returnLabel;
-
-                // Restore the menu item's own shop stock
-                $this->shopStock->addStock(
-                    $branchId,
-                    (int) $product->id,
-                    $qty,
-                    self::REF_RETURN,
-                    (int) $return->id,
-                    Str::limit($note, 250, '')
-                );
-
-                // For recipe-based items, also restore linked raw materials
-                if ($this->isRecipeProduct($product)) {
-                    $this->applyRecipeDelta(
+                    // Restore the menu item's own shop stock
+                    $this->shopStock->addStock(
                         $branchId,
-                        $product,
+                        (int) $product->id,
                         $qty,
-                        true,
                         self::REF_RETURN,
                         (int) $return->id,
-                        $note
+                        Str::limit($note, 250, '')
                     );
+
+                    // For recipe-based items, also restore linked raw materials
+                    if ($this->isRecipeProduct($product)) {
+                        $this->applyRecipeDelta(
+                            $branchId,
+                            $product,
+                            $qty,
+                            true,
+                            self::REF_RETURN,
+                            (int) $return->id,
+                            $note
+                        );
+                    }
                 }
             }
         });
+    }
+
+    /**
+     * Products and quantities that must leave stock for a sale item.
+     * Deal lines expand to their bundle products; normal items use their own product.
+     */
+    private function stockComponentsForItem(SaleItem $item): array
+    {
+        $dealItems = $item->deal_items;
+        if (is_string($dealItems)) {
+            $dealItems = json_decode($dealItems, true);
+        }
+
+        if (is_array($dealItems) && count($dealItems) > 0) {
+            $components = [];
+            foreach ($dealItems as $row) {
+                $components[] = [
+                    'product_id' => (int) ($row['product_id'] ?? 0),
+                    'qty' => (float) ($row['qty'] ?? 0),
+                    'name' => (string) ($row['name'] ?? ''),
+                ];
+            }
+
+            return $components;
+        }
+
+        if ($item->is_manual || ! $item->product_id) {
+            return [];
+        }
+
+        return [[
+            'product_id' => (int) $item->product_id,
+            'qty' => $this->saleItemQuantity($item),
+            'name' => (string) ($item->product_name ?? ''),
+        ]];
+    }
+
+    /**
+     * Products and quantities to restore for a sale return item.
+     * Deal returns expand to the deal's bundle products.
+     */
+    private function stockComponentsForReturnItem(SaleReturnItem $item): array
+    {
+        $dealItems = $item->deal_items;
+        if (is_string($dealItems)) {
+            $dealItems = json_decode($dealItems, true);
+        }
+
+        if (is_array($dealItems) && count($dealItems) > 0) {
+            $components = [];
+            foreach ($dealItems as $row) {
+                $components[] = [
+                    'product_id' => (int) ($row['product_id'] ?? 0),
+                    'qty' => (float) ($row['qty'] ?? 0),
+                    'name' => (string) ($row['name'] ?? ''),
+                ];
+            }
+
+            return $components;
+        }
+
+        if ($item->is_manual || ! $item->product_id) {
+            return [];
+        }
+
+        return [[
+            'product_id' => (int) $item->product_id,
+            'qty' => (float) $item->qty,
+            'name' => (string) ($item->product_name ?? ''),
+        ]];
     }
 
     public function saleItemQuantity(SaleItem $item): float
@@ -258,57 +326,56 @@ class RestaurantStockService
         $returnedByProduct = $this->returnedQtyByProduct((int) $sale->id);
 
         foreach ($sale->items as $item) {
-            if ($item->is_manual || ! $item->product_id) {
-                continue;
-            }
+            foreach ($this->stockComponentsForItem($item) as $component) {
+                $productId = (int) $component['product_id'];
+                $qty = (float) $component['qty'];
+                if ($productId <= 0 || $qty <= 0) {
+                    continue;
+                }
 
-            $qty = $this->saleItemQuantity($item);
-            if ($qty <= 0) {
-                continue;
-            }
+                $alreadyReturned = min($qty, $returnedByProduct[$productId] ?? 0.0);
+                if ($alreadyReturned > 0) {
+                    $returnedByProduct[$productId] = max(
+                        0.0,
+                        ($returnedByProduct[$productId] ?? 0.0) - $alreadyReturned
+                    );
+                }
 
-            $alreadyReturned = min($qty, $returnedByProduct[(int) $item->product_id] ?? 0.0);
-            if ($alreadyReturned > 0) {
-                $returnedByProduct[(int) $item->product_id] = max(
-                    0.0,
-                    ($returnedByProduct[(int) $item->product_id] ?? 0.0) - $alreadyReturned
-                );
-            }
+                $qtyToRestore = round($qty - $alreadyReturned, 3);
+                if ($qtyToRestore <= 0) {
+                    continue;
+                }
 
-            $qtyToRestore = round($qty - $alreadyReturned, 3);
-            if ($qtyToRestore <= 0) {
-                continue;
-            }
+                $product = Product::withoutBranch()->find($productId);
+                if (! $product) {
+                    continue;
+                }
 
-            $product = Product::withoutBranch()->find($item->product_id);
-            if (! $product) {
-                continue;
-            }
+                $itemName = Str::limit((string) ($component['name'] ?: ($item->product_name ?: $product->item_name)), 70, '');
+                $note = $notePrefix . ': ' . $itemName . ' x' . $this->formatQty($qtyToRestore) . ' - ' . $saleLabel;
 
-            $itemName = Str::limit((string) ($item->product_name ?: $product->item_name), 70, '');
-            $note = $notePrefix . ': ' . $itemName . ' x' . $this->formatQty($qtyToRestore) . ' - ' . $saleLabel;
-
-            // Restore the menu item's own shop stock
-            $this->shopStock->addStock(
-                $branchId,
-                (int) $product->id,
-                $qtyToRestore,
-                $refType,
-                (int) $sale->id,
-                Str::limit($note, 250, '')
-            );
-
-            // For recipe-based items, also restore linked raw materials
-            if ($this->isRecipeProduct($product)) {
-                $this->applyRecipeDelta(
+                // Restore the menu item's own shop stock
+                $this->shopStock->addStock(
                     $branchId,
-                    $product,
+                    (int) $product->id,
                     $qtyToRestore,
-                    true,
                     $refType,
                     (int) $sale->id,
-                    $note
+                    Str::limit($note, 250, '')
                 );
+
+                // For recipe-based items, also restore linked raw materials
+                if ($this->isRecipeProduct($product)) {
+                    $this->applyRecipeDelta(
+                        $branchId,
+                        $product,
+                        $qtyToRestore,
+                        true,
+                        $refType,
+                        (int) $sale->id,
+                        $note
+                    );
+                }
             }
         }
     }

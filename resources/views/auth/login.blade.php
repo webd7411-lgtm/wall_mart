@@ -981,7 +981,7 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('software.login') }}" autocomplete="on" id="loginForm">
+                <form method="POST" action="{{ route('software.login') . '/' }}" autocomplete="on" id="loginForm">
                     @csrf
 
                     <!-- Email / Username Input -->

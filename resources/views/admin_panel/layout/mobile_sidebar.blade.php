@@ -63,7 +63,7 @@
         <ul class="m-drawer-nav">
             @if(!empty($is_restaurant_branch))
                 @php
-                    $restMenuActive = request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') || request()->is('recipes*');
+                    $restMenuActive = request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') || request()->is('product-deals*') || request()->is('recipes*');
                     $restStockActive = request()->is('stock-in*') || request()->is('stock-movements*') || request()->is('report/item-stock*') || request()->is('reports/onhand*') || request()->is('Purchase*') || request()->is('add/Purchase*') || request()->is('purchase*');
                     $restOrdersActive = request()->is('sale*') || request()->is('report/sale*') || request()->is('report/product-sale-customer-wise*') || request()->is('restaurant/reports*');
                     $restCustomersActive = request()->is('customer*') || request()->is('salecustomers*') || request()->is('report/customer*') || request()->is('vendor*') || request()->is('report/vendor*');
@@ -132,6 +132,7 @@
                         @can('discount.products.view')
                         <li><a href="{{ route('discount.index') }}"><i class="fas fa-percent text-warning"></i> Discount Deals</a></li>
                         @endcan
+                        <li><a href="{{ route('product_deals.index') }}"><i class="fas fa-box-open text-danger"></i> Product Deals</a></li>
                     </ul>
                 </li>
                 {{-- Inventory / Shop Stock, Warehouse & Purchases (accordion) --}}

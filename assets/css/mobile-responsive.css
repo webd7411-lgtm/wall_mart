@@ -145,16 +145,16 @@
 @media screen and (max-width: 991.98px) {
     html, body {
         max-width: 100% !important;
-        overflow-x: auto !important;
-        -webkit-overflow-scrolling: touch;
+        overflow-x: hidden !important;
+        overflow-x: clip !important;
         -webkit-text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;
     }
 
     .container-scroller {
         max-width: 100% !important;
-        overflow-x: auto !important;
-        -webkit-overflow-scrolling: touch;
+        overflow-x: hidden !important;
+        overflow-x: clip !important;
     }
 
     /* Consistently hide desktop horizontal nav-bottom under 992px */

@@ -8,6 +8,7 @@ use App\Models\SaleReturnItem;
 use App\Models\Customer;
 use App\Models\Warehouse;
 use App\Models\Product;
+use App\Models\ProductDeal;
 use App\Models\WarehouseStock;
 use App\Models\StockMovement;
 use App\Models\Account;
@@ -40,7 +41,9 @@ class SaleReturnController extends Controller
         $returnedQtyMap = [];
         foreach ($pastReturns as $sr) {
             foreach ($sr->items as $srItem) {
-                if ($srItem->is_manual) {
+                if ($srItem->deal_id) {
+                    $key = 'DEAL_' . $srItem->deal_id;
+                } elseif ($srItem->is_manual) {
                     $key = 'MANUAL_' . strtolower(trim($srItem->product_name));
                 } else {
                     $key = $srItem->product_id . '_' . ($srItem->color ?? '');
@@ -55,57 +58,78 @@ class SaleReturnController extends Controller
         // Format sale items with complete product data
         $sale->items->each(function ($item) use ($returnedQtyMap) {
             $product = $item->product;
-            if ($item->is_manual) {
+            $isDeal = !empty($item->deal_id) || (!empty($item->deal_items) && empty($item->product_id));
+
+            if ($isDeal) {
+                $key = 'DEAL_' . $item->deal_id;
+            } elseif ($item->is_manual) {
                 $key = 'MANUAL_' . strtolower(trim($item->product_name));
             } else {
                 $key = $item->product_id . '_' . ($item->color ?? '');
             }
             $alreadyReturned = $returnedQtyMap[$key] ?? 0;
-            
-            // Extract variant information from sale item color field
-            $variant = [];
-            if (!empty($item->color)) {
-                $b64Decoded = base64_decode($item->color, true);
-                if ($b64Decoded !== false) {
-                    $json = json_decode($b64Decoded, true);
-                    if (is_array($json)) {
-                        $variant = $json;
-                    }
-                }
-                if (empty($variant)) {
-                    $json = json_decode($item->color, true);
-                    if (is_array($json)) {
-                        $variant = $json;
-                    }
-                }
-            }
 
-            $sizeStr = $variant['size'] ?? ($variant['size_val'] ?? '-');
-            $colorStr = $variant['color'] ?? ($variant['color_val'] ?? '-');
-
-            $item->size_val = $sizeStr;
-            $item->color_val = $colorStr;
-
-            // Add product details
-            $item->item_name = $product->product_name ?? $product->item_name ?? 'Unknown';
-            $item->item_code = $product->product_code ?? $product->item_code ?? '';
-            
-            // Fix brand - get name from relationship
-            if ($product->brand && is_object($product->brand)) {
-                $item->brand = $product->brand->name ?? '';
-            } else {
-                $item->brand = $product->brand_name ?? '';
-            }
-            
-            // Ensure pieces_per_box is numeric and valid
-            $item->pieces_per_box = (int) ($product->pieces_per_box ?? $product->packet_size ?? 1);
-            if ($item->pieces_per_box <= 0) {
+            if ($isDeal) {
+                $dealName = $item->product_name ?: (ProductDeal::find($item->deal_id)->name ?? 'Deal');
+                $item->size_val = '-';
+                $item->color_val = '-';
+                $item->item_name = $dealName;
+                $item->item_code = '';
+                $item->brand = '';
                 $item->pieces_per_box = 1;
+                $item->size_mode = 'by_pieces';
+                $item->pieces_per_m2 = 0;
+                $item->unit = 'pc';
+                $item->deal_id = $item->deal_id;
+                $item->is_deal = 1;
+            } else {
+                // Extract variant information from sale item color field
+                $variant = [];
+                if (!empty($item->color)) {
+                    $b64Decoded = base64_decode($item->color, true);
+                    if ($b64Decoded !== false) {
+                        $json = json_decode($b64Decoded, true);
+                        if (is_array($json)) {
+                            $variant = $json;
+                        }
+                    }
+                    if (empty($variant)) {
+                        $json = json_decode($item->color, true);
+                        if (is_array($json)) {
+                            $variant = $json;
+                        }
+                    }
+                }
+
+                $sizeStr = $variant['size'] ?? ($variant['size_val'] ?? '-');
+                $colorStr = $variant['color'] ?? ($variant['color_val'] ?? '-');
+
+                $item->size_val = $sizeStr;
+                $item->color_val = $colorStr;
+
+                // Add product details
+                $item->item_name = $product->product_name ?? $product->item_name ?? ($item->product_name ?? 'Unknown');
+                $item->item_code = $product->product_code ?? $product->item_code ?? '';
+
+                // Fix brand - get name from relationship
+                if ($product && $product->brand && is_object($product->brand)) {
+                    $item->brand = $product->brand->name ?? '';
+                } else {
+                    $item->brand = $product->brand_name ?? '';
+                }
+
+                // Ensure pieces_per_box is numeric and valid
+                $item->pieces_per_box = (int) ($product->pieces_per_box ?? $product->packet_size ?? 1);
+                if ($item->pieces_per_box <= 0) {
+                    $item->pieces_per_box = 1;
+                }
+
+                $item->size_mode = $product->size_mode ?? 'by_pieces';
+                $item->pieces_per_m2 = $product->m2_of_box ?? 0;
+                $item->unit = $item->unit ?? 'pc';
+                $item->is_deal = 0;
+                $item->deal_id = null;
             }
-            
-            $item->size_mode = $product->size_mode ?? 'by_pieces';
-            $item->pieces_per_m2 = $product->m2_of_box ?? 0;
-            $item->unit = $item->unit ?? 'pc';
             
             // Quantity calculations
             $item->qty = $item->total_pieces ?? $item->qty ?? 0;
@@ -134,7 +158,9 @@ class SaleReturnController extends Controller
             'warehouse_id' => 'required|exists:warehouses,id',
             'return_date' => 'required|date',
             'product_id' => 'required|array',
-            'product_id.*' => 'required|exists:products,id',
+            'product_id.*' => 'nullable|exists:products,id',
+            'deal_id' => 'nullable|array',
+            'deal_id.*' => 'nullable|integer',
             'color' => 'nullable|array',
             'qty' => 'required|array',
             'qty.*' => 'required|numeric|min:0',
@@ -217,6 +243,81 @@ class SaleReturnController extends Controller
 
                 $price = (float) $request->price[$idx];
                 $itemDisc = (float) ($request->item_disc[$idx] ?? 0);
+
+                // Product Deal return: keep one return line with deal name, expand products for stock restore
+                $dealId = (int) ($request->deal_id[$idx] ?? 0);
+                if ($dealId > 0) {
+                    $deal = ProductDeal::with('items.product')->find($dealId);
+                    if (! $deal) {
+                        continue;
+                    }
+                    $components = [];
+                    foreach ($deal->items as $di) {
+                        if (! $di->product_id) {
+                            continue;
+                        }
+                        $components[] = [
+                            'product_id' => (int) $di->product_id,
+                            'name' => $di->product->item_name ?? 'Item',
+                            'qty' => max(1, (int) $di->quantity) * $qty,
+                        ];
+                    }
+                    $lineTotal = ($qty * $price) - $itemDisc;
+                    SaleReturnItem::create([
+                        'sale_return_id' => $return->id,
+                        'product_id' => null,
+                        'deal_id' => $deal->id,
+                        'deal_items' => $components,
+                        'product_name' => $deal->name,
+                        'color' => $request->color[$idx] ?? null,
+                        'warehouse_id' => $validated['warehouse_id'],
+                        'qty' => $qty,
+                        'boxes' => $qty,
+                        'loose_pieces' => 0,
+                        'price' => $price,
+                        'item_discount' => $itemDisc,
+                        'unit' => 'pc',
+                        'line_total' => $lineTotal,
+                    ]);
+
+                    if (! $isRestaurantSale) {
+                        foreach ($components as $comp) {
+                            $cQty = (float) $comp['qty'];
+                            $stock = WarehouseStock::where('warehouse_id', $validated['warehouse_id'])
+                                ->where('product_id', $comp['product_id'])
+                                ->lockForUpdate()
+                                ->first();
+                            if ($stock) {
+                                $stock->total_pieces = (float) $stock->total_pieces + $cQty;
+                                $stock->quantity = (float) $stock->quantity + $cQty;
+                                $stock->save();
+                            } else {
+                                WarehouseStock::create([
+                                    'warehouse_id' => $validated['warehouse_id'],
+                                    'product_id' => $comp['product_id'],
+                                    'total_pieces' => $cQty,
+                                    'quantity' => $cQty,
+                                    'price' => 0,
+                                ]);
+                            }
+                            $movements[] = [
+                                'product_id' => $comp['product_id'],
+                                'type' => 'in',
+                                'qty' => $cQty,
+                                'ref_type' => 'SALE_RETURN',
+                                'ref_id' => $return->id,
+                                'note' => "Return #{$nextInvoice} (Deal: {$deal->name})",
+                                'created_at' => $now,
+                                'updated_at' => $now,
+                            ];
+                        }
+                    }
+
+                    $subtotal += $lineTotal;
+                    $totalItemDiscount += $itemDisc;
+                    continue;
+                }
+
                 // Get product for PPB and size_mode calculation
                 $product = Product::find($productId);
                 $ppb = $product->pieces_per_box > 0 ? $product->pieces_per_box : 1;

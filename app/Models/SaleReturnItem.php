@@ -12,6 +12,8 @@ class SaleReturnItem extends Model
     protected $fillable = [
         'sale_return_id',
         'product_id',
+        'deal_id',
+        'deal_items',
         'is_manual',
         'product_name',
         'vendor_id',
@@ -28,6 +30,7 @@ class SaleReturnItem extends Model
     ];
 
     protected $casts = [
+        'deal_items' => 'array',
         'qty' => 'decimal:2',
         'boxes' => 'decimal:2',
         'price' => 'decimal:2',
