@@ -114,6 +114,50 @@
         font-weight: 600;
         padding: 5px 12px;
     }
+    .dept-name-cell {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .dept-thumb {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        object-fit: cover;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        flex-shrink: 0;
+    }
+    .dept-thumb-placeholder {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        border: 1px dashed #cbd5e1;
+        background: #f8fafc;
+        color: #94a3b8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .dept-image-preview-wrap {
+        width: 76px;
+        height: 76px;
+        border-radius: 12px;
+        border: 1.5px dashed #cbd5e1;
+        background: #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        color: #94a3b8;
+        flex-shrink: 0;
+    }
+    .dept-image-preview-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
     @media (max-width: 768px) {
         .dept-header { flex-direction: column; align-items: stretch !important; }
         .btn-dept-primary { width: 100%; justify-content: center; }
@@ -202,7 +246,16 @@
                     @forelse ($departments as $department)
                         <tr>
                             <td><span class="text-muted fw-bold">#{{ $department->id }}</span></td>
-                            <td class="fw-semibold text-dark">{{ $department->name }}</td>
+                            <td>
+                                <div class="dept-name-cell">
+                                    @if ($department->image)
+                                        <img src="{{ asset('uploads/departments/' . $department->image) }}" alt="{{ $department->name }}" class="dept-thumb">
+                                    @else
+                                        <span class="dept-thumb-placeholder"><i class="fas fa-image"></i></span>
+                                    @endif
+                                    <span class="fw-semibold text-dark">{{ $department->name }}</span>
+                                </div>
+                            </td>
                             <td class="text-muted">{{ $department->description ?: '-' }}</td>
                             <td><span class="dept-badge count"><i class="fas fa-box"></i> {{ $department->products_count }}</span></td>
                             <td>
@@ -218,6 +271,7 @@
                                         class="btn btn-outline-primary btn-dept-sm btn-edit-department"
                                         data-name="{{ $department->name }}"
                                         data-description="{{ $department->description }}"
+                                        data-image="{{ $department->image ? asset('uploads/departments/' . $department->image) : '' }}"
                                         data-active="{{ $department->is_active ? '1' : '0' }}"
                                         data-update-url="{{ route('departments.update', $department->id) }}">
                                         <i class="fas fa-pencil-alt me-1"></i> Edit
@@ -261,10 +315,26 @@
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-            <form id="departmentForm" action="{{ route('departments.store') }}" method="POST">
+            <form id="departmentForm" action="{{ route('departments.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 <input type="hidden" name="_method" id="departmentMethod" value="">
                 <div class="modal-body p-4">
+                    <div class="mb-3 d-flex align-items-center gap-3">
+                        <div class="dept-image-preview-wrap" id="departmentImagePreviewWrap">
+                            <i class="fas fa-image fa-lg"></i>
+                        </div>
+                        <div class="flex-grow-1">
+                            <label class="form-label fw-semibold text-dark small mb-1">Department Picture</label>
+                            <input type="file" name="image" id="departmentImage" class="form-control form-control-sm"
+                                accept="image/jpg,image/jpeg,image/png,image/webp,image/gif"
+                                style="border-radius:10px; border:1.5px solid #cbd5e1;">
+                            <small class="text-muted d-block mt-1" style="font-size:0.72rem;">JPG, PNG, WEBP ya GIF (max 2MB). POS par department ke sath dikhegi.</small>
+                            <div class="form-check mt-1 d-none" id="departmentRemoveImageWrap">
+                                <input class="form-check-input" type="checkbox" name="remove_image" value="1" id="departmentRemoveImage">
+                                <label class="form-check-label small text-danger fw-semibold" for="departmentRemoveImage">Remove current picture</label>
+                            </div>
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Department Name <span class="text-danger">*</span></label>
                         <input type="text" name="name" id="departmentName" class="form-control"
@@ -304,16 +374,49 @@
         var methodInput = document.getElementById('departmentMethod');
         var titleEl = document.getElementById('departmentModalTitle');
         var submitText = document.getElementById('departmentSubmitText');
+        var imageInput = document.getElementById('departmentImage');
+        var previewWrap = document.getElementById('departmentImagePreviewWrap');
+        var removeWrap = document.getElementById('departmentRemoveImageWrap');
+        var removeCheckbox = document.getElementById('departmentRemoveImage');
+
+        function setPreview(url) {
+            if (!previewWrap) return;
+            if (url) {
+                previewWrap.innerHTML = '<img src="' + url + '" alt="Department picture">';
+            } else {
+                previewWrap.innerHTML = '<i class="fas fa-image fa-lg"></i>';
+            }
+        }
 
         function resetForm() {
             if (!form) return;
+            form.reset();
             form.action = storeUrl;
             methodInput.value = '';
             document.getElementById('departmentName').value = '';
             document.getElementById('departmentDescription').value = '';
             document.getElementById('departmentActive').checked = true;
+            if (removeWrap) removeWrap.classList.add('d-none');
+            if (removeCheckbox) removeCheckbox.checked = false;
+            setPreview('');
             titleEl.textContent = 'Add Department';
             submitText.textContent = 'Save Department';
+        }
+
+        if (imageInput) {
+            imageInput.addEventListener('change', function () {
+                var file = this.files && this.files[0];
+                if (!file) {
+                    setPreview('');
+                    return;
+                }
+                if (removeCheckbox) removeCheckbox.checked = false;
+                var reader = new FileReader();
+                reader.onload = function (e) {
+                    setPreview(e.target.result);
+                };
+                reader.readAsDataURL(file);
+            });
         }
 
         var addBtn = document.getElementById('btnAddDepartment');
@@ -324,11 +427,16 @@
         document.querySelectorAll('.btn-edit-department').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 if (!form) return;
+                form.reset();
                 form.action = btn.dataset.updateUrl;
                 methodInput.value = 'PUT';
                 document.getElementById('departmentName').value = btn.dataset.name || '';
                 document.getElementById('departmentDescription').value = btn.dataset.description || '';
                 document.getElementById('departmentActive').checked = btn.dataset.active === '1';
+                var img = btn.dataset.image || '';
+                setPreview(img);
+                if (removeCheckbox) removeCheckbox.checked = false;
+                if (removeWrap) removeWrap.classList.toggle('d-none', !img);
                 titleEl.textContent = 'Edit Department';
                 submitText.textContent = 'Update Department';
                 if (window.jQuery && jQuery('#departmentModal').modal) {

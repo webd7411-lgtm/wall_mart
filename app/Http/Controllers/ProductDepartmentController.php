@@ -35,6 +35,8 @@ class ProductDepartmentController extends Controller
                     ->ignore($editId),
             ],
             'description' => 'nullable|string|max:255',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:2048',
+            'remove_image' => 'nullable|boolean',
             'is_active' => 'nullable|boolean',
         ]);
 
@@ -50,14 +52,28 @@ class ProductDepartmentController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
+        $department = null;
+        if ($editId) {
+            $department = ProductDepartment::findOrFail($editId);
+        }
+
+        $imageName = $department?->image;
+        if ($request->hasFile('image')) {
+            $this->deleteDepartmentImage($imageName);
+            $imageName = $this->storeDepartmentImage($request);
+        } elseif ($request->boolean('remove_image')) {
+            $this->deleteDepartmentImage($imageName);
+            $imageName = null;
+        }
+
         $data = [
             'name' => trim($request->name),
             'description' => $request->filled('description') ? trim($request->description) : null,
+            'image' => $imageName,
             'is_active' => $request->has('is_active') ? (bool) $request->is_active : true,
         ];
 
-        if ($editId) {
-            $department = ProductDepartment::findOrFail($editId);
+        if ($department) {
             $department->update($data);
             $message = 'Department updated successfully.';
         } else {
@@ -86,6 +102,7 @@ class ProductDepartmentController extends Controller
     public function destroy($id)
     {
         $department = ProductDepartment::findOrFail($id);
+        $imageName = $department->image;
 
         DB::transaction(function () use ($department) {
             // Keep products, just unassign them from the deleted department.
@@ -96,6 +113,8 @@ class ProductDepartmentController extends Controller
             $department->delete();
         });
 
+        $this->deleteDepartmentImage($imageName);
+
         if (request()->ajax() || request()->wantsJson()) {
             return response()->json([
                 'status' => 'success',
@@ -104,5 +123,34 @@ class ProductDepartmentController extends Controller
         }
 
         return redirect()->route('departments.index')->with('success', 'Department deleted successfully.');
+    }
+
+    private function storeDepartmentImage(Request $request): ?string
+    {
+        if (! $request->hasFile('image')) {
+            return null;
+        }
+
+        $file = $request->file('image');
+        $filename = time() . '_' . uniqid() . '.' . strtolower($file->getClientOriginalExtension());
+        $destination = public_path('uploads/departments');
+        if (! is_dir($destination)) {
+            @mkdir($destination, 0775, true);
+        }
+        $file->move($destination, $filename);
+
+        return $filename;
+    }
+
+    private function deleteDepartmentImage(?string $imageName): void
+    {
+        if (! $imageName) {
+            return;
+        }
+
+        $path = public_path('uploads/departments/' . $imageName);
+        if (is_file($path)) {
+            @unlink($path);
+        }
     }
 }

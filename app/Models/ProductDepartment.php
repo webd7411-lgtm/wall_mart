@@ -13,6 +13,7 @@ class ProductDepartment extends Model
         'branch_id',
         'name',
         'description',
+        'image',
         'is_active',
     ];
 

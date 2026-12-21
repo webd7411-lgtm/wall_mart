@@ -548,15 +548,121 @@
         border-color: #0f172a;
     }
 
+    /* BOTTOM PRODUCT DEPARTMENTS SECTION */
+    .rest-departments-bar {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+        padding: 7px 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        min-width: 0;
+        overflow: hidden;
+    }
+    .rest-departments-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        color: #334155;
+        white-space: nowrap;
+        flex-shrink: 0;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+    }
+    .rest-departments-scroll {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        white-space: nowrap;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 1px;
+    }
+    .rest-departments-scroll::-webkit-scrollbar {
+        display: none;
+    }
+    .department-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px 4px 5px;
+        border-radius: 18px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #475569;
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s;
+        flex-shrink: 0;
+        white-space: nowrap;
+        user-select: none;
+    }
+    .department-chip.department-chip-no-img {
+        padding-left: 12px;
+    }
+    .department-chip-img {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 1.5px solid #e2e8f0;
+        background: #f8fafc;
+        flex-shrink: 0;
+    }
+    .department-chip.active .department-chip-img {
+        border-color: rgba(255, 255, 255, 0.65);
+    }
+    .department-chip-icon {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #eff6ff;
+        color: #2563eb;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.68rem;
+        flex-shrink: 0;
+    }
+    .department-chip.active .department-chip-icon {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+    }
+    .department-chip:hover {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+    }
+    .department-chip.active {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #2563eb;
+        box-shadow: 0 1px 4px rgba(37, 99, 235, 0.25);
+    }
+
     /* PRODUCTS GRID */
     .rest-products-grid {
         flex: 1;
+        min-height: 0;
         overflow-y: auto;
+        overflow-x: hidden;
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
         align-content: start;
         gap: 8px;
         padding: 6px 2px;
+        overscroll-behavior: contain;
     }
     .rest-products-grid::-webkit-scrollbar {
         width: 5px;
@@ -1620,6 +1726,22 @@
             padding: 2px 2px 8px 2px !important;
         }
 
+        .rest-departments-bar {
+            flex: 0 0 auto !important;
+            margin-top: 4px !important;
+            padding: 7px 8px !important;
+            border-radius: 12px !important;
+        }
+
+        .rest-departments-label {
+            font-size: 0.68rem !important;
+        }
+
+        .department-chip {
+            padding: 7px 12px !important;
+            font-size: 0.76rem !important;
+        }
+
         .product-food-card {
             min-height: 76px !important;
             padding: 10px 12px !important;
@@ -1971,6 +2093,85 @@
             min-height: 44px !important;
         }
     }
+
+    /* POS Return Modal */
+    .pos-return-header {
+        background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
+        color: #ffffff;
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .pos-return-header-badge {
+        background: rgba(255, 255, 255, 0.2);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.66rem;
+        font-weight: 700;
+    }
+    .pos-return-results {
+        max-height: 46vh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .pos-return-result-item {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        transition: all 0.15s;
+        cursor: pointer;
+    }
+    .pos-return-result-item:hover {
+        border-color: #f87171;
+        background: #fff7f7;
+        box-shadow: 0 2px 8px rgba(220, 38, 38, 0.08);
+    }
+    .pos-return-bill-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 10px 12px;
+    }
+    .pos-return-items-wrap {
+        max-height: 34vh;
+        overflow-y: auto;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        overscroll-behavior: contain;
+    }
+    .pos-return-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f1f5f9;
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #475569;
+        border-bottom: 1px solid #e2e8f0 !important;
+        white-space: nowrap;
+    }
+    .pos-return-table tbody td {
+        font-size: 0.78rem;
+        vertical-align: middle;
+        border-color: #f1f5f9;
+    }
+    .pos-return-qty-input {
+        width: 84px;
+        margin: 0 auto;
+        text-align: center;
+        font-weight: 700;
+    }
+    .pos-return-item-row-disabled {
+        opacity: 0.55;
+        background: #f8fafc;
+    }
 </style>
 
 <!-- MOBILE NATIVE APP HEADER (< 992px) -->
@@ -1994,6 +2195,12 @@
             <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="toggleRunningOrdersSidebar()" style="font-size: 0.72rem; border-radius: 6px;">
                 <i class="fas fa-clock"></i> <span id="mHeaderActiveCount">{{ count($runningOrders) }}</span>
             </button>
+            <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="openPosReturnModal()" style="font-size: 0.72rem; border-radius: 6px; background:#fff5f5;" title="Return Item / Refund">
+                <i class="fas fa-rotate-left"></i> <span class="m-return-label">Return</span>
+            </button>
+            <style media="screen">
+                @media (max-width: 420px) { .mobile-app-header .m-return-label { display: none; } }
+            </style>
         </div>
     </div>
 
@@ -2037,6 +2244,12 @@
                 <span class="badge bg-danger rounded-pill px-2 py-1" id="badgeRunningCount" style="font-size: 0.75rem;">{{ count($runningOrders) }}</span>
             </button>
 
+            <!-- Return / Refund Button -->
+            <button type="button" class="btn btn-sm btn-outline-danger fw-bold d-flex align-items-center gap-2 py-1 px-3 shadow-sm" onclick="openPosReturnModal()" id="btnPosReturn" style="font-size: 0.82rem; border-radius: 8px; border-width: 1.5px; background: #fff7ed; border-color: #f97316; color: #c2410c;" title="Search Bill & Return Item">
+                <i class="fas fa-rotate-left" style="color:#ea580c;"></i>
+                <span>Return</span>
+            </button>
+
             @php
                 $initialTable = isset($tables) && $tables->isNotEmpty() ? $tables->first() : null;
                 $initialTableNo = $initialTable ? $initialTable->table_no : 'T-1';
@@ -2065,75 +2278,7 @@
     <!-- MAIN BODY SPLIT -->
     <div class="rest-main-split">
 
-        <!-- OFFCANVAS BACKDROP FOR MOBILE (< 992px) -->
-        <div class="running-orders-backdrop" id="runningOrdersBackdrop" onclick="closeRunningOrdersDrawer()"></div>
-
-        <!-- 1. LEFT COLUMN: RUNNING ORDERS SIDEBAR (DOCKED PERMANENTLY ON DESKTOP) -->
-        <div class="running-orders-drawer" id="runningOrdersDrawer">
-            <!-- Header -->
-            <div class="ro-drawer-header">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="ro-live-dot" title="Live Running Orders"></span>
-                    <div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="fw-bold text-white fs-6">Running Orders</span>
-                            <span class="badge bg-danger rounded-pill px-2 py-0.5" id="drawerActiveSubtitle" style="font-size: 0.68rem;">{{ count($runningOrders) }} Active</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-xs ro-header-btn" onclick="refreshActiveOrders(this)" title="Refresh Active Orders">
-                        <i class="fas fa-sync-alt" id="roSyncIcon"></i>
-                    </button>
-                    <button type="button" class="btn btn-xs ro-header-btn" onclick="toggleRunningOrdersSidebar()" title="Toggle Sidebar">
-                        <i class="fas fa-chevron-left d-none d-lg-inline"></i>
-                        <span class="d-inline d-lg-none fs-5" style="line-height: 1;">&times;</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Quick Filter Bar -->
-            <div class="ro-filter-bar">
-                <button type="button" class="ro-filter-pill active" data-filter="all" onclick="filterDrawerOrders('all')">All</button>
-                <button type="button" class="ro-filter-pill" data-filter="dine_in" onclick="filterDrawerOrders('dine_in')">🍽️ Tables</button>
-                <button type="button" class="ro-filter-pill" data-filter="takeaway" onclick="filterDrawerOrders('takeaway')">🥡 Tokens</button>
-                <button type="button" class="ro-filter-pill" data-filter="delivery" onclick="filterDrawerOrders('delivery')">🛵 Deliveries</button>
-            </div>
-
-            <!-- Instant Search Input Box -->
-            <div class="ro-search-box">
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text py-1 px-2 text-muted" style="font-size: 0.72rem;">
-                        <i class="fas fa-search text-secondary"></i>
-                    </span>
-                    <input type="text" class="form-control form-control-sm border-start-0 ps-1 fw-semibold" id="roSearchInput" placeholder="Search Invoice, Customer, Phone, Table..." style="font-size: 0.74rem; height: 30px;" oninput="onDrawerSearchInput(this.value)" autocomplete="off">
-                    <button type="button" class="btn btn-sm btn-light border border-start-0 text-muted px-2 d-none" id="roSearchClearBtn" onclick="clearDrawerSearch()" style="font-size: 0.72rem; height: 30px;" title="Clear Search">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Drawer Body / Order Cards List -->
-            <div class="ro-drawer-body" id="runningOrdersListContainer">
-                <div class="text-center py-5 text-muted">
-                    <div class="spinner-border text-primary spinner-border-sm" role="status"></div>
-                    <p class="mt-2 small mb-0">Loading active orders...</p>
-                </div>
-            </div>
-
-            <!-- Drawer Footer -->
-            <div class="ro-drawer-footer">
-                <div class="d-flex align-items-center gap-1">
-                    <span class="text-muted" style="font-size: 0.72rem;">Total:</span>
-                    <span class="fw-bold text-dark fs-6" id="drawerFooterTotal">Rs. {{ number_format($runningOrders->sum('total_bill_amount')) }}</span>
-                </div>
-                <a href="{{ route('restaurant.running_orders') }}" class="btn btn-xs btn-outline-dark fw-bold px-2 py-1 text-decoration-none" style="font-size: 0.72rem; border-radius: 6px;">
-                    <i class="fas fa-external-link-alt me-1"></i> Full Page &raquo;
-                </a>
-            </div>
-        </div>
-
-        <!-- 2. CENTER COLUMN: MENU & PRODUCTS -->
+        <!-- 1. CENTER COLUMN: MENU & PRODUCTS -->
         <div class="rest-menu-panel" id="menuPanelContainer">
             <!-- Fast Keyboard Shortcuts Bar -->
             <div class="rest-shortcuts-hint-bar d-none d-md-flex">
@@ -2190,6 +2335,7 @@
                          id="foodCard_{{ $item['id'] }}"
                          data-id="{{ $item['id'] }}" 
                          data-category="{{ $item['category_id'] }}" 
+                         data-department="{{ $item['department_id'] ?? '' }}" 
                          data-name="{{ strtolower($item['name']) }}"
                          data-sku="{{ strtolower($item['sku']) }}"
                          data-price="{{ $item['price'] }}"
@@ -2218,6 +2364,30 @@
                         <small>Add dishes from the Products / Menu Catalog.</small>
                     </div>
                 @endforelse
+            </div>
+
+            <!-- PRODUCT DEPARTMENTS SECTION (FIXED AT BOTTOM) -->
+            <div class="rest-departments-bar" id="departmentsBar">
+                <div class="rest-departments-label">
+                    <i class="fas fa-sitemap text-primary"></i>
+                    <span>Departments</span>
+                </div>
+                <div class="rest-departments-scroll">
+                    <button type="button" class="department-chip department-chip-no-img active" data-department="all" onclick="filterDepartment('all', this)">
+                        <span class="department-chip-icon"><i class="fas fa-th-large"></i></span>
+                        <span>All Departments</span>
+                    </button>
+                    @foreach($departments ?? [] as $dept)
+                        <button type="button" class="department-chip {{ $dept->image ? '' : 'department-chip-no-img' }}" data-department="{{ $dept->id }}" onclick="filterDepartment('{{ $dept->id }}', this)">
+                            @if($dept->image)
+                                <img src="{{ asset('uploads/departments/' . $dept->image) }}" alt="{{ $dept->name }}" class="department-chip-img" onerror="this.style.display='none'">
+                            @else
+                                <span class="department-chip-icon"><i class="fas fa-box"></i></span>
+                            @endif
+                            <span>{{ $dept->name }}</span>
+                        </button>
+                    @endforeach
+                </div>
             </div>
         </div>
 
@@ -2536,6 +2706,174 @@
         </div>
         <span>Order (<span id="mBottomCartTotal">Rs. 0</span>)</span>
     </button>
+</div>
+
+<!-- =========================================================
+     ACTIVE RUNNING ORDERS MODAL (OPENED FROM TOP BUTTON)
+     ========================================================= -->
+<div class="modal fade" id="runningOrdersModal" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+            <!-- Header -->
+            <div class="ro-drawer-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="ro-live-dot" title="Live Running Orders"></span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fw-bold text-white fs-6">Running Orders</span>
+                        <span class="badge bg-danger rounded-pill px-2 py-0.5" id="drawerActiveSubtitle" style="font-size: 0.68rem;">{{ count($runningOrders) }} Active</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-xs ro-header-btn" onclick="refreshActiveOrders(this)" title="Refresh Active Orders">
+                        <i class="fas fa-sync-alt" id="roSyncIcon"></i>
+                    </button>
+                    <button type="button" class="btn btn-xs ro-header-btn" data-bs-dismiss="modal" onclick="$('#runningOrdersModal').modal('hide')" title="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Quick Filter Bar -->
+            <div class="ro-filter-bar">
+                <button type="button" class="ro-filter-pill active" data-filter="all" onclick="filterDrawerOrders('all')">All</button>
+                <button type="button" class="ro-filter-pill" data-filter="dine_in" onclick="filterDrawerOrders('dine_in')">🍽️ Tables</button>
+                <button type="button" class="ro-filter-pill" data-filter="takeaway" onclick="filterDrawerOrders('takeaway')">🥡 Tokens</button>
+                <button type="button" class="ro-filter-pill" data-filter="delivery" onclick="filterDrawerOrders('delivery')">🛵 Deliveries</button>
+            </div>
+
+            <!-- Instant Search Input Box -->
+            <div class="ro-search-box">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text py-1 px-2 text-muted" style="font-size: 0.72rem;">
+                        <i class="fas fa-search text-secondary"></i>
+                    </span>
+                    <input type="text" class="form-control form-control-sm border-start-0 ps-1 fw-semibold" id="roSearchInput" placeholder="Search Invoice, Customer, Phone, Table..." style="font-size: 0.74rem; height: 30px;" oninput="onDrawerSearchInput(this.value)" autocomplete="off">
+                    <button type="button" class="btn btn-sm btn-light border border-start-0 text-muted px-2 d-none" id="roSearchClearBtn" onclick="clearDrawerSearch()" style="font-size: 0.72rem; height: 30px;" title="Clear Search">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Orders List -->
+            <div class="ro-drawer-body" id="runningOrdersListContainer" style="max-height: 58vh; min-height: 180px;">
+                <div class="text-center py-5 text-muted">
+                    <div class="spinner-border text-primary spinner-border-sm" role="status"></div>
+                    <p class="mt-2 small mb-0">Loading active orders...</p>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="ro-drawer-footer">
+                <div class="d-flex align-items-center gap-1">
+                    <span class="text-muted" style="font-size: 0.72rem;">Total:</span>
+                    <span class="fw-bold text-dark fs-6" id="drawerFooterTotal">Rs. {{ number_format($runningOrders->sum('total_bill_amount')) }}</span>
+                </div>
+                <a href="{{ route('restaurant.running_orders') }}" class="btn btn-xs btn-outline-dark fw-bold px-2 py-1 text-decoration-none" style="font-size: 0.72rem; border-radius: 6px;">
+                    <i class="fas fa-external-link-alt me-1"></i> Full Page &raquo;
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================
+     POS RETURN / REFUND MODAL (SEARCH BILL & RETURN ITEM)
+     ========================================================= -->
+<div class="modal fade" id="posReturnModal" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+            <div class="pos-return-header">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fas fa-rotate-left"></i>
+                    <span class="fw-bold fs-6">Return Item / Refund</span>
+                    <span class="pos-return-header-badge">POS Return</span>
+                </div>
+                <button type="button" class="btn btn-xs ro-header-btn" data-dismiss="modal" data-bs-dismiss="modal" onclick="$('#posReturnModal').modal('hide')" title="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="modal-body p-3" style="background:#f8fafc;">
+                <!-- Step 1: Search Bill -->
+                <div id="posReturnSearchSection">
+                    <label class="form-label small fw-bold text-dark mb-1">Search Bill by Invoice / Slip Number</label>
+                    <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text bg-white"><i class="fas fa-receipt text-muted"></i></span>
+                        <input type="text" class="form-control form-control-sm fw-semibold" id="posReturnSearchInput"
+                            placeholder="e.g. INV-0001, Token No, Table No or Customer Phone"
+                            autocomplete="off"
+                            oninput="onPosReturnSearchInput()"
+                            onkeydown="if(event.key==='Enter'){event.preventDefault();searchPosReturnBills();}">
+                        <button type="button" class="btn btn-danger fw-bold px-3" id="btnPosReturnSearch" onclick="searchPosReturnBills()">
+                            <i class="fas fa-search me-1"></i> Search
+                        </button>
+                    </div>
+                    <div class="small text-muted mb-2" style="font-size:0.72rem;">
+                        <i class="fas fa-info-circle me-1"></i> Invoice / slip number likh kar completed bill search karein, phir us bill se item return karein.
+                    </div>
+                    <div id="posReturnSearchResults" class="pos-return-results">
+                        <div class="text-center text-muted py-4">
+                            <i class="fas fa-search fs-3 mb-2 d-block" style="opacity:.35;"></i>
+                            <div class="small">Search bill by invoice / slip number to start a return.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Bill & Items -->
+                <div id="posReturnBillSection" class="d-none">
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="backToPosReturnSearch()">
+                            <i class="fas fa-arrow-left me-1"></i> Back to Search
+                        </button>
+                        <span class="badge bg-danger">Return Items</span>
+                    </div>
+                    <div id="posReturnBillSummary" class="pos-return-bill-card mb-2"></div>
+                    <div class="table-responsive pos-return-items-wrap mb-2">
+                        <table class="table table-sm align-middle mb-0 pos-return-table">
+                            <thead>
+                                <tr>
+                                    <th>Item</th>
+                                    <th class="text-center">Sold</th>
+                                    <th class="text-center">Returned</th>
+                                    <th class="text-center">Returnable</th>
+                                    <th class="text-end">Net Price</th>
+                                    <th class="text-center" style="width:120px;">Return Qty</th>
+                                    <th class="text-end" style="width:100px;">Refund</th>
+                                </tr>
+                            </thead>
+                            <tbody id="posReturnItemsBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark mb-1">Return Reason</label>
+                            <input type="text" id="posReturnReason" class="form-control form-control-sm" placeholder="e.g. Wrong item, Damaged, Customer changed mind">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark mb-1">Refund Method (Optional)</label>
+                            <select id="posReturnRefundAccount" class="form-select form-select-sm">
+                                <option value="">No cash refund (Credit to customer ledger)</option>
+                                @foreach($accounts ?? [] as $acc)
+                                    <option value="{{ $acc->id }}">{{ $acc->title }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer bg-white border-top py-2 px-3 d-none" id="posReturnFooter">
+                <div class="me-auto text-start">
+                    <div class="small text-muted" style="font-size:0.68rem; line-height:1;">Total Refund</div>
+                    <div class="fw-bold fs-5 text-danger" id="posReturnTotalDisplay">Rs. 0</div>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="$('#posReturnModal').modal('hide')">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm fw-bold px-3" id="btnSubmitPosReturn" onclick="submitPosReturn()">
+                    <i class="fas fa-rotate-left me-1"></i> Process Return
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- QUICK ADD RIDER MODAL -->
@@ -3085,6 +3423,8 @@
     const productDeals = @json(($productDeals ?? collect())->keyBy('id'));
     let currentModalProduct = null;
     let highlightedIndex = 0;
+    let activeCategoryFilter = 'all';
+    let activeDepartmentFilter = 'all';
     let activeMobileView = 'menu';
 
     // Mobile View Switcher (Native App Feel)
@@ -3438,17 +3778,45 @@
         selectFloorTable(customName, 'Custom');
     }
 
+    // Apply Category + Department + Search filters together (items stay inside own section)
+    function applyMenuFilters() {
+        let catId = String(activeCategoryFilter);
+        let deptId = String(activeDepartmentFilter);
+        let q = parseSearchInput($('#menuSearchInput').val()).query;
+
+        $('.product-food-card').each(function() {
+            let $card = $(this);
+            let cardCat = String($card.attr('data-category') || '');
+            let cardDept = String($card.attr('data-department') || '');
+            let name = String($card.data('name') || '');
+            let sku = String($card.data('sku') || '');
+
+            let matchCategory = (catId === 'all' || cardCat === catId);
+            let matchDepartment = (deptId === 'all' || cardDept === deptId);
+            let matchSearch = (!q || name.includes(q) || sku.includes(q));
+
+            $card.toggle(matchCategory && matchDepartment && matchSearch);
+        });
+
+        highlightFirstVisible();
+    }
+
     // Category Filter
     function filterCategory(catId, btn) {
         $('.category-chip').removeClass('active');
         $(btn).addClass('active');
-        if (catId === 'all') {
-            $('.product-food-card').show();
-        } else {
-            $('.product-food-card').hide();
-            $(`.product-food-card[data-category="${catId}"]`).show();
-        }
-        highlightFirstVisible();
+        activeCategoryFilter = catId;
+        highlightedIndex = 0;
+        applyMenuFilters();
+    }
+
+    // Department Filter (bottom section)
+    function filterDepartment(deptId, btn) {
+        $('.department-chip').removeClass('active');
+        $(btn).addClass('active');
+        activeDepartmentFilter = deptId;
+        highlightedIndex = 0;
+        applyMenuFilters();
     }
 
     // Highlight First Visible Card for Arrow/Enter Navigation
@@ -3483,24 +3851,8 @@
 
     // Search Filter with instant Enter-Enter support
     $('#menuSearchInput').on('input', function() {
-        let parsed = parseSearchInput($(this).val());
-        let q = parsed.query;
         highlightedIndex = 0;
-        if (!q) {
-            $('.product-food-card').show();
-            highlightFirstVisible();
-            return;
-        }
-        $('.product-food-card').each(function() {
-            let name = String($(this).data('name') || '');
-            let sku = String($(this).data('sku') || '');
-            if (name.includes(q) || sku.includes(q)) {
-                $(this).show();
-            } else {
-                $(this).hide();
-            }
-        });
-        highlightFirstVisible();
+        applyMenuFilters();
     });
 
     // Enter & Arrow Key Navigation on Search Input
@@ -3538,9 +3890,8 @@
                     } else if (item) {
                         addToCart(item, parsed.qty);
                         $('#menuSearchInput').val('');
-                        $('.product-food-card').show();
                         highlightedIndex = 0;
-                        highlightFirstVisible();
+                        applyMenuFilters();
                     }
                 }
             } else if (raw.length === 0) {
@@ -3604,7 +3955,7 @@
         }
 
         // Allow modal handlers to deal with keys if modals are open
-        if ($('#settlementModal').hasClass('show') || $('#variantsModal').hasClass('show') || $('#quickRiderModal').hasClass('show') || $('#runningOrdersModal').hasClass('show') || $('#tablePickerModal').hasClass('show')) {
+        if ($('#settlementModal').hasClass('show') || $('#variantsModal').hasClass('show') || $('#quickRiderModal').hasClass('show') || $('#runningOrdersModal').hasClass('show') || $('#posReturnModal').hasClass('show') || $('#tablePickerModal').hasClass('show')) {
             if (e.key === 'Escape') {
                 $('.modal').modal('hide');
                 setTimeout(() => { $('#menuSearchInput').focus(); }, 100);
@@ -3659,8 +4010,8 @@
         else if (e.key === 'Escape') {
             if ($('#menuSearchInput').val().length > 0) {
                 $('#menuSearchInput').val('');
-                $('.product-food-card').show();
-                highlightFirstVisible();
+                highlightedIndex = 0;
+                applyMenuFilters();
             } else if (cart.length > 0) {
                 resetCart();
             }
@@ -4022,9 +4373,8 @@
         renderCart();
         $('#variantsModal').modal('hide');
 
-        $('.product-food-card').show();
         highlightedIndex = 0;
-        highlightFirstVisible();
+        applyMenuFilters();
     }
 
     // Add Standard Product to Cart
@@ -4895,41 +5245,23 @@
         renderDrawerCards();
     }
 
-    // Toggle Active Running Orders Sidebar (Desktop collapse/expand or Mobile offcanvas)
+    // Toggle Active Running Orders Modal (from top button / mobile bottom bar)
     function toggleRunningOrdersSidebar() {
-        if ($(window).width() >= 992) {
-            $('#runningOrdersDrawer').toggleClass('ro-collapsed');
-            if (!$('#runningOrdersDrawer').hasClass('ro-collapsed')) {
-                refreshActiveOrders();
-            }
-        } else {
-            if ($('#runningOrdersDrawer').hasClass('active')) {
-                closeRunningOrdersDrawer();
-            } else {
-                openRunningOrdersModal();
-            }
-        }
+        openRunningOrdersModal();
     }
 
-    // Open Active Running Orders (Desktop expands docked panel, Mobile slides in drawer)
+    // Open Active Running Orders Modal
     function openRunningOrdersModal() {
-        refreshActiveOrders();
-        if ($(window).width() >= 992) {
-            $('#runningOrdersDrawer').removeClass('ro-collapsed');
-        } else {
-            $('#runningOrdersBackdrop').addClass('active');
-            $('#runningOrdersDrawer').addClass('active');
+        if (drawerOrdersCache && drawerOrdersCache.length > 0) {
+            renderDrawerCards();
         }
+        refreshActiveOrders();
+        $('#runningOrdersModal').modal('show');
     }
 
-    // Close Active Running Orders
+    // Close Active Running Orders Modal
     function closeRunningOrdersDrawer() {
-        if ($(window).width() >= 992) {
-            $('#runningOrdersDrawer').addClass('ro-collapsed');
-        } else {
-            $('#runningOrdersBackdrop').removeClass('active');
-            $('#runningOrdersDrawer').removeClass('active');
-        }
+        $('#runningOrdersModal').modal('hide');
     }
 
     // Filter cards inside drawer
@@ -5461,7 +5793,7 @@
 
         $.get(`{{ url('restaurant/order') }}/${id}`, function(res) {
             Swal.close();
-            if ($(window).width() < 992) {
+            if ($('#runningOrdersModal').hasClass('show')) {
                 closeRunningOrdersDrawer();
             }
 
@@ -5579,6 +5911,384 @@
         });
     }
 
+    // =========================================================
+    // POS RETURN / REFUND MODAL
+    // =========================================================
+    const posReturnSearchUrl = @json(route('restaurant.pos.return.search'));
+    const posReturnSaleUrlBase = @json(url('/restaurant/pos/return/sale'));
+    const posReturnStoreUrl = @json(route('restaurant.pos.return.store'));
+    const posReturnCsrf = @json(csrf_token());
+    let posReturnBill = null;
+    let posReturnItems = [];
+    let posReturnSearchTimer = null;
+
+    function posReturnEsc(val) {
+        return $('<div>').text(val === null || val === undefined ? '' : String(val)).html();
+    }
+
+    function posReturnMoney(val) {
+        let num = parseFloat(val);
+        if (isNaN(num)) num = 0;
+        return 'Rs. ' + num.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function posReturnOrderLabel(o) {
+        if (!o) return '';
+        if (o.order_type === 'dine_in') return 'Dine-In' + (o.table_no ? ' • Table ' + o.table_no : '');
+        if (o.order_type === 'takeaway') return 'Takeaway' + (o.token_no ? ' • Token #' + o.token_no : '');
+        if (o.order_type === 'delivery') return 'Delivery';
+        return o.order_type || 'Order';
+    }
+
+    function openPosReturnModal() {
+        resetPosReturnModal();
+        $('#posReturnModal').modal('show');
+        setTimeout(function() {
+            $('#posReturnSearchInput').focus();
+        }, 300);
+    }
+
+    function resetPosReturnModal() {
+        posReturnBill = null;
+        posReturnItems = [];
+        clearTimeout(posReturnSearchTimer);
+        $('#posReturnSearchInput').val('');
+        $('#posReturnSearchResults').html(
+            '<div class="text-center text-muted py-4">' +
+                '<i class="fas fa-search fs-3 mb-2 d-block" style="opacity:.35;"></i>' +
+                '<div class="small">Search bill by invoice / slip number to start a return.</div>' +
+            '</div>'
+        );
+        $('#posReturnSearchSection').removeClass('d-none');
+        $('#posReturnBillSection').addClass('d-none');
+        $('#posReturnFooter').addClass('d-none');
+        $('#posReturnReason').val('');
+        $('#posReturnRefundAccount').val('');
+        $('#posReturnTotalDisplay').text('Rs. 0');
+        $('#posReturnItemsBody').empty();
+        $('#posReturnBillSummary').empty();
+        $('#btnSubmitPosReturn').prop('disabled', false);
+    }
+
+    function onPosReturnSearchInput() {
+        clearTimeout(posReturnSearchTimer);
+        let q = ($('#posReturnSearchInput').val() || '').trim();
+        if (q.length < 1) return;
+        posReturnSearchTimer = setTimeout(function() {
+            searchPosReturnBills();
+        }, 350);
+    }
+
+    function searchPosReturnBills() {
+        clearTimeout(posReturnSearchTimer);
+        let q = ($('#posReturnSearchInput').val() || '').trim();
+        if (!q) {
+            Swal.fire('Enter Invoice / Slip', 'Bill search ke liye invoice ya slip number likhein.', 'warning');
+            $('#posReturnSearchInput').focus();
+            return;
+        }
+        let $box = $('#posReturnSearchResults');
+        $box.html(
+            '<div class="text-center text-muted py-4">' +
+                '<span class="spinner-border spinner-border-sm text-danger" role="status"></span>' +
+                '<div class="small mt-2">Searching bills...</div>' +
+            '</div>'
+        );
+        $.ajax({
+            url: posReturnSearchUrl,
+            method: 'GET',
+            data: { q: q },
+            dataType: 'json'
+        }).done(function(res) {
+            if (!res || !res.success) {
+                $box.html('<div class="text-center text-danger py-4 small">Could not search bills. Please try again.</div>');
+                return;
+            }
+            renderPosReturnSearchResults(res.bills || []);
+        }).fail(function(xhr) {
+            let msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not search bills. Please try again.';
+            $box.html('<div class="text-center text-danger py-4 small">' + posReturnEsc(msg) + '</div>');
+        });
+    }
+
+    function renderPosReturnSearchResults(bills) {
+        let $box = $('#posReturnSearchResults');
+        if (!bills || bills.length === 0) {
+            $box.html(
+                '<div class="text-center text-muted py-4">' +
+                    '<i class="fas fa-receipt fs-2 mb-2 d-block" style="opacity:.35;"></i>' +
+                    '<div class="fw-bold text-dark">No bill found</div>' +
+                    '<div class="small">Invoice / slip number check karein ya koi aur keyword try karein.</div>' +
+                '</div>'
+            );
+            return;
+        }
+        let html = '';
+        bills.forEach(function(b) {
+            let label = posReturnOrderLabel(b);
+            let custBits = posReturnEsc(b.customer_name || 'Walk-in');
+            if (b.customer_phone) custBits += ' • ' + posReturnEsc(b.customer_phone);
+            html +=
+                '<button type="button" class="pos-return-result-item w-100 text-start" onclick="loadPosReturnBill(' + parseInt(b.id, 10) + ')">' +
+                    '<div class="d-flex justify-content-between align-items-start gap-2">' +
+                        '<div>' +
+                            '<div class="fw-bold text-dark">#' + posReturnEsc(b.invoice_no) + '</div>' +
+                            '<div class="small text-muted" style="font-size:0.7rem;">' + posReturnEsc(b.date) + '</div>' +
+                        '</div>' +
+                        '<div class="text-end">' +
+                            '<div class="fw-bold text-danger">' + posReturnMoney(b.total) + '</div>' +
+                            '<span class="badge bg-light text-dark border" style="font-size:0.66rem;">' + posReturnEsc(label) + '</span>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div class="small text-muted mt-1" style="font-size:0.72rem;">' +
+                        '<i class="far fa-user me-1"></i>' + custBits +
+                    '</div>' +
+                    (b.items_summary ? '<div class="small text-secondary mt-1 text-truncate" style="font-size:0.7rem;">' + posReturnEsc(b.items_summary) + '</div>' : '') +
+                    '<div class="mt-1"><span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.66rem;"><i class="fas fa-rotate-left me-1"></i>Select to Return</span></div>' +
+                '</button>';
+        });
+        $box.html(html);
+    }
+
+    function loadPosReturnBill(id) {
+        Swal.fire({
+            title: 'Loading Bill...',
+            allowOutsideClick: false,
+            didOpen: function() { Swal.showLoading(); }
+        });
+        $.ajax({
+            url: posReturnSaleUrlBase + '/' + id,
+            method: 'GET',
+            dataType: 'json'
+        }).done(function(res) {
+            Swal.close();
+            if (!res || !res.success) {
+                Swal.fire('Error', (res && res.message) ? res.message : 'Could not load bill.', 'error');
+                return;
+            }
+            posReturnBill = res.sale || null;
+            posReturnItems = res.items || [];
+            renderPosReturnBill();
+        }).fail(function(xhr) {
+            Swal.close();
+            let msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not load bill.';
+            Swal.fire('Error', msg, 'error');
+        });
+    }
+
+    function renderPosReturnBill() {
+        if (!posReturnBill) return;
+        let s = posReturnBill;
+
+        let summary =
+            '<div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">' +
+                '<div>' +
+                    '<div class="fw-bold text-dark fs-6">Invoice #' + posReturnEsc(s.invoice_no) + '</div>' +
+                    '<div class="small text-muted" style="font-size:0.72rem;">' + posReturnEsc(s.date) + '</div>' +
+                    '<div class="small mt-1" style="font-size:0.75rem;"><i class="far fa-user me-1"></i>' + posReturnEsc(s.customer_name || 'Walk-in') +
+                        (s.customer_phone ? ' • ' + posReturnEsc(s.customer_phone) : '') + '</div>' +
+                '</div>' +
+                '<div class="text-end">' +
+                    '<span class="badge bg-danger mb-1">' + posReturnEsc(posReturnOrderLabel(s)) + '</span>' +
+                    '<div class="small text-muted" style="font-size:0.72rem;">Bill Total</div>' +
+                    '<div class="fw-bold text-dark">' + posReturnMoney(s.total) + '</div>' +
+                '</div>' +
+            '</div>';
+        $('#posReturnBillSummary').html(summary);
+
+        let html = '';
+        if (!posReturnItems || posReturnItems.length === 0) {
+            html = '<tr><td colspan="7" class="text-center text-muted py-4">Is bill mein koi returnable item nahi hai.</td></tr>';
+        } else {
+            posReturnItems.forEach(function(it, idx) {
+                let sold = parseFloat(it.qty) || 0;
+                let returned = parseFloat(it.returned_qty) || 0;
+                let max = parseFloat(it.max_returnable) || 0;
+                let price = parseFloat(it.price) || 0;
+                let disabled = max <= 0;
+                let rowClass = disabled ? ' class="pos-return-item-row-disabled"' : '';
+                let nameHtml = '<span class="fw-semibold text-dark">' + posReturnEsc(it.name) + '</span>';
+                if (it.variant) nameHtml += ' <span class="text-muted small">(' + posReturnEsc(it.variant) + ')</span>';
+                if (it.is_deal) nameHtml += ' <span class="badge bg-warning text-dark" style="font-size:0.62rem;">Deal</span>';
+
+                let actionHtml = '';
+                if (disabled) {
+                    actionHtml = '<span class="badge bg-secondary" style="font-size:0.62rem;">' + ((sold > 0 && returned >= sold) ? 'Fully Returned' : 'Not Returnable') + '</span>';
+                } else {
+                    actionHtml =
+                        '<input type="number" class="form-control form-control-sm pos-return-qty-input" data-index="' + idx + '" min="0" max="' + max + '" step="any" value="0" oninput="onPosReturnQtyInput(this)">' +
+                        '<div class="text-center mt-1">' +
+                            '<button type="button" class="btn btn-link btn-sm p-0 fw-bold text-danger" style="font-size:0.66rem;" onclick="setPosReturnQtyMax(' + idx + ')">Return Max (' + max + ')</button>' +
+                        '</div>';
+                }
+
+                html +=
+                    '<tr' + rowClass + '>' +
+                        '<td>' + nameHtml + '</td>' +
+                        '<td class="text-center">' + sold + '</td>' +
+                        '<td class="text-center text-danger">' + returned + '</td>' +
+                        '<td class="text-center fw-bold">' + max + '</td>' +
+                        '<td class="text-end">' + posReturnMoney(price) + '</td>' +
+                        '<td class="text-center">' + actionHtml + '</td>' +
+                        '<td class="text-end fw-bold text-danger" id="posReturnLineRefund_' + idx + '">Rs. 0</td>' +
+                    '</tr>';
+            });
+        }
+        $('#posReturnItemsBody').html(html);
+        $('#posReturnSearchSection').addClass('d-none');
+        $('#posReturnBillSection').removeClass('d-none');
+        $('#posReturnFooter').removeClass('d-none');
+        updatePosReturnTotals();
+    }
+
+    function onPosReturnQtyInput(el) {
+        let $el = $(el);
+        let idx = parseInt($el.data('index'), 10);
+        let item = posReturnItems[idx];
+        if (!item) return;
+        let max = parseFloat(item.max_returnable) || 0;
+        let val = parseFloat($el.val());
+        if (isNaN(val) || val < 0) val = 0;
+        if (val > max) {
+            val = max;
+            $el.val(max);
+        }
+        let refund = Math.round((((parseFloat(item.price) || 0) * val) + Number.EPSILON) * 100) / 100;
+        $('#posReturnLineRefund_' + idx).text(posReturnMoney(refund));
+        updatePosReturnTotals();
+    }
+
+    function setPosReturnQtyMax(idx) {
+        let item = posReturnItems[idx];
+        if (!item) return;
+        let $input = $('#posReturnItemsBody .pos-return-qty-input[data-index="' + idx + '"]');
+        $input.val(parseFloat(item.max_returnable) || 0);
+        onPosReturnQtyInput($input[0]);
+    }
+
+    function updatePosReturnTotals() {
+        let total = 0;
+        $('#posReturnItemsBody .pos-return-qty-input').each(function() {
+            let idx = parseInt($(this).data('index'), 10);
+            let item = posReturnItems[idx];
+            if (!item) return;
+            let qty = parseFloat($(this).val()) || 0;
+            if (qty <= 0) return;
+            let max = parseFloat(item.max_returnable) || 0;
+            if (qty > max) qty = max;
+            total += (parseFloat(item.price) || 0) * qty;
+        });
+        total = Math.round((total + Number.EPSILON) * 100) / 100;
+        $('#posReturnTotalDisplay').text(posReturnMoney(total));
+        return total;
+    }
+
+    function backToPosReturnSearch() {
+        posReturnBill = null;
+        $('#posReturnBillSection').addClass('d-none');
+        $('#posReturnFooter').addClass('d-none');
+        $('#posReturnSearchSection').removeClass('d-none');
+        setTimeout(function() { $('#posReturnSearchInput').focus(); }, 150);
+    }
+
+    function submitPosReturn() {
+        if (!posReturnBill) return;
+
+        let selected = [];
+        $('#posReturnItemsBody .pos-return-qty-input').each(function() {
+            let idx = parseInt($(this).data('index'), 10);
+            let item = posReturnItems[idx];
+            if (!item) return;
+            let qty = parseFloat($(this).val()) || 0;
+            let max = parseFloat(item.max_returnable) || 0;
+            if (qty <= 0) return;
+            if (qty > max) qty = max;
+            qty = Math.round(qty * 100) / 100;
+            if (qty > 0) selected.push({ item: item, qty: qty });
+        });
+
+        if (selected.length === 0) {
+            Swal.fire('Select Item', 'Kam az kam ek item ki return quantity enter karein.', 'warning');
+            return;
+        }
+
+        let fd = new FormData();
+        fd.append('_token', posReturnCsrf);
+        fd.append('sale_id', posReturnBill.id);
+        fd.append('customer_id', posReturnBill.customer_id || '');
+        fd.append('warehouse_id', posReturnBill.warehouse_id || 1);
+        fd.append('return_date', posReturnBill.return_date || new Date().toISOString().slice(0, 10));
+        fd.append('return_reason', ($('#posReturnReason').val() || '').trim());
+        fd.append('extra_discount', '0');
+
+        let estimatedNet = 0;
+        selected.forEach(function(row, i) {
+            let it = row.item;
+            let qty = row.qty;
+            let price = parseFloat(it.price) || 0;
+            estimatedNet += price * qty;
+            fd.append('product_id[' + i + ']', (it.product_id !== null && it.product_id !== undefined) ? it.product_id : '');
+            fd.append('deal_id[' + i + ']', (it.deal_id !== null && it.deal_id !== undefined) ? it.deal_id : '');
+            fd.append('color[' + i + ']', it.color !== null && it.color !== undefined ? it.color : '');
+            fd.append('qty[' + i + ']', qty);
+            fd.append('price[' + i + ']', price);
+            fd.append('item_disc[' + i + ']', 0);
+        });
+        estimatedNet = Math.round((estimatedNet + Number.EPSILON) * 100) / 100;
+
+        let refundAccount = $('#posReturnRefundAccount').val();
+        if (refundAccount) {
+            fd.append('payment_account_id[0]', refundAccount);
+            // Round down to 2 decimals so a floating-point cent never exceeds server net amount.
+            fd.append('payment_amount[0]', Math.floor((estimatedNet * 100) + 1e-6) / 100);
+        }
+
+        let $btn = $('#btnSubmitPosReturn');
+        let originalHtml = $btn.html();
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Processing...');
+
+        $.ajax({
+            url: posReturnStoreUrl,
+            method: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        }).done(function(res) {
+            $btn.prop('disabled', false).html(originalHtml);
+            if (!res || res.status !== 'success') {
+                Swal.fire('Error', (res && res.message) ? res.message : 'Return could not be processed.', 'error');
+                return;
+            }
+            Swal.fire({
+                icon: 'success',
+                title: 'Return Processed',
+                html: 'Return <b>#' + posReturnEsc(res.return_invoice || '') + '</b> save ho gaya.<br>Refund: <b>' + posReturnMoney(res.net_amount) + '</b>',
+                confirmButtonColor: '#dc2626'
+            }).then(function() {
+                $('#posReturnModal').modal('hide');
+                if (typeof refreshActiveOrders === 'function') refreshActiveOrders();
+            });
+        }).fail(function(xhr) {
+            $btn.prop('disabled', false).html(originalHtml);
+            let msg = 'Return could not be processed.';
+            if (xhr.responseJSON) {
+                if (xhr.responseJSON.message) msg = xhr.responseJSON.message;
+                if (xhr.responseJSON.errors) {
+                    let keys = Object.keys(xhr.responseJSON.errors);
+                    if (keys.length > 0 && xhr.responseJSON.errors[keys[0]].length > 0) {
+                        msg = xhr.responseJSON.errors[keys[0]][0];
+                    }
+                }
+            }
+            Swal.fire('Error', msg, 'error');
+        });
+    }
+
     // Initialize on page load
     $(document).ready(function() {
         // Init Select2 on customer dropdown
@@ -5609,7 +6319,7 @@
             loadRunningOrder(recallId);
         }
 
-        // Immediately load Running Orders into docked sidebar
+        // Immediately load Running Orders cache for top button count
         refreshActiveOrders();
 
         // Periodic poll for active tables/orders

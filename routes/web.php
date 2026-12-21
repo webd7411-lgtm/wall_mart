@@ -336,6 +336,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/restaurant/online-orders/api/stats', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'getStatsJson'])->name('restaurant.online_orders.stats');
 
     Route::get('/restaurant/pos', [\App\Http\Controllers\RestaurantController::class, 'pos'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos');
+    Route::get('/restaurant/pos/return/search', [\App\Http\Controllers\RestaurantController::class, 'searchReturnBills'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.search');
+    Route::get('/restaurant/pos/return/sale/{id}', [\App\Http\Controllers\RestaurantController::class, 'returnBillDetails'])->whereNumber('id')->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.sale');
+    Route::post('/restaurant/pos/return/store', [\App\Http\Controllers\SaleReturnController::class, 'processSaleReturn'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.store');
     Route::get('/restaurant/lookup-customer', [\App\Http\Controllers\RestaurantController::class, 'lookupCustomerByPhone'])->name('restaurant.lookup_customer');
     Route::get('/restaurant/running-orders', [\App\Http\Controllers\RestaurantController::class, 'runningOrdersIndex'])->middleware('permission:restaurant.pos.view|sales.view')->name('restaurant.running_orders');
     Route::get('/restaurant/active-orders', [\App\Http\Controllers\RestaurantController::class, 'activeOrders'])->middleware('permission:restaurant.kds.view|sales.view|sales.view_own')->name('restaurant.active_orders');

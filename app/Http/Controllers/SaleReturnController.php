@@ -33,11 +33,23 @@ class SaleReturnController extends Controller
             $q->whereIn('name', ['Cash', 'Bank']);
         })->where('status', 1)->orderBy('title')->get();
         
-        // Calculate already returned quantities
-        $pastReturns = SaleReturn::where('sale_id', $id)
+        $returnedQtyMap = $this->prepareReturnableSaleItems($sale);
+
+        return view('admin_panel.sale.sale_return.create', compact('sale', 'accounts', 'returnedQtyMap'));
+    }
+
+    /**
+     * Calculate already-returned quantities and decorate each sale item with
+     * returnable quantity/pricing data. Returns the returned-qty map.
+     */
+    public function prepareReturnableSaleItems(Sale $sale): array
+    {
+        $sale->loadMissing(['items.product.brand']);
+
+        $pastReturns = SaleReturn::where('sale_id', $sale->id)
             ->with('items')
             ->get();
-        
+
         $returnedQtyMap = [];
         foreach ($pastReturns as $sr) {
             foreach ($sr->items as $srItem) {
@@ -54,14 +66,15 @@ class SaleReturnController extends Controller
                 $returnedQtyMap[$key] += $srItem->qty;
             }
         }
-        
+
         // Format sale items with complete product data
         $sale->items->each(function ($item) use ($returnedQtyMap) {
             $product = $item->product;
             $isDeal = !empty($item->deal_id) || (!empty($item->deal_items) && empty($item->product_id));
 
             if ($isDeal) {
-                $key = 'DEAL_' . $item->deal_id;
+                $dealId = (int) ($item->deal_id ?? 0);
+                $key = 'DEAL_' . $dealId;
             } elseif ($item->is_manual) {
                 $key = 'MANUAL_' . strtolower(trim($item->product_name));
             } else {
@@ -130,21 +143,21 @@ class SaleReturnController extends Controller
                 $item->is_deal = 0;
                 $item->deal_id = null;
             }
-            
+
             // Quantity calculations
             $item->qty = $item->total_pieces ?? $item->qty ?? 0;
             $item->original_qty = $item->qty;
             $item->returned_qty = $alreadyReturned;
             $item->max_returnable = max(0, $item->qty - $alreadyReturned);
-            
+
             // Pricing: use actual sale price (price_per_piece from POS/Sale), not product master price
-            $item->price = (!empty($item->price_per_piece) && $item->price_per_piece > 0) 
-                ? $item->price_per_piece 
+            $item->price = (!empty($item->price_per_piece) && $item->price_per_piece > 0)
+                ? $item->price_per_piece
                 : ($item->price ?? $item->per_price ?? 0);
             $item->discount = $item->discount ?? $item->per_discount ?? 0;
         });
-        
-        return view('admin_panel.sale.sale_return.create', compact('sale', 'accounts', 'returnedQtyMap'));
+
+        return $returnedQtyMap;
     }
 
     /**
@@ -510,10 +523,28 @@ class SaleReturnController extends Controller
 
             DB::commit();
 
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => 'success',
+                    'message' => 'Sale return processed successfully.',
+                    'return_id' => $return->id,
+                    'return_invoice' => $return->return_invoice,
+                    'net_amount' => (float) $return->net_amount,
+                ]);
+            }
+
             return redirect()->route('sale.return.index')->with('success', 'Sale return processed successfully.');
 
         } catch (\Exception $e) {
             DB::rollBack();
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Error processing return: ' . $e->getMessage(),
+                ], 422);
+            }
+
             return back()->with('error', 'Error processing return: ' . $e->getMessage());
         }
     }

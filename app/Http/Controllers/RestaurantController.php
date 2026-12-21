@@ -102,6 +102,7 @@ class RestaurantController extends Controller
                 'id' => $p->id,
                 'name' => $p->item_name,
                 'category_id' => $p->category_id,
+                'department_id' => $p->department_id,
                 'category_name' => optional($p->category_relation)->name ?? 'General',
                 'sku' => $p->item_code ?? '',
                 'price' => (float) ($p->sale_price_per_piece > 0 ? $p->sale_price_per_piece : ($p->wholesale_price ?? 0)),
@@ -263,9 +264,18 @@ class RestaurantController extends Controller
             ->filter()
             ->values();
 
+        // Product Departments that have active menu items in this branch
+        $departments = \App\Models\ProductDepartment::whereHas('products', function ($q) use ($activeBranchId) {
+            $q->where('is_active', true)->menuItems();
+            if ($activeBranchId) {
+                $q->where('branch_id', $activeBranchId);
+            }
+        })->orderBy('name')->get();
+
         return view('admin_panel.pos.restaurant_pos', compact(
             'branch',
             'categories',
+            'departments',
             'menuItems',
             'runningOrders',
             'accounts',
@@ -977,5 +987,157 @@ class RestaurantController extends Controller
         }
 
         return response()->json(['found' => false]);
+    }
+
+    /**
+     * Search completed restaurant bills for the POS Return modal.
+     */
+    public function searchReturnBills(Request $request)
+    {
+        $term = trim((string) $request->input('q', ''));
+        if ($term === '') {
+            return response()->json(['success' => true, 'bills' => []]);
+        }
+
+        $billsQuery = Sale::with(['customer_relation', 'items.product'])
+            ->whereIn('sale_status', ['posted', 'returned'])
+            ->where(function ($q) use ($term) {
+                $q->where('invoice_no', 'like', "%{$term}%")
+                    ->orWhere('table_no', 'like', "%{$term}%")
+                    ->orWhere('token_no', 'like', "%{$term}%")
+                    ->orWhere('walkin_name', 'like', "%{$term}%")
+                    ->orWhere('rider_name', 'like', "%{$term}%")
+                    ->orWhere('rider_phone', 'like', "%{$term}%")
+                    ->orWhereHas('customer_relation', function ($cq) use ($term) {
+                        $cq->where('customer_name', 'like', "%{$term}%")
+                            ->orWhere('mobile', 'like', "%{$term}%");
+                    });
+            });
+
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        if ($activeBranchId) {
+            $billsQuery->where('branch_id', $activeBranchId);
+        }
+
+        $bills = $billsQuery->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(25)
+            ->get()
+            ->map(function ($sale) {
+                $itemsSummary = $sale->items->map(function ($it) {
+                    $qty = (float) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty > 0 ? $it->qty : 1));
+                    $qty = fmod($qty, 1.0) == 0.0 ? (int) $qty : $qty;
+                    $name = $it->product_name ?? ($it->product->item_name ?? 'Item');
+                    return "{$qty}x {$name}";
+                })->implode(', ');
+
+                $customerName = optional($sale->customer_relation)->customer_name
+                    ?: ($sale->walkin_name ?: ($sale->rider_name ?: 'Walk-in'));
+                $customerPhone = optional($sale->customer_relation)->mobile ?: ($sale->rider_phone ?: '');
+
+                return [
+                    'id' => $sale->id,
+                    'invoice_no' => $sale->invoice_no ?: ('#' . $sale->id),
+                    'date' => $sale->created_at ? $sale->created_at->format('d M Y, h:i A') : '',
+                    'order_type' => $sale->order_type ?: 'takeaway',
+                    'table_no' => $sale->table_no,
+                    'token_no' => $sale->token_no,
+                    'customer_name' => $customerName,
+                    'customer_phone' => $customerPhone,
+                    'total' => (float) ($sale->total_net ?: $sale->total_bill_amount ?: 0),
+                    'total_items' => (float) ($sale->total_items ?: $sale->items->count()),
+                    'items_summary' => $itemsSummary,
+                    'sale_status' => $sale->sale_status,
+                ];
+            });
+
+        return response()->json([
+            'success' => true,
+            'bills' => $bills,
+        ]);
+    }
+
+    /**
+     * Return a completed bill with returnable items for the POS Return modal.
+     */
+    public function returnBillDetails($id)
+    {
+        $sale = Sale::with(['items.product.brand', 'customer_relation'])->find($id);
+        if (! $sale) {
+            return response()->json(['success' => false, 'message' => 'Bill not found.'], 404);
+        }
+        if ($sale->sale_status === 'cancelled' || $sale->order_status === 'cancelled') {
+            return response()->json(['success' => false, 'message' => 'Cancelled bills cannot be returned.'], 422);
+        }
+
+        $returnController = app(\App\Http\Controllers\SaleReturnController::class);
+        $returnController->prepareReturnableSaleItems($sale);
+
+        $items = $sale->items->values()->map(function ($it) {
+            $isManual = (bool) ($it->is_manual && ! $it->deal_id);
+            $maxReturnable = $isManual ? 0.0 : (float) ($it->max_returnable ?? 0);
+            $variantBits = [];
+            if (! empty($it->size_val) && $it->size_val !== '-') {
+                $variantBits[] = $it->size_val;
+            }
+            if (! empty($it->color_val) && $it->color_val !== '-') {
+                $variantBits[] = $it->color_val;
+            }
+
+            $soldQty = (float) ($it->original_qty ?? 0);
+            $discountTotal = (float) ($it->discount_amount ?? 0);
+            $unitPrice = (float) ($it->price ?? 0);
+            if ($soldQty > 0 && $discountTotal > 0) {
+                // Refund only the net amount actually charged for the sold quantity.
+                $unitPrice = max(0, round((($unitPrice * $soldQty) - $discountTotal) / $soldQty, 2));
+            }
+
+            return [
+                'name' => $it->item_name ?: 'Item',
+                'variant' => implode(' / ', $variantBits),
+                'product_id' => $it->is_deal ? null : $it->product_id,
+                'deal_id' => $it->is_deal ? ($it->deal_id ?: null) : null,
+                'is_deal' => (bool) $it->is_deal,
+                'is_manual' => $isManual,
+                'color' => $it->color,
+                'qty' => $soldQty,
+                'returned_qty' => (float) ($it->returned_qty ?? 0),
+                'max_returnable' => $maxReturnable,
+                'price' => $unitPrice,
+                'discount_total' => 0,
+            ];
+        })->filter(function ($item) {
+            // Manual (non-catalogue) lines have no stock/product to return against.
+            return ! $item['is_manual'];
+        })->values();
+
+        $warehouseId = (int) (optional($sale->items->first())->warehouse_id ?: (auth()->user()->warehouse_id ?? 1));
+        if (! \App\Models\Warehouse::withoutBranch()->whereKey($warehouseId)->exists()) {
+            $warehouseId = (int) (\App\Models\Warehouse::withoutBranch()->orderBy('id')->value('id') ?: 1);
+        }
+
+        $customerName = optional($sale->customer_relation)->customer_name
+            ?: ($sale->walkin_name ?: ($sale->rider_name ?: 'Walk-in'));
+        $customerPhone = optional($sale->customer_relation)->mobile ?: ($sale->rider_phone ?: '');
+
+        return response()->json([
+            'success' => true,
+            'sale' => [
+                'id' => $sale->id,
+                'invoice_no' => $sale->invoice_no ?: ('#' . $sale->id),
+                'date' => $sale->created_at ? $sale->created_at->format('d M Y, h:i A') : '',
+                'order_type' => $sale->order_type ?: 'takeaway',
+                'table_no' => $sale->table_no,
+                'token_no' => $sale->token_no,
+                'customer_id' => $sale->customer_id,
+                'customer_name' => $customerName,
+                'customer_phone' => $customerPhone,
+                'total' => (float) ($sale->total_net ?: $sale->total_bill_amount ?: 0),
+                'warehouse_id' => $warehouseId,
+                'return_date' => now()->format('Y-m-d'),
+                'sale_status' => $sale->sale_status,
+            ],
+            'items' => $items,
+        ]);
     }
 }
