@@ -168,9 +168,9 @@ class RestaurantReportController extends Controller
             ],
             'sales-products' => [
                 'group' => 'Sales Reports', 'title' => 'By Products', 'icon' => 'fa-box-open',
-                'desc' => 'Product-wise sales quantity and amounts.',
+                'desc' => 'Product and variant/size-wise sales quantity and amounts.',
                 'columns' => [
-                    $c('code', 'Code'), $c('product', 'Product'),
+                    $c('code', 'Code'), $c('product', 'Product'), $c('variant', 'Variant / Size'),
                     $c('qty', 'Qty', 'right', true, true), $c('gross', 'Gross', 'right', true, true),
                     $c('discount', 'Discount', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
@@ -717,17 +717,64 @@ class RestaurantReportController extends Controller
 
     private function salesByProducts($from, $to, $branch): array
     {
-        return $this->rows(
-            $this->saleItemsBase($from, $to, $branch)
-                ->selectRaw("COALESCE(products.item_code, 'MANUAL') as code,
-                    COALESCE(products.item_name, sale_items.product_name, 'Manual Item') as product,
-                    COALESCE(SUM(sale_items.qty),0) as qty,
-                    COALESCE(SUM(sale_items.total + sale_items.discount_amount),0) as gross,
-                    COALESCE(SUM(sale_items.discount_amount),0) as discount,
-                    COALESCE(SUM(sale_items.total),0) as net")
-                ->groupBy('products.id', 'products.item_code', 'products.item_name', 'sale_items.product_name')
-                ->orderByDesc('net')
-        );
+        $hasVariantData = Schema::hasColumn('sale_items', 'variant_data');
+
+        $query = $this->saleItemsBase($from, $to, $branch)
+            ->selectRaw("COALESCE(products.item_code, 'MANUAL') as code,
+                COALESCE(products.item_name, sale_items.product_name, 'Manual Item') as product,
+                COALESCE(sale_items.qty, 0) as qty,
+                COALESCE(sale_items.total + sale_items.discount_amount, 0) as gross,
+                COALESCE(sale_items.discount_amount, 0) as discount,
+                COALESCE(sale_items.total, 0) as net" . ($hasVariantData ? ', sale_items.variant_data as variant_data' : ''));
+
+        $grouped = [];
+        foreach ($query->get() as $row) {
+            $variantLabel = $this->extractVariantLabel($hasVariantData ? ($row->variant_data ?? null) : null);
+            $key = strtolower((string) $row->code) . '|' . strtolower((string) $row->product) . '|' . strtolower($variantLabel);
+
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'code'     => (string) $row->code,
+                    'product'  => (string) $row->product,
+                    'variant'  => $variantLabel !== '' ? $variantLabel : '—',
+                    'qty'      => 0.0,
+                    'gross'    => 0.0,
+                    'discount' => 0.0,
+                    'net'      => 0.0,
+                ];
+            }
+
+            $grouped[$key]['qty']      += (float) $row->qty;
+            $grouped[$key]['gross']    += (float) $row->gross;
+            $grouped[$key]['discount'] += (float) $row->discount;
+            $grouped[$key]['net']      += (float) $row->net;
+        }
+
+        usort($grouped, fn ($a, $b) => $b['net'] <=> $a['net']);
+
+        return array_values($grouped);
+    }
+
+    /**
+     * Extract only the variant/size label from sale_items.variant_data.
+     * Flavour is intentionally excluded from grouping so quantities stay combined by size.
+     */
+    private function extractVariantLabel($variantData): string
+    {
+        if (empty($variantData)) {
+            return '';
+        }
+
+        $parsed = is_string($variantData) ? json_decode($variantData, true) : $variantData;
+        if (is_string($parsed)) {
+            $parsed = json_decode($parsed, true);
+        }
+
+        if (is_array($parsed)) {
+            return trim((string) ($parsed['size'] ?? $parsed['name'] ?? ''));
+        }
+
+        return is_string($variantData) ? trim($variantData) : '';
     }
 
     private function salesProductDetails($from, $to, $branch): array

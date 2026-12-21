@@ -53,11 +53,15 @@
         .kot-container {
             width: 100%;
             max-width: 76mm;
-            margin: 0 auto;
+            margin: 0 auto 16px auto;
             background: #fff;
             padding: 8px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.08);
             border: 1px solid #ddd;
+        }
+        .kot-page-break {
+            page-break-after: always;
+            break-after: page;
         }
 
         .kot-header {
@@ -212,15 +216,49 @@
         <button onclick="window.close()" class="btn btn-close">Close</button>
     </div>
 
-    <div class="kot-container">
-        @php
-            $branchId = $sale->branch_id ?? null;
-            $branchName = \App\Models\Branch::find($branchId)->name ?? \App\Models\Setting::get('company_name', 'Restaurant', $branchId);
-        @endphp
+    @php
+        $branchId = $sale->branch_id ?? null;
+        $branchName = \App\Models\Branch::find($branchId)->name ?? \App\Models\Setting::get('company_name', 'Restaurant', $branchId);
+
+        $deptMap = [];
+        $hasDepts = \Illuminate\Support\Facades\Schema::hasTable('product_departments');
+        if ($hasDepts) {
+            $deptMap = \Illuminate\Support\Facades\DB::table('product_departments')->pluck('name', 'id')->toArray();
+        }
+
+        $productDeptMap = [];
+        $prodIds = [];
+        foreach ($saleItems as $si) {
+            $pid = is_array($si) ? ($si['product_id'] ?? null) : ($si->product_id ?? null);
+            if ($pid) {
+                $prodIds[] = $pid;
+            }
+        }
+        if (!empty($prodIds)) {
+            $productDeptMap = \Illuminate\Support\Facades\DB::table('products')
+                ->whereIn('id', array_unique($prodIds))
+                ->pluck('department_id', 'id')
+                ->toArray();
+        }
+
+        $groupedKotItems = [];
+        foreach ($saleItems as $si) {
+            $pid = is_array($si) ? ($si['product_id'] ?? null) : ($si->product_id ?? null);
+            $deptId = $pid ? ($productDeptMap[$pid] ?? null) : null;
+            $deptName = ($deptId && isset($deptMap[$deptId])) ? strtoupper(trim($deptMap[$deptId])) : 'GENERAL';
+            $groupedKotItems[$deptName][] = $si;
+        }
+        $deptCount = count($groupedKotItems);
+        $deptIndex = 0;
+    @endphp
+
+    @foreach($groupedKotItems as $deptName => $deptItems)
+        @php $deptIndex++; @endphp
+        <div class="kot-container {{ $deptIndex < $deptCount ? 'kot-page-break' : '' }}">
 
         <div class="kot-header">
             <div class="restaurant-title">{{ $branchName }}</div>
-            <div class="kot-badge">KITCHEN TICKET (KOT)</div>
+            <div class="kot-badge">KOT - {{ $deptName }}</div>
         </div>
 
         <!-- Highlight Table or Token -->
@@ -268,7 +306,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($saleItems as $item)
+                @foreach($deptItems as $item)
                     @php
                         $isArr = is_array($item);
                         $qty = (int) ($isArr ? ($item['qty'] ?? $item['total_pieces'] ?? 1) : ($item->qty ?: ($item->total_pieces ?: 1)));
@@ -317,9 +355,10 @@
         @endif
 
         <div class="kot-footer">
-            <div>*** PLEASE PREPARE FRESH ***</div>
+            <div>*** {{ $deptName }} — PLEASE PREPARE FRESH ***</div>
         </div>
     </div>
+    @endforeach
 
     <script>
         window.addEventListener('load', function() {

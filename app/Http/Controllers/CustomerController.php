@@ -288,7 +288,20 @@ class CustomerController extends Controller
             ->orderBy('customer_name')
             ->get();
 
-        return view('admin_panel.customers.customer_payments', compact('payments', 'customers'));
+        $accounts = \App\Models\Account::where('status', 1)
+            ->where(function ($q) {
+                $q->where('type', 'cash')
+                    ->orWhere('type', 'bank')
+                    ->orWhere('title', 'like', '%cash%')
+                    ->orWhere('title', 'like', '%bank%')
+                    ->orWhere('title', 'like', '%easypaisa%')
+                    ->orWhere('title', 'like', '%jazzcash%');
+            })
+            ->whereNotIn('title', ['Accounts Payable', 'Accounts Receivable', 'General Expense', 'Sales Revenue'])
+            ->orderBy('title')
+            ->get();
+
+        return view('admin_panel.customers.customer_payments', compact('payments', 'customers', 'accounts'));
     }
 
     // Store a customer payment
@@ -296,78 +309,115 @@ class CustomerController extends Controller
     {
         $request->validate([
             'customer_id' => 'required|exists:customers,id',
-            'amount' => 'required|numeric|min:0',
-            'adjustment_type' => 'required|in:plus,minus',
-            'payment_method' => 'nullable|string',
+            'account_id' => 'required|exists:accounts,id',
+            'amount' => 'required|numeric|min:0.01',
             'payment_date' => 'required|date',
             'note' => 'nullable|string',
         ]);
 
         $userId = Auth::id();
         $branchId = session('active_branch_id') ?? (auth()->check() ? auth()->user()->branch_id : null);
+        $account = \App\Models\Account::findOrFail($request->account_id);
+        $amount = (float) $request->amount;
 
-        // Save the payment
-        CustomerPayment::create([
-            'customer_id' => $request->customer_id,
-            'admin_or_user_id' => $userId,
-            'branch_id' => $branchId,
-            'amount' => $request->amount,
-            'payment_method' => $request->payment_method,
-            'payment_date' => $request->payment_date,
-            'note' => $request->note,
-        ]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $userId, $branchId, $account, $amount) {
+            // Save the payment (store selected account title in payment_method for existing table display)
+            CustomerPayment::create([
+                'customer_id' => $request->customer_id,
+                'admin_or_user_id' => $userId,
+                'branch_id' => $branchId,
+                'amount' => $amount,
+                'payment_method' => $account->title,
+                'payment_date' => $request->payment_date,
+                'note' => $request->note,
+            ]);
 
-        // Get latest ledger record to calculate new balance
-        $latestLedger = CustomerLedger::where('customer_id', $request->customer_id)->latest()->first();
+            // Post Receipt Voucher so Cash/Bank account and Customer Receivable journal both update
+            try {
+                $balanceService = app(\App\Services\BalanceService::class);
+                $voucherService = app(\App\Services\VoucherService::class);
+                $arAccountId = $balanceService->getAccountsReceivableId();
+                $narration = 'Customer payment received' . ($request->note ? ': ' . $request->note : '');
 
-        // Default to opening balance if no ledger exists, or 0
-        // If no ledger exists, we assume previous balance is opening balance of customer?
-        // But checking 'customers' table again is safer.
-        $previousBalance = 0;
-        if ($latestLedger) {
-            $previousBalance = $latestLedger->closing_balance;
-        } else {
-            $cust = Customer::find($request->customer_id);
-            $previousBalance = $cust->opening_balance ?? 0;
-        }
-
-        // Calculate new balance
-        $newBalance = $request->adjustment_type === 'plus'
-            ? $previousBalance + $request->amount
-            : $previousBalance - $request->amount;
-
-        // Create NEW ledger record (Preserve History)
-        CustomerLedger::create([
-            'customer_id' => $request->customer_id,
-            'admin_or_user_id' => $userId,
-            'branch_id' => $branchId,
-            'previous_balance' => $previousBalance,
-            'opening_balance' => 0, // This is not an "opening" entry, so 0 or null
-            'closing_balance' => $newBalance,
-            'description' => 'Payment: '.($request->note ?? $request->payment_method),
-        ]);
-
-        // Update customer reminder: If they made a payment, set next reminder to +7 days
-        $cust = Customer::find($request->customer_id);
-        if ($cust) {
-            $updateData = [
-                'reminder_snoozed_at' => null // clear snooze
-            ];
-
-            if ($newBalance > 0) {
-                // Only auto-reschedule if they DON'T use a fixed weekly day
-                if (!$cust->reminder_day) {
-                    $updateData['payment_reminder_date'] = date('Y-m-d', strtotime('+7 days'));
-                }
-            } else {
-                // Clear dynamic date if balance settled
-                $updateData['payment_reminder_date'] = null;
+                $voucherService->createVoucher(
+                    [
+                        'voucher_type' => \App\Models\VoucherMaster::TYPE_RECEIPT,
+                        'date' => $request->payment_date,
+                        'status' => \App\Models\VoucherMaster::STATUS_POSTED,
+                        'payment_from' => 'Customer',
+                        'party_type' => Customer::class,
+                        'party_id' => $request->customer_id,
+                        'remarks' => $narration,
+                    ],
+                    [
+                        [
+                            'account_id' => $account->id,
+                            'debit' => $amount,
+                            'credit' => 0,
+                            'narration' => $narration,
+                        ],
+                        [
+                            'account_id' => $arAccountId,
+                            'debit' => 0,
+                            'credit' => $amount,
+                            'narration' => $narration,
+                        ],
+                    ],
+                    $userId
+                );
+            } catch (\Exception $e) {
+                \Illuminate\Support\Facades\Log::error('Customer Payment Voucher Error: ' . $e->getMessage());
             }
 
-            $cust->update($updateData);
-        }
+            // Get latest ledger record with row lock to calculate new balance
+            $latestLedger = CustomerLedger::where('customer_id', $request->customer_id)
+                ->lockForUpdate()
+                ->latest('id')
+                ->first();
 
-        return back()->with('success', 'Payment adjusted and ledger updated.');
+            $previousBalance = 0;
+            if ($latestLedger) {
+                $previousBalance = (float) $latestLedger->closing_balance;
+            } else {
+                $cust = Customer::find($request->customer_id);
+                $previousBalance = (float) ($cust->opening_balance ?? 0);
+            }
+
+            // Payment received always reduces customer udhar/balance
+            $newBalance = $previousBalance - $amount;
+
+            // Create NEW ledger record (Preserve History)
+            CustomerLedger::create([
+                'customer_id' => $request->customer_id,
+                'admin_or_user_id' => $userId,
+                'branch_id' => $branchId,
+                'previous_balance' => $previousBalance,
+                'opening_balance' => 0,
+                'closing_balance' => $newBalance,
+                'description' => 'Payment (' . $account->title . ')' . ($request->note ? ': ' . $request->note : ''),
+            ]);
+
+            // Update customer reminder & master previous_balance
+            $cust = Customer::whereKey($request->customer_id)->lockForUpdate()->first();
+            if ($cust) {
+                $updateData = [
+                    'reminder_snoozed_at' => null,
+                    'previous_balance' => $newBalance,
+                ];
+
+                if ($newBalance > 0) {
+                    if (!$cust->reminder_day) {
+                        $updateData['payment_reminder_date'] = date('Y-m-d', strtotime('+7 days'));
+                    }
+                } else {
+                    $updateData['payment_reminder_date'] = null;
+                }
+
+                $cust->update($updateData);
+            }
+        });
+
+        return back()->with('success', 'Payment received, account updated and ledger synced.');
     }
 
     public function snoozeReminder($id)

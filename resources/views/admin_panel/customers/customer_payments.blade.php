@@ -117,15 +117,6 @@
                         <input type="text" id="customer_balance" class="form-control font-weight-bold" readonly placeholder="Customer select karein..." style="background-color: #f8fafc;">
                     </div>
 
-                    <div class="form-group mb-3">
-                        <label class="font-weight-bold">Adjustment Type <span class="text-danger">*</span></label>
-                        <select name="adjustment_type" class="form-control" required>
-                            <option value="minus" selected>- Minus (Payment Received / Wasooli)</option>
-                            <option value="plus">+ Plus (Outstanding Increased / Udhar Izafa)</option>
-                        </select>
-                        <small class="text-muted d-block mt-1">Payment received hone par <strong>Minus</strong> rakhein taake udhar kam ho.</small>
-                    </div>
-
                     <div class="row">
                         <div class="col-md-6 form-group mb-3">
                             <label class="font-weight-bold">Payment Date <span class="text-danger">*</span></label>
@@ -138,14 +129,14 @@
                     </div>
 
                     <div class="form-group mb-3">
-                        <label class="font-weight-bold">Payment Method</label>
-                        <select name="payment_method" class="form-control">
-                            <option value="Cash" selected>Cash</option>
-                            <option value="Bank / Card">Bank / Card</option>
-                            <option value="Online / EasyPaisa / JazzCash">Online / EasyPaisa / JazzCash</option>
-                            <option value="Cheque">Cheque</option>
-                            <option value="Other">Other</option>
+                        <label class="font-weight-bold">Receive In Account <span class="text-danger">*</span></label>
+                        <select name="account_id" class="form-control" required>
+                            <option value="">-- Select Account (Cash / Bank) --</option>
+                            @foreach($accounts as $acc)
+                                <option value="{{ $acc->id }}">{{ $acc->title }}</option>
+                            @endforeach
                         </select>
+                        <small class="text-muted d-block mt-1">Payment is selected account mein jama hogi aur customer ka udhar kam hoga.</small>
                     </div>
 
                     <div class="form-group mb-2">
@@ -206,8 +197,7 @@
         $('#paymentModal select[name="customer_id"]').val('');
         $('#paymentModal input[name="payment_date"]').val('{{ date('Y-m-d') }}');
         $('#paymentModal input[name="amount"]').val('');
-        $('#paymentModal select[name="adjustment_type"]').val('minus');
-        $('#paymentModal select[name="payment_method"]').val('Cash');
+        $('#paymentModal select[name="account_id"]').val('');
         $('#paymentModal textarea[name="note"]').val('');
         $('#customer_balance').val('').css('color', '#1e293b');
     }

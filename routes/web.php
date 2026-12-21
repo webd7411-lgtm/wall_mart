@@ -71,6 +71,7 @@ Route::post('/admin/sync-to-cloud', [SyncController::class, 'syncToCloud'])->mid
 // Route::get('/adminpage', [HomeController::class, 'adminpage'])->middleware(['auth','admin'])->name('adminpage');
 
 Route::get('/test-log', function () {
+    abort_unless(app()->isLocal(), 404);
     try {
         \Illuminate\Support\Facades\Log::info('Test log entry');
 
@@ -78,7 +79,7 @@ Route::get('/test-log', function () {
     } catch (\Exception $e) {
         return 'Log write failed: '.$e->getMessage();
     }
-});
+})->middleware('auth');
 
 Route::get('/dashboard', function () {
     $lowStockProducts = \App\Models\Product::withSum('warehouseStocks', 'total_pieces')
@@ -108,17 +109,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/expense-categories/store', [ExpenseCategoryController::class, 'store'])->middleware('permission:expense.voucher.create')->name('expense_categories.store');
     Route::get('/expense-categories/delete/{id}', [ExpenseCategoryController::class, 'delete'])->middleware('permission:expense.voucher.create')->name('expense_categories.delete');
 
-    route::get('/Brand', [BrandController::class, 'index'])->middleware('permission:brands.view')->name('Brand.home');
-    Route::get('/Brand/delete/{id}', [BrandController::class, 'delete'])->middleware('permission:brands.delete')->name('delete.Brand');
-    route::post('/Brand/store', [BrandController::class, 'store'])->middleware('permission:brands.create|brands.edit')->name('store.Brand');
-
     route::get('/Unit', [UnitController::class, 'index'])->middleware('permission:units.view')->name('Unit.home');
     Route::get('/Unit/delete/{id}', [UnitController::class, 'delete'])->middleware('permission:units.delete')->name('delete.Unit');
     route::post('/Unit/store', [UnitController::class, 'store'])->middleware('permission:units.create|units.edit')->name('store.Unit');
-
-    route::get('/subcategory', [SubcategoryController::class, 'index'])->middleware('permission:subcategories.view')->name('subcategory.home');
-    Route::get('/subcategory/delete/{id}', [SubcategoryController::class, 'delete'])->middleware('permission:subcategories.delete')->name('delete.subcategory');
-    route::post('/subcategory/store', [SubcategoryController::class, 'store'])->middleware('permission:subcategories.create|subcategories.edit')->name('store.subcategory');
 
     Route::get('productget', [ProductController::class, 'productget'])->name('productget');
 
@@ -191,12 +184,12 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::prefix('product-deals')->name('product_deals.')->group(function () {
-        Route::get('/', [App\Http\Controllers\ProductDealController::class, 'index'])->name('index');
-        Route::post('/', [App\Http\Controllers\ProductDealController::class, 'store'])->name('store');
-        Route::get('/{id}/edit', [App\Http\Controllers\ProductDealController::class, 'edit'])->name('edit');
-        Route::put('/{id}', [App\Http\Controllers\ProductDealController::class, 'update'])->name('update');
-        Route::delete('/{id}', [App\Http\Controllers\ProductDealController::class, 'destroy'])->name('destroy');
-        Route::post('/{id}/toggle-status', [App\Http\Controllers\ProductDealController::class, 'toggleStatus'])->name('toggle_status');
+        Route::get('/', [App\Http\Controllers\ProductDealController::class, 'index'])->middleware('permission:products.view')->name('index');
+        Route::post('/', [App\Http\Controllers\ProductDealController::class, 'store'])->middleware('permission:products.create|products.edit')->name('store');
+        Route::get('/{id}/edit', [App\Http\Controllers\ProductDealController::class, 'edit'])->middleware('permission:products.edit')->name('edit');
+        Route::put('/{id}', [App\Http\Controllers\ProductDealController::class, 'update'])->middleware('permission:products.edit')->name('update');
+        Route::delete('/{id}', [App\Http\Controllers\ProductDealController::class, 'destroy'])->middleware('permission:products.delete|products.edit')->name('destroy');
+        Route::post('/{id}/toggle-status', [App\Http\Controllers\ProductDealController::class, 'toggleStatus'])->middleware('permission:products.edit')->name('toggle_status');
     });
 
     // routes/web.php
@@ -235,8 +228,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/vendors-ledger', [VendorController::class, 'vendors_ledger'])->middleware('permission:vendors.view')->name('vendors-ledger');
     Route::get('/vendor/payments', [VendorController::class, 'vendor_payments'])->middleware('permission:vendor.payments.view|vendors.view')->name('vendor.payments');
     Route::post('/vendor/payments', [VendorController::class, 'store_vendor_payment'])->middleware('permission:vendor.payments.create|vendors.create')->name('vendor.payments.store');
-    Route::get('/vendor/bilties', [VendorController::class, 'vendor_bilties'])->middleware('permission:vendors.view')->name('vendor.bilties');
-    Route::post('/vendor/bilties', [VendorController::class, 'store_vendor_bilty'])->middleware('permission:vendors.create')->name('vendor.bilties.store');
     Route::get('/vendor/{vendor}/ledger', [VendorController::class, 'ledger'])->middleware('permission:vendors.view')->name('vendor.ledger');
     Route::get('/vendor/{vendor}/balance', [VendorController::class, 'getVendorBalance'])->name('vendor.balance');
     Route::get('/vendor/{vendor}/ledger-json', [VendorController::class, 'getVendorLedgerJson'])->name('vendor.ledger.json');
@@ -268,18 +259,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/users/update-roles', [UserController::class, 'updateRoles'])->name('users.update.roles')->middleware('permission:users.edit');
     // Route::put('/users/{id}/roles', [UserController::class, 'updateRoles'])->name('users.update.roles');
 
-    // Zone
-    Route::get('zone', [ZoneController::class, 'index'])->middleware('permission:zones.view')->name('zone.index');
-    Route::post('zones/store', [ZoneController::class, 'store'])->middleware('permission:zones.create|zones.edit')->name('zone.store');
-    Route::get('zones/edit/{id}', [ZoneController::class, 'edit'])->middleware('permission:zones.edit')->name('zone.edit');
-    Route::get('zones/delete/{id}', [ZoneController::class, 'destroy'])->middleware('permission:zones.delete')->name('zone.delete');
-
-    // Sales Officer
-    Route::get('sales-officers', [SalesOfficerController::class, 'index'])->middleware('permission:sales.officers.view')->name('sales.officer.index');
-    Route::post('sales-officers/store', [SalesOfficerController::class, 'store'])->middleware('permission:sales.officers.create')->name('sales-officer.store');
-    Route::get('sales-officers/edit/{id}', [SalesOfficerController::class, 'edit'])->middleware('permission:sales.officers.edit')->name('sales.officer.edit');
-    Route::delete('sales-officers/{id}', [SalesOfficerController::class, 'destroy'])->middleware('permission:sales.officers.delete')->name('sales-officer.delete');
-
     // products
 
     route::get('/Purchase', [PurchaseController::class, 'index'])->middleware('permission:purchases.view')->name('Purchase.home');
@@ -308,25 +287,6 @@ Route::middleware('auth')->group(function () {
     Route::get('purchase/return/{id}', [PurchaseController::class, 'showReturnForm'])->name('purchase.return.show');
     Route::post('purchase/return/store', [PurchaseController::class, 'storeReturn'])->name('purchase.return.store');
 
-    // Inward Gatepass Routes
-    Route::get('/InwardGatepass', [InwardgatepassController::class, 'index'])->middleware('permission:inward.gatepass.view')->name('InwardGatepass.home');
-    Route::get('/add/InwardGatepass', [InwardgatepassController::class, 'create'])->middleware('permission:inward.gatepass.create')->name('add_inwardgatepass');
-    Route::post('/InwardGatepass/store', [InwardgatepassController::class, 'store'])->middleware('permission:inward.gatepass.create')->name('store.InwardGatepass');
-    Route::get('/InwardGatepass/{id}', [InwardgatepassController::class, 'show'])->middleware('permission:inward.gatepass.view')->name('InwardGatepass.show');
-
-    // edit/update/delete abhi comment kiye hue hain
-    Route::get('/InwardGatepass/{id}/edit', [InwardgatepassController::class, 'edit'])->middleware('permission:inward.gatepass.edit')->name('InwardGatepass.edit');
-    Route::put('/InwardGatepass/{id}', [InwardgatepassController::class, 'update'])->middleware('permission:inward.gatepass.edit')->name('InwardGatepass.update');
-    Route::get('/inward-gatepass/{id}/pdf', [InwardgatepassController::class, 'pdf'])->name('InwardGatepass.pdf');
-
-    Route::delete('/InwardGatepass/{id}', [InwardgatepassController::class, 'destroy'])->middleware('permission:inward.gatepass.delete')->name('InwardGatepass.destroy');
-    // Products search
-    Route::get('/search-products', [InwardgatepassController::class, 'searchProducts'])->name('search-products');
-
-    // Show Add Bill Form
-    Route::get('inward-gatepass/{id}/add-bill', [PurchaseController::class, 'addBill'])->middleware('permission:inward.gatepass.create')->name('add_bill');
-    // Store Bill
-    Route::post('inward-gatepass/{id}/store-bill', [PurchaseController::class, 'store'])->middleware('permission:inward.gatepass.create')->name('store.bill');
     // Purchase Return Routes
 
     // Route::get('/fetch-product', [PurchaseController::class, 'fetchProduct'])->name('item.search');
@@ -424,15 +384,6 @@ Route::middleware('auth')->group(function () {
             Route::post('/order/{id}/mark-delivered', [\App\Http\Controllers\RiderPortalController::class, 'markDelivered'])->name('order.mark_delivered');
         });
     });
-
-    // booking system
-
-    Route::get('bookings', [ProductBookingController::class, 'index'])->middleware('permission:bookings.view')->name('bookings.index');
-    Route::get('bookings/create', [ProductBookingController::class, 'create'])->middleware('permission:bookings.create')->name('bookings.create');
-    Route::post('bookings/store', [ProductBookingController::class, 'store'])->middleware('permission:bookings.create')->name('bookings.store');
-    Route::get('booking/receipt/{id}', [ProductBookingController::class, 'receipt'])->middleware('permission:bookings.view')->name('booking.receipt');
-    Route::get('/sales/from-booking/{id}', [SaleController::class, 'convertFromBooking'])->name('sales.from.booking');
-    Route::post('/sales/{id}/confirm', [SaleController::class, 'confirmBooking'])->middleware('permission:sales.create')->name('sales.confirm');
 
     // web.php
     Route::get('/warehouse-stock-quantity', [StockTransferController::class, 'getStockQuantity'])->middleware('permission:stock.transfer.view')->name('warehouse.stock.quantity');
@@ -660,21 +611,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/drawer-transaction/{id}/return', [\App\Http\Controllers\CheckbookController::class, 'returnDrawerTransaction'])->name('drawer-transaction.return');
 
 });
-// Temporary debug route to inspect authenticated user's roles & permissions (remove after use)
-Route::get('/debug-perms', function () {
-    $u = auth()->user();
-    if (! $u) {
-        return response()->json(['error' => 'not_authenticated'], 401);
-    }
-
-    return response()->json([
-        'user' => $u->only('id', 'name', 'email'),
-        'roles' => $u->getRoleNames(),
-        'permissions' => $u->getAllPermissions()->pluck('name'),
-        'can_products_read' => $u->can('products.read'),
-        'can_any_products_or_users' => $u->canAny(['products.read', 'users.read']),
-    ]);
-})->middleware('auth');
 
 Route::get('/notifications/fetch', [\App\Http\Controllers\SystemNotificationController::class, 'fetch'])
     ->middleware('auth')

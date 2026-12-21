@@ -128,7 +128,13 @@
             <a href="{{ route('departments.index') }}" class="btn btn-outline-primary" style="border-radius:10px; font-weight:600;">
                 <i class="fas fa-sitemap me-1"></i> Product Departments
             </a>
+            <a href="{{ route('products.export') }}" class="btn btn-outline-secondary" style="border-radius:10px; font-weight:600;">
+                <i class="fas fa-file-export me-1"></i> Export
+            </a>
             @if (auth()->user()->can('products.create') || auth()->user()->email === 'admin@admin.com')
+                <button type="button" class="btn btn-outline-info" style="border-radius:10px; font-weight:600;" data-bs-toggle="modal" data-bs-target="#importProductsModal" data-toggle="modal" data-target="#importProductsModal">
+                    <i class="fas fa-file-import me-1"></i> Import
+                </button>
                 <a href="{{ route('store') }}" class="btn btn-primary" style="border-radius:10px; font-weight:700; background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%); border:none;">
                     <i class="fas fa-plus me-1"></i> Add Product / Raw Material
                 </a>
@@ -345,6 +351,41 @@
             </span>
             {{ $products->appends(request()->query())->links() }}
         </div>
+    </div>
+</div>
+
+<!-- Import Products Modal -->
+<div class="modal fade" id="importProductsModal" tabindex="-1" aria-labelledby="importProductsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="{{ route('products.import.validate') }}" method="POST" enctype="multipart/form-data" class="modal-content" style="border-radius:14px; overflow:hidden;">
+            @csrf
+            <div class="modal-header" style="background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%); color:#fff;">
+                <h5 class="modal-title fw-bold mb-0" id="importProductsModalLabel">
+                    <i class="fas fa-file-import me-2"></i>Import Products
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="text-muted small mb-3">
+                    Ek saath zyada products add karne ke liye pehle sample template download karein, usmein apni products bharein, aur phir file upload karein.
+                </p>
+                <div class="mb-3">
+                    <a href="{{ route('products.template') }}" class="btn btn-outline-success btn-sm fw-bold" style="border-radius:8px;">
+                        <i class="fas fa-download me-1"></i> Download Sample Template
+                    </a>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-bold small">Select CSV / Excel File <span class="text-danger">*</span></label>
+                    <input type="file" name="file" class="form-control" accept=".csv,.xlsx,.xls" required>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-bold">
+                    <i class="fas fa-upload me-1"></i> Validate &amp; Preview
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 

@@ -3727,7 +3727,7 @@
         let item = menuItems[id];
         if (!item) return;
 
-        if (item.has_variants && item.variants && item.variants.length > 0) {
+        if ((item.has_variants && item.variants && item.variants.length > 0) || (item.has_flavours && item.flavours && item.flavours.length > 0)) {
             openVariantsModal(item);
         } else {
             addToCart(item);
@@ -3749,7 +3749,58 @@
         $('#variantSearchInput').val('');
         selectedVariantRowIdx = 0;
 
-        product.variants.forEach((v, idx) => {
+        // Render optional Flavour selector as clear clickable pills (does NOT split stock or Sale Report)
+        $('#flavourSelectorWrap').remove();
+        if (product.has_flavours && product.flavours && product.flavours.length > 0) {
+            let pillsHtml = `<button type="button" class="btn btn-sm flavour-pill active" data-name="" data-extra="0" style="border-radius:999px; font-weight:700; border:1.5px solid #4f46e5; background:#4f46e5; color:#fff; padding:5px 14px;">No Flavour</button>`;
+            product.flavours.forEach((f) => {
+                let extra = parseFloat(f.extra_price) || 0;
+                let extraTxt = extra > 0 ? ` <span style="opacity:.85;">(+Rs. ${extra.toLocaleString()})</span>` : '';
+                pillsHtml += `<button type="button" class="btn btn-sm flavour-pill" data-name="${f.name}" data-extra="${extra}" style="border-radius:999px; font-weight:700; border:1.5px solid #cbd5e1; background:#fff; color:#1e293b; padding:5px 14px;">${f.name}${extraTxt}</button>`;
+            });
+            $tbody.closest('table').before(`
+                <div id="flavourSelectorWrap" class="px-3 py-3 border-bottom" style="background:#f8fafc;">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <label class="form-label fw-bold small mb-0 text-dark" style="font-size:13px;">
+                            <i class="fas fa-pepper-hot text-danger me-1"></i> Step 1: Select Flavour
+                        </label>
+                        <span id="selectedFlavourBadge" class="badge bg-secondary" style="font-size:11px;">No Flavour Selected</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2" id="flavourPillGroup">
+                        ${pillsHtml}
+                    </div>
+                    <input type="hidden" id="modalFlavourName" value="">
+                    <input type="hidden" id="modalFlavourExtra" value="0">
+                </div>
+            `);
+
+            $('#flavourPillGroup').off('click', '.flavour-pill').on('click', '.flavour-pill', function() {
+                $('#flavourPillGroup .flavour-pill').removeClass('active').css({
+                    background: '#fff',
+                    color: '#1e293b',
+                    borderColor: '#cbd5e1'
+                });
+                $(this).addClass('active').css({
+                    background: '#4f46e5',
+                    color: '#fff',
+                    borderColor: '#4f46e5'
+                });
+                let fname = $(this).data('name') || '';
+                let fextra = parseFloat($(this).data('extra')) || 0;
+                $('#modalFlavourName').val(fname);
+                $('#modalFlavourExtra').val(fextra);
+                $('#selectedFlavourBadge')
+                    .text(fname ? (fextra > 0 ? `${fname} (+Rs. ${fextra.toLocaleString()})` : fname) : 'No Flavour Selected')
+                    .toggleClass('bg-secondary', !fname)
+                    .toggleClass('bg-success', !!fname);
+            });
+        }
+
+        const listVariants = (product.variants && product.variants.length > 0)
+            ? product.variants
+            : [{ id: product.id, name: product.name, size_val: 'Standard', color_val: '-', price: product.price, variant_data: '' }];
+
+        listVariants.forEach((v, idx) => {
             let desc = `${v.size_val !== '-' ? v.size_val : ''} ${v.color_val !== '-' ? '(' + v.color_val + ')' : ''}`.trim();
             if (!desc || desc === '') {
                 desc = v.name || 'Standard Variant';
@@ -3923,10 +3974,16 @@
         isAddingVariant = true;
         setTimeout(() => { isAddingVariant = false; }, 300);
 
-        if (!currentModalProduct || !currentModalProduct.variants || !currentModalProduct.variants[idx]) {
+        if (!currentModalProduct) {
             return;
         }
-        let v = currentModalProduct.variants[idx];
+        const listVariants = (currentModalProduct.variants && currentModalProduct.variants.length > 0)
+            ? currentModalProduct.variants
+            : [{ id: currentModalProduct.id, name: currentModalProduct.name, size_val: 'Standard', color_val: '-', price: currentModalProduct.price, variant_data: '' }];
+        if (!listVariants[idx]) {
+            return;
+        }
+        let v = listVariants[idx];
         let qty = currentModalQty || 1;
         if (btn) {
             let $row = $(btn).closest('tr');
@@ -3940,7 +3997,12 @@
             }
         }
 
-        let cartKey = v.id + '_' + (v.variant_data || v.name);
+        let flavourName = ($('#modalFlavourName').val() || '').trim();
+        let flavourExtra = parseFloat($('#modalFlavourExtra').val()) || 0;
+        let displayName = flavourName ? `${v.name} - ${flavourName}` : v.name;
+        let finalPrice = (parseFloat(v.price) || 0) + flavourExtra;
+
+        let cartKey = v.id + '_' + (v.variant_data || v.name) + (flavourName ? '_' + flavourName : '');
         let existing = cart.find(x => x.cartKey === cartKey);
         if (existing) {
             existing.qty += qty;
@@ -3948,10 +4010,10 @@
             cart.push({
                 cartKey: cartKey,
                 id: v.id,
-                name: v.name,
-                price: parseFloat(v.price) || 0,
+                name: displayName,
+                price: finalPrice,
                 qty: qty,
-                notes: '',
+                notes: flavourName ? `Flavour: ${flavourName}` : '',
                 image: currentModalProduct.image || '',
                 variant_data: v.variant_data || ''
             });

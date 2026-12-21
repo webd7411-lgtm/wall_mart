@@ -138,17 +138,20 @@ class BalanceService
      */
     public function getFinancialSummary(string $startDate, string $endDate): array
     {
-        // 1. Sales Revenue (Credit entries in Sales Account)
-        // Assuming Sales Account ID is 4 (Standard) or fetch by code
-        $salesHeadId = 4; // Income
+        // 1. Sales Revenue (Credit entries in Income/Sales Account Head)
+        $salesHeadId = \App\Models\AccountHead::where('name', 'like', '%Income%')
+            ->orWhere('name', 'like', '%Revenue%')
+            ->orWhere('name', 'like', '%Sale%')
+            ->value('id') ?? 4;
         $sales = JournalEntry::whereHas('account', function ($q) use ($salesHeadId) {
             $q->where('head_id', $salesHeadId);
         })
             ->whereBetween('entry_date', [$startDate, $endDate])
             ->sum('credit');
 
-        // 2. Purchase Expense (Debit entries in Expense Account)
-        $expenseHeadId = 3; // Expense
+        // 2. Purchase Expense (Debit entries in Expense Account Head)
+        $expenseHeadId = \App\Models\AccountHead::where('name', 'like', '%Expense%')
+            ->value('id') ?? 3;
         $purchases = JournalEntry::whereHas('account', function ($q) use ($expenseHeadId) {
             $q->where('head_id', $expenseHeadId);
         })
@@ -159,9 +162,11 @@ class BalanceService
         $receivables = \App\Models\CustomerLedger::sum('closing_balance'); // Use legacy for now or calculate from journals
 
         // 4. Total Payables (Money we owe vendors)
-        // Calculate from Journal Entries since we just implemented it
+        // Calculate from Journal Entries filtered by Accounts Payable account (matches getVendorBalance)
+        $apId = $this->getAccountsPayableId();
         $payables = JournalEntry::where('party_type', \App\Models\Vendor::class)
-            ->selectRaw('SUM(credit) - SUM(debit) as balance')
+            ->where('account_id', $apId)
+            ->selectRaw('COALESCE(SUM(credit) - SUM(debit), 0) as balance')
             ->value('balance') ?? 0;
 
         return [

@@ -330,12 +330,6 @@
                         @can('categories.view')
                             <li><a href="{{ route('Category.home') }}"><i class="fas fa-list"></i> Categories</a></li>
                         @endcan
-                        @can('subcategories.view')
-                            <li><a href="{{ route('subcategory.home') }}"><i class="fas fa-th-list"></i> Sub Categories</a></li>
-                        @endcan
-                        @can('brands.view')
-                            <li><a href="{{ route('Brand.home') }}"><i class="fas fa-trademark"></i> Brands</a></li>
-                        @endcan
                         @can('units.view')
                             <li><a href="{{ route('Unit.home') }}"><i class="fas fa-balance-scale"></i> Units</a></li>
                         @endcan
@@ -417,12 +411,6 @@
                         @canany(['customer.payments.view', 'customers.view'])
                             <li><a href="{{ route('customer.payments') }}"><i class="fas fa-money-bill-wave"></i> Customer Payments</a></li>
                         @endcanany
-                        @can('zones.view')
-                            <li><a href="{{ url('zone') }}"><i class="fas fa-map-marker-alt"></i> Zones</a></li>
-                        @endcan
-                        @can('sales.officers.view')
-                            <li><a href="{{ url('sales-officers') }}"><i class="fas fa-user-tie"></i> Sales Officers</a></li>
-                        @endcan
                         @can('receipts.voucher.view')
                             <li><a href="{{ route('all_recepit_vochers') }}"><i class="fas fa-file-invoice-dollar"></i> Receipt Vouchers</a></li>
                         @endcan

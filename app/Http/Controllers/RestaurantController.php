@@ -82,6 +82,22 @@ class RestaurantController extends Controller
                 }
             }
 
+            $flavours = [];
+            if (\Illuminate\Support\Facades\Schema::hasTable('product_flavours')) {
+                $flavours = \Illuminate\Support\Facades\DB::table('product_flavours')
+                    ->where('product_id', $p->id)
+                    ->where('is_active', 1)
+                    ->orderBy('id')
+                    ->get(['id', 'name', 'extra_price'])
+                    ->map(fn ($f) => [
+                        'id' => $f->id,
+                        'name' => $f->name,
+                        'extra_price' => (float) $f->extra_price,
+                    ])
+                    ->values()
+                    ->toArray();
+            }
+
             return [
                 'id' => $p->id,
                 'name' => $p->item_name,
@@ -93,6 +109,8 @@ class RestaurantController extends Controller
                 'is_active' => (bool) $p->is_active,
                 'has_variants' => count($variantItems) > 0,
                 'variants' => $variantItems,
+                'has_flavours' => count($flavours) > 0,
+                'flavours' => $flavours,
             ];
         });
 

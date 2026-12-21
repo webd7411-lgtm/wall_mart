@@ -129,40 +129,42 @@ class TransactionService
                 'remarks' => "Auto-Receipt for Sale Invoice #{$sale->invoice_no}. Total: $totalPaid",
             ];
 
-            // 5. Create via VoucherService
-            $voucher = $this->voucherService->createVoucher($voucherData, $lines, auth()->id());
+            // 5. Create via VoucherService + sync CustomerLedger atomically
+            $voucher = \Illuminate\Support\Facades\DB::transaction(function () use ($voucherData, $lines, $sale, $totalPaid) {
+                $voucher = $this->voucherService->createVoucher($voucherData, $lines, auth()->id());
 
-            // 6. SYNC TO LEGACY CUSTOMER LEDGER (Critical for "Customer Balance" view)
-            if ($sale->customer_id) {
-                // Fetch latest ledger to get current balance
-                // Try-catch to ensure consistency
-                $lastEntry = \App\Models\CustomerLedger::where('customer_id', $sale->customer_id)
-                    ->lockForUpdate() // Lock to prevent race conditions
-                    ->orderBy('id', 'desc')
-                    ->first();
+                // 6. SYNC TO LEGACY CUSTOMER LEDGER (Critical for "Customer Balance" view)
+                if ($sale->customer_id) {
+                    $lastEntry = \App\Models\CustomerLedger::where('customer_id', $sale->customer_id)
+                        ->lockForUpdate() // Lock inside transaction to prevent race conditions
+                        ->orderBy('id', 'desc')
+                        ->first();
 
-                $prevBal = $lastEntry ? $lastEntry->closing_balance : 0;
-                // Receipt reduces balance (Credit Customer)
-                $newBal = $prevBal - $totalPaid;
+                    $prevBal = $lastEntry ? $lastEntry->closing_balance : 0;
+                    // Receipt reduces balance (Credit Customer)
+                    $newBal = $prevBal - $totalPaid;
 
-                \Log::info("Legacy Ledger (Receipt): Customer #{$sale->customer_id}. Prev (Expected 9440 range): {$prevBal} - Paid: {$totalPaid} = New: {$newBal}");
+                    \Log::info("Legacy Ledger (Receipt): Customer #{$sale->customer_id}. Prev (Expected 9440 range): {$prevBal} - Paid: {$totalPaid} = New: {$newBal}");
 
-                \App\Models\CustomerLedger::create([
-                    'customer_id' => $sale->customer_id,
-                    'admin_or_user_id' => auth()->id() ?? 1,
-                    'description' => "Receipt #{$voucher->voucher_no} for Invoice #{$sale->invoice_no}",
-                    'previous_balance' => $prevBal, // Before payment
-                    'closing_balance' => $newBal,   // After payment
-                    'opening_balance' => 0,
-                ]);
+                    \App\Models\CustomerLedger::create([
+                        'customer_id' => $sale->customer_id,
+                        'admin_or_user_id' => auth()->id() ?? 1,
+                        'description' => "Receipt #{$voucher->voucher_no} for Invoice #{$sale->invoice_no}",
+                        'previous_balance' => $prevBal, // Before payment
+                        'closing_balance' => $newBal,   // After payment
+                        'opening_balance' => 0,
+                    ]);
 
-                // Update Master Customer Table
-                $cust = \App\Models\Customer::find($sale->customer_id);
-                if ($cust) {
-                    $cust->previous_balance = $newBal;
-                    $cust->save();
+                    // Update Master Customer Table
+                    $cust = \App\Models\Customer::whereKey($sale->customer_id)->lockForUpdate()->first();
+                    if ($cust) {
+                        $cust->previous_balance = $newBal;
+                        $cust->save();
+                    }
                 }
-            }
+
+                return $voucher;
+            });
 
             \Log::info("TransactionService: V2 Receipt Created: {$voucher->voucher_no} for amount $totalPaid");
 

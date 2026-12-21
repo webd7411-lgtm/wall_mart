@@ -52,7 +52,7 @@ class JournalEntryService
      */
     private function updateAccountBalance(/** @var int */ $accountId, /** @var float */ $debit, /** @var float */ $credit)
     {
-        $account = Account::find($accountId);
+        $account = Account::whereKey($accountId)->lockForUpdate()->first();
         if (! $account) {
             return;
         }

@@ -240,10 +240,6 @@
                                                                             class="menu_icon ti-alert"></i><span>Category</span></a>
                                                                 </li>
                                                                 <li class="nav-item"><a class="nav-link"
-                                                                        href="{{ route('subcategory.home') }}"><i
-                                                                            class="menu_icon ti-id-badge"></i><span>Sub
-                                                                            Category</span></a></li>
-                                                                <li class="nav-item"><a class="nav-link"
                                                                         href="{{ url('warehouse') }}"><i
                                                                             class="menu_icon ti-alert"></i><span>warehouse</span></a>
                                                                 </li>
@@ -255,14 +251,6 @@
                                                                         href="{{ url('customer') }}"><i
                                                                             class="menu_icon ti-alert"></i><span>customer</span></a>
                                                                 </li>
-                                                                <li class="nav-item"><a class="nav-link"
-                                                                        href="{{ url('zone') }}"><i
-                                                                            class="menu_icon ti-alert"></i><span>zone</span></a>
-                                                                </li>
-                                                                <li class="nav-item"><a class="nav-link"
-                                                                        href="{{ url('sales-officers') }}"><i
-                                                                            class="menu_icon ti-alert"></i><span>Sales
-                                                                            Officer</span></a></li>
                                                                 <li class="nav-item"><a class="nav-link"
                                                                         href="{{ url('transport') }}"><i
                                                                             class="menu_icon ti-alert"></i><span>Transport</span></a>
@@ -294,10 +282,6 @@
                                                     <div class="row">
                                                         <div class="col-md-6">
                                                             <ul>
-                                                                <li class="nav-item"><a class="nav-link"
-                                                                        href="{{ route('Brand.home') }}"><i
-                                                                            class="menu_icon ti-smallcap"></i><span>Brands</span></a>
-                                                                </li>
                                                                 {{-- <li class="nav-item"><a class="nav-link" href="list-group.html"><i class="menu_icon ti-list"></i><span>List Group</span></a></li>
                                                                 <li class="nav-item"><a class="nav-link" href="modals.html"><i class="menu_icon ti-layers-alt"></i><span>Modals</span></a></li>
                                                                 <li class="nav-item"><a class="nav-link" href="pagination.html"><i class="menu_icon ion-android-more-horizontal"></i><span>Pagination</span></a></li> --}}

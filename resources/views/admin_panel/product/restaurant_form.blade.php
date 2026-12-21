@@ -10,6 +10,7 @@
     $selectedUnit = old('unit_label', $product->unit_label ?? '');
     $selectedSubUnit = old('sub_unit_label', $product->sub_unit_label ?? '');
     $subUnitConversion = old('sub_unit_conversion', $product->sub_unit_conversion ?? '');
+    $hasSubUnit = (bool) old('enable_sub_unit', (! empty($selectedSubUnit) || ! empty($subUnitConversion)) ? 1 : 0);
     $salePrice = old('sale_price', $product->sale_price_per_piece ?? 0);
     $purchasePrice = old('purchase_price', $product->purchase_price_per_piece ?? 0);
     $alertQty = old('alert_quantity', $product->alert_quantity ?? '');
@@ -258,7 +259,16 @@
                         </div>
                     </div>
 
-                    <div class="rp-row">
+                    <div class="rp-field mb-2">
+                        <label class="d-inline-flex align-items-center gap-2" style="cursor:pointer; font-size:0.85rem; font-weight:600; color:#334155;">
+                            <input type="checkbox" name="enable_sub_unit" id="enable_sub_unit" value="1"
+                                {{ $hasSubUnit ? 'checked' : '' }}
+                                style="width:16px; height:16px; accent-color:#4f46e5;">
+                            Enable Secondary / Bulk Unit (Unit Conversion)
+                        </label>
+                    </div>
+
+                    <div class="rp-row" id="subUnitFields" style="{{ $hasSubUnit ? '' : 'display:none;' }}">
                         <div class="rp-field">
                             <label class="rp-label" for="sub_unit_label">Secondary / Bulk Unit (Optional)</label>
                             <input type="text" name="sub_unit_label" id="sub_unit_label" list="unitSuggestions" class="rp-input"
@@ -345,6 +355,49 @@
                         </div>
                         <div class="rp-help mb-0 mt-2">
                             <strong>Recipe / Stock ×:</strong> Half = <code>0.5</code>, Regular/Full = <code>1</code>, Large/Double = <code>1.5</code> ya <code>2</code>. Sale par raw material / stock isi multiplier se deduct hoga.
+                        </div>
+                    </div>
+
+                    @php
+                        $existingFlavours = old('flavours');
+                        if (! is_array($existingFlavours)) {
+                            $existingFlavours = [];
+                            if ($isEdit && \Illuminate\Support\Facades\Schema::hasTable('product_flavours')) {
+                                $existingFlavours = \Illuminate\Support\Facades\DB::table('product_flavours')
+                                    ->where('product_id', $product->id)
+                                    ->orderBy('id')
+                                    ->get(['name', 'extra_price'])
+                                    ->map(fn ($f) => ['name' => $f->name, 'extra_price' => $f->extra_price])
+                                    ->toArray();
+                            }
+                        }
+                    @endphp
+                    <div class="rp-field p-3 mb-3" id="flavoursSection" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px;">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
+                            <div>
+                                <div class="rp-label mb-0">Flavours / Options (Optional)</div>
+                                <div class="rp-help mb-0">e.g. Chicken Tikka, Fajita, Crown Crust — <strong>alag stock nahi banega</strong>, stock aur Sale Report size/product par combined rahega.</div>
+                            </div>
+                            <button type="button" id="btnAddFlavourRow" class="btn btn-sm btn-outline-success" style="border-radius:8px; font-weight:700;">
+                                <i class="fas fa-plus me-1"></i> Add Flavour
+                            </button>
+                        </div>
+                        <div id="flavourRows" class="d-flex flex-column gap-2">
+                            @foreach ($existingFlavours as $fi => $fr)
+                                <div class="row g-2 align-items-end flavour-row">
+                                    <div class="col-12 col-sm-7">
+                                        <label class="rp-label mb-1">Flavour Name</label>
+                                        <input type="text" name="flavours[{{ $fi }}][name]" class="rp-input py-2" value="{{ $fr['name'] ?? '' }}" placeholder="e.g. Chicken Tikka, Fajita" maxlength="80">
+                                    </div>
+                                    <div class="col-9 col-sm-4">
+                                        <label class="rp-label mb-1">Extra Price (Rs.)</label>
+                                        <input type="number" step="0.01" min="0" name="flavours[{{ $fi }}][extra_price]" class="rp-input py-2" value="{{ $fr['extra_price'] ?? 0 }}" placeholder="0.00">
+                                    </div>
+                                    <div class="col-3 col-sm-1">
+                                        <button type="button" class="btn btn-outline-danger btn-sm w-100 js-remove-flavour" style="height:38px; border-radius:9px;" title="Remove"><i class="fas fa-times"></i></button>
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
                     </div>
 
@@ -448,13 +501,76 @@
     </div>
 </template>
 
+<template id="flavourRowTpl">
+    <div class="row g-2 align-items-end flavour-row">
+        <div class="col-12 col-sm-7">
+            <label class="rp-label mb-1">Flavour Name</label>
+            <input type="text" name="flavours[__FI__][name]" class="rp-input py-2" placeholder="e.g. Chicken Tikka, Fajita" maxlength="80">
+        </div>
+        <div class="col-9 col-sm-4">
+            <label class="rp-label mb-1">Extra Price (Rs.)</label>
+            <input type="number" step="0.01" min="0" name="flavours[__FI__][extra_price]" class="rp-input py-2" value="0" placeholder="0.00">
+        </div>
+        <div class="col-3 col-sm-1">
+            <button type="button" class="btn btn-outline-danger btn-sm w-100 js-remove-flavour" style="height:38px; border-radius:9px;" title="Remove"><i class="fas fa-times"></i></button>
+        </div>
+    </div>
+</template>
+
 <script>
 (function () {
+    var flavourContainer = document.getElementById('flavourRows');
+    var flavourTpl = document.getElementById('flavourRowTpl');
+    var addFlavourBtn = document.getElementById('btnAddFlavourRow');
+    var flavoursSection = document.getElementById('flavoursSection');
+    var nextFlavourIdx = {{ count($existingFlavours) }};
+
+    if (flavourContainer) {
+        flavourContainer.addEventListener('click', function (e) {
+            var btn = e.target.closest('.js-remove-flavour');
+            if (btn) btn.closest('.flavour-row')?.remove();
+        });
+    }
+    if (addFlavourBtn && flavourContainer && flavourTpl) {
+        addFlavourBtn.addEventListener('click', function () {
+            var html = flavourTpl.innerHTML.replace(/__FI__/g, String(nextFlavourIdx++));
+            var wrap = document.createElement('div');
+            wrap.innerHTML = html.trim();
+            var row = wrap.firstElementChild;
+            if (row) {
+                flavourContainer.appendChild(row);
+                row.querySelector('input[type="text"]')?.focus();
+            }
+        });
+    }
     var container = document.getElementById('variantRows');
     var tpl = document.getElementById('variantRowTpl');
     var addBtn = document.getElementById('btnAddVariantRow');
     var typeSel = document.getElementById('product_type');
     var section = document.getElementById('variantsSection');
+    var subUnitToggle = document.getElementById('enable_sub_unit');
+    var subUnitFields = document.getElementById('subUnitFields');
+    var subUnitLabel = document.getElementById('sub_unit_label');
+    var subUnitConv = document.getElementById('sub_unit_conversion');
+    var productForm = document.getElementById('restaurantProductForm');
+
+    function toggleSubUnitFields() {
+        if (!subUnitToggle || !subUnitFields) return;
+        subUnitFields.style.display = subUnitToggle.checked ? '' : 'none';
+    }
+    if (subUnitToggle) {
+        subUnitToggle.addEventListener('change', toggleSubUnitFields);
+        toggleSubUnitFields();
+    }
+    if (productForm && subUnitToggle) {
+        productForm.addEventListener('submit', function () {
+            if (!subUnitToggle.checked) {
+                if (subUnitLabel) subUnitLabel.value = '';
+                if (subUnitConv) subUnitConv.value = '';
+            }
+        });
+    }
+
     var nextIdx = {{ count($existingVariants) }};
 
     function toggleVariantsSection() {

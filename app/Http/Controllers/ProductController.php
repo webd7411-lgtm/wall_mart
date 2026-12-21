@@ -909,6 +909,8 @@ class ProductController extends Controller
                 ['quantity' => 0]
             );
 
+            $this->syncProductFlavours($product, $request);
+
             return $product;
         });
 
@@ -993,6 +995,8 @@ class ProductController extends Controller
                 ['branch_id' => $branchId, 'product_id' => $product->id],
                 ['quantity' => 0]
             );
+
+            $this->syncProductFlavours($product, $request);
         });
 
         if ($request->wantsJson()) {
@@ -1033,6 +1037,49 @@ class ProductController extends Controller
         }
 
         return count($clean) > 0 ? json_encode($clean) : null;
+    }
+
+    private function syncProductFlavours(Product $product, Request $request): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('product_flavours')) {
+            return;
+        }
+
+        DB::table('product_flavours')->where('product_id', $product->id)->delete();
+
+        if ($request->product_type === Product::TYPE_RAW_MATERIAL) {
+            return;
+        }
+
+        $raw = $request->input('flavours', []);
+        if (! is_array($raw)) {
+            return;
+        }
+
+        $now = now();
+        $rows = [];
+        foreach ($raw as $f) {
+            if (! is_array($f)) {
+                continue;
+            }
+            $name = trim((string) ($f['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $extra = isset($f['extra_price']) && $f['extra_price'] !== '' ? (float) $f['extra_price'] : 0.0;
+            $rows[] = [
+                'product_id'  => $product->id,
+                'name'        => $name,
+                'extra_price' => round(max(0, $extra), 2),
+                'is_active'   => 1,
+                'created_at'  => $now,
+                'updated_at'  => $now,
+            ];
+        }
+
+        if (! empty($rows)) {
+            DB::table('product_flavours')->insert($rows);
+        }
     }
 
     private function resolveUnitIdByLabel(?string $unitLabel): ?int
