@@ -245,7 +245,7 @@
                 <tbody>
                     @forelse ($departments as $department)
                         <tr>
-                            <td><span class="text-muted fw-bold">#{{ $department->id }}</span></td>
+                            <td><span class="text-muted fw-bold">#{{ $department->id }}</span> <span class="badge bg-light text-dark border ms-1" title="POS Display Order">Order: {{ $department->sort_order ?? 0 }}</span></td>
                             <td>
                                 <div class="dept-name-cell">
                                     @if ($department->image)
@@ -271,6 +271,7 @@
                                         class="btn btn-outline-primary btn-dept-sm btn-edit-department"
                                         data-name="{{ $department->name }}"
                                         data-description="{{ $department->description }}"
+                                        data-sort-order="{{ $department->sort_order ?? 0 }}"
                                         data-image="{{ $department->image ? asset('uploads/departments/' . $department->image) : '' }}"
                                         data-active="{{ $department->is_active ? '1' : '0' }}"
                                         data-update-url="{{ route('departments.update', $department->id) }}">
@@ -340,6 +341,13 @@
                         <input type="text" name="name" id="departmentName" class="form-control"
                             placeholder="e.g. Kitchen, Beverages, Fast Food, Raw Material" required maxlength="120"
                             style="border-radius:10px; border:1.5px solid #cbd5e1;">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold text-dark small">POS Display Order</label>
+                        <input type="number" name="sort_order" id="departmentSortOrder" class="form-control"
+                            placeholder="0 (chhota number pehle show hoga)" min="0" max="9999" value="0"
+                            style="border-radius:10px; border:1.5px solid #cbd5e1;">
+                        <small class="text-muted" style="font-size:0.72rem;">Chhota number (e.g. 1, 2, 3) POS par pehle show hoga.</small>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Description</label>
@@ -432,6 +440,7 @@
                 methodInput.value = 'PUT';
                 document.getElementById('departmentName').value = btn.dataset.name || '';
                 document.getElementById('departmentDescription').value = btn.dataset.description || '';
+                document.getElementById('departmentSortOrder').value = btn.dataset.sortOrder || '0';
                 document.getElementById('departmentActive').checked = btn.dataset.active === '1';
                 var img = btn.dataset.image || '';
                 setPreview(img);

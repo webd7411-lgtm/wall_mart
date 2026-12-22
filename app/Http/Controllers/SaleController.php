@@ -1354,6 +1354,29 @@ class SaleController extends Controller
 
         $request->validate($rules);
 
+        // Block duplicate invoices on an already-occupied Dine-In table
+        if (! $sale->exists && $request->input('order_type') === 'dine_in' && $request->filled('table_no')) {
+            $activeBranchId = \App\Helpers\BranchHelper::getActiveBranchId();
+            $existingTableSale = Sale::where('order_type', 'dine_in')
+                ->where('table_no', $request->input('table_no'))
+                ->where('sale_status', 'booked')
+                ->whereIn('order_status', ['running', 'served'])
+                ->when($activeBranchId, fn($q) => $q->where('branch_id', $activeBranchId))
+                ->first();
+
+            if ($existingTableSale) {
+                $msg = 'Table ' . $request->input('table_no') . ' pehle se occupied hai (Invoice #' . $existingTableSale->invoice_no . '). Nayi invoice nahi ban sakti — existing order load karein.';
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json([
+                        'success' => false,
+                        'existing_sale_id' => $existingTableSale->id,
+                        'message' => $msg,
+                    ], 422);
+                }
+                return redirect()->back()->with('error', $msg);
+            }
+        }
+
         // Prevent duplicate products (removed to allow multiple variants of the same product)
         // if (count($request->product_id) !== count(array_unique($request->product_id))) {
         //     throw \Illuminate\Validation\ValidationException::withMessages(['product_id' => 'Duplicate products are not allowed in a single sale. Please merge quantities.']);

@@ -224,6 +224,25 @@
                                 </div>
                             </div>
 
+                            @php
+                                $dayStartVal = \App\Models\SystemSetting::get('restaurant_day_start_time', '12:00', $selectedBranch->id ?? null);
+                                $dayCloseVal = \App\Models\SystemSetting::get('restaurant_day_close_time', '04:00', $selectedBranch->id ?? null);
+                            @endphp
+                            <div class="mt-4 p-3 rounded border bg-light">
+                                <h6 class="font-weight-bold mb-2"><i class="fas fa-clock text-primary mr-1"></i> Restaurant Business Day / Day Closing Schedule</h6>
+                                <div class="row">
+                                    <div class="col-md-6 mb-2">
+                                        <label class="font-weight-bold small">Day Start Time (e.g. 12:00 PM)</label>
+                                        <input type="time" name="settings[restaurant_day_start_time]" class="form-control" value="{{ $dayStartVal }}" {{ !$canEditSettings ? 'disabled' : '' }}>
+                                    </div>
+                                    <div class="col-md-6 mb-2">
+                                        <label class="font-weight-bold small">Day Close Time (e.g. 04:00 AM)</label>
+                                        <input type="time" name="settings[restaurant_day_close_time]" class="form-control" value="{{ $dayCloseVal }}" {{ !$canEditSettings ? 'disabled' : '' }}>
+                                    </div>
+                                </div>
+                                <small class="text-muted">POS current shift/day is window ke mutabiq chalegi (12:00 AM midnight par reset nahi hogi). Owner dashboard par complete history hamesha save rahegi.</small>
+                            </div>
+
                             <div class="mt-4 pt-3 border-top d-flex align-items-center">
                                 @if($canEditSettings)
                                     <button type="submit" class="btn btn-primary px-4 shadow-sm" id="btnSaveSettings">

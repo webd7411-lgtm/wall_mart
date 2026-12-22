@@ -443,42 +443,51 @@
         letter-spacing: 0.5px;
     }
 
+    .pos-masked-pin {
+        -webkit-text-security: disc;
+        text-security: disc;
+    }
+
     /* Order Mode Switcher */
     .rest-mode-pill {
         display: inline-flex;
-        background: #f1f5f9;
+        background: #e2e8f0;
         padding: 3px;
-        border-radius: 8px;
+        border-radius: 10px;
         gap: 3px;
-        border: 1px solid #e2e8f0;
+        border: 1px solid #cbd5e1;
+        min-width: 380px;
+        justify-content: space-between;
     }
 
     .rest-mode-btn {
+        flex: 1;
         border: none;
-        padding: 6px 16px;
-        border-radius: 6px;
-        font-size: 0.82rem;
+        padding: 6px 12px;
+        border-radius: 7px;
+        font-size: 0.8rem;
         font-weight: 700;
         color: #475569;
         background: transparent;
         cursor: pointer;
-        transition: all 0.15s;
+        transition: all 0.15s ease;
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 6px;
         height: 32px;
         white-space: nowrap;
     }
 
     .rest-mode-btn:hover {
-        background: #e2e8f0;
-        color: #1e293b;
+        background: rgba(255, 255, 255, 0.7);
+        color: #0f172a;
     }
 
     .rest-mode-btn.active {
-        background: #2563eb !important;
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
         color: #ffffff !important;
-        box-shadow: 0 2px 5px rgba(37,99,235,0.3) !important;
+        box-shadow: 0 2px 6px rgba(37,99,235,0.32) !important;
     }
 
     /* =========================================================
@@ -553,86 +562,98 @@
         flex: 0 0 auto;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 10px;
         margin-top: 6px;
-        padding: 7px 10px;
+        padding: 10px 12px;
         background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
         min-width: 0;
         overflow: hidden;
     }
     .rest-departments-label {
         display: inline-flex;
+        flex-direction: column;
         align-items: center;
-        gap: 5px;
-        font-size: 0.74rem;
+        justify-content: center;
+        gap: 4px;
+        font-size: 0.72rem;
         font-weight: 800;
         color: #334155;
         white-space: nowrap;
         flex-shrink: 0;
         text-transform: uppercase;
-        letter-spacing: 0.3px;
+        letter-spacing: 0.4px;
+        padding: 0 4px;
     }
     .rest-departments-scroll {
         display: flex;
-        align-items: center;
-        gap: 6px;
+        align-items: stretch;
+        gap: 10px;
         flex: 1 1 auto;
         min-width: 0;
         overflow-x: auto;
         overflow-y: hidden;
-        white-space: nowrap;
-        scrollbar-width: none;
-        -ms-overflow-style: none;
+        white-space: normal;
+        scrollbar-width: thin;
         -webkit-overflow-scrolling: touch;
-        padding-bottom: 1px;
+        padding-bottom: 2px;
     }
     .rest-departments-scroll::-webkit-scrollbar {
-        display: none;
+        height: 4px;
+    }
+    .rest-departments-scroll::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 4px;
     }
     .department-chip {
         display: inline-flex;
+        flex-direction: column;
         align-items: center;
+        justify-content: center;
         gap: 6px;
-        padding: 4px 12px 4px 5px;
-        border-radius: 18px;
-        border: 1px solid #cbd5e1;
+        min-width: 108px;
+        max-width: 140px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        border: 1.5px solid #cbd5e1;
         background: #ffffff;
-        color: #475569;
-        font-size: 0.76rem;
-        font-weight: 700;
+        color: #1e293b;
+        font-size: 0.88rem;
+        font-weight: 800;
+        line-height: 1.15;
+        text-align: center;
         cursor: pointer;
         transition: all 0.15s;
         flex-shrink: 0;
-        white-space: nowrap;
         user-select: none;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
     .department-chip.department-chip-no-img {
-        padding-left: 12px;
+        padding-left: 10px;
     }
     .department-chip-img {
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
+        width: 58px;
+        height: 58px;
+        border-radius: 10px;
         object-fit: cover;
-        border: 1.5px solid #e2e8f0;
+        border: 2px solid #e2e8f0;
         background: #f8fafc;
         flex-shrink: 0;
     }
     .department-chip.active .department-chip-img {
-        border-color: rgba(255, 255, 255, 0.65);
+        border-color: rgba(255, 255, 255, 0.8);
     }
     .department-chip-icon {
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
+        width: 58px;
+        height: 58px;
+        border-radius: 10px;
         background: #eff6ff;
         color: #2563eb;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 0.68rem;
+        font-size: 1.5rem;
         flex-shrink: 0;
     }
     .department-chip.active .department-chip-icon {
@@ -641,26 +662,27 @@
     }
     .department-chip:hover {
         background: #eff6ff;
-        border-color: #93c5fd;
+        border-color: #60a5fa;
         color: #1d4ed8;
+        transform: translateY(-1px);
     }
     .department-chip.active {
         background: #2563eb;
         color: #ffffff;
-        border-color: #2563eb;
-        box-shadow: 0 1px 4px rgba(37, 99, 235, 0.25);
+        border-color: #1d4ed8;
+        box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
     }
 
-    /* PRODUCTS GRID */
+    /* PRODUCTS GRID (VERTICAL CARDS WITH LARGE IMAGES) */
     .rest-products-grid {
         flex: 1;
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
         align-content: start;
-        gap: 8px;
+        gap: 10px;
         padding: 6px 2px;
         overscroll-behavior: contain;
     }
@@ -674,27 +696,27 @@
 
     .product-food-card {
         background: #ffffff;
-        border: 1.2px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 6px 8px;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 8px;
         display: flex;
-        flex-direction: row;
-        align-items: center;
+        flex-direction: column;
+        align-items: stretch;
         gap: 8px;
         cursor: pointer;
         user-select: none;
-        transition: all 0.12s ease-in-out;
-        min-height: 72px;
-        height: auto;
+        transition: all 0.14s ease-in-out;
+        min-height: 185px;
+        height: 100%;
         box-sizing: border-box;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+        box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
         position: relative;
     }
 
     .product-food-card:hover {
         border-color: #3b82f6;
-        box-shadow: 0 3px 8px rgba(37,99,235,0.12);
-        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.14);
+        transform: translateY(-2px);
     }
 
     .product-food-card:active {
@@ -708,15 +730,15 @@
     }
 
     .food-card-thumb {
-        width: 54px;
-        height: 54px;
-        border-radius: 8px;
+        width: 100%;
+        height: 112px;
+        border-radius: 9px;
         background: #f8fafc;
         display: flex;
         align-items: center;
         justify-content: center;
         color: #2563eb;
-        font-size: 1.3rem;
+        font-size: 2rem;
         overflow: hidden;
         flex-shrink: 0;
         border: 1px solid #f1f5f9;
@@ -733,22 +755,25 @@
         min-width: 0;
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        gap: 3px;
+        justify-content: space-between;
+        gap: 4px;
     }
 
     .food-card-title {
-        font-size: 0.82rem;
-        font-weight: 700;
+        font-size: 0.88rem;
+        font-weight: 800;
         color: #0f172a;
         line-height: 1.25;
-        white-space: nowrap;
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
     .food-card-price {
-        font-size: 0.84rem;
+        font-size: 0.92rem;
         font-weight: 800;
         color: #059669;
         line-height: 1.2;
@@ -1059,20 +1084,24 @@
     /* CART FOOTER */
     .rest-cart-footer {
         background: #ffffff;
-        border-top: 1.5px dashed #cbd5e1;
-        padding: 6px 10px;
+        border-top: 1px solid #e2e8f0;
+        padding: 8px 12px 10px;
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
+        gap: 6px;
         max-height: calc(100% - 85px);
         overflow: hidden;
     }
 
     .cart-footer-config {
         overflow-y: auto;
-        max-height: 220px;
-        padding-right: 2px;
-        margin-bottom: 4px;
+        overflow-x: hidden;
+        padding-right: 0;
+        margin-bottom: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
     }
     .cart-footer-config::-webkit-scrollbar {
         width: 3px;
@@ -1082,32 +1111,70 @@
         border-radius: 3px;
     }
 
+    .pos-footer-divider {
+        border-top: 1px solid #eef2f6;
+        padding-top: 6px;
+    }
+
+    .pos-more-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #475569;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .pos-more-toggle:hover {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+    }
+    .pos-more-options {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 6px 8px;
+        margin-top: 4px;
+    }
+
     .cart-footer-pinned {
         flex-shrink: 0;
-        margin-top: auto;
+        margin-top: 0;
     }
 
     .cart-total-bill-row {
         display: flex;
         justify-content: space-between;
-        align-items: baseline;
+        align-items: center;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        padding: 6px 10px;
         margin-bottom: 6px;
     }
 
     .cart-total-lbl {
-        font-size: 1.1rem;
+        font-size: 0.95rem;
         font-weight: 800;
         color: #0f172a;
     }
 
     .cart-total-val {
-        font-size: 1.35rem;
+        font-size: 1.3rem;
         font-weight: 900;
-        color: #2563eb;
+        color: #1d4ed8;
     }
 
     .cart-action-btn-row {
         display: flex;
+        flex-direction: column;
         gap: 6px;
     }
 
@@ -1116,15 +1183,16 @@
         background: #ef4444;
         color: #ffffff;
         font-weight: 800;
-        font-size: 0.84rem;
+        font-size: 0.82rem;
         border: none;
-        padding: 8px 6px;
+        padding: 8px 8px;
         border-radius: 8px;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 5px;
+        gap: 6px;
         cursor: pointer;
+        white-space: nowrap;
         transition: background 0.15s;
     }
     .btn-kot-red:hover {
@@ -1133,19 +1201,20 @@
     }
 
     .btn-bill-blue {
-        flex: 0.9;
+        flex: 1;
         background: #0284c7;
         color: #ffffff;
         font-weight: 800;
         font-size: 0.82rem;
         border: none;
-        padding: 8px 6px;
+        padding: 8px 8px;
         border-radius: 8px;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 5px;
+        gap: 6px;
         cursor: pointer;
+        white-space: nowrap;
         transition: background 0.15s;
     }
     .btn-bill-blue:hover {
@@ -1154,23 +1223,25 @@
     }
 
     .btn-pay-green {
-        flex: 1.2;
-        background: #10b981;
+        width: 100%;
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
         color: #ffffff;
         font-weight: 800;
-        font-size: 0.84rem;
+        font-size: 0.92rem;
         border: none;
-        padding: 8px 6px;
+        padding: 10px 10px;
         border-radius: 8px;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 5px;
+        gap: 7px;
         cursor: pointer;
-        transition: background 0.15s;
+        white-space: nowrap;
+        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
+        transition: all 0.15s;
     }
     .btn-pay-green:hover {
-        background: #059669;
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
         color: #ffffff;
     }
 
@@ -1721,7 +1792,7 @@
             overflow-x: hidden !important;
             overscroll-behavior: contain;
             -webkit-overflow-scrolling: touch;
-            grid-template-columns: 1fr !important;
+            grid-template-columns: repeat(2, 1fr) !important;
             gap: 8px !important;
             padding: 2px 2px 8px 2px !important;
         }
@@ -1729,30 +1800,40 @@
         .rest-departments-bar {
             flex: 0 0 auto !important;
             margin-top: 4px !important;
-            padding: 7px 8px !important;
+            padding: 8px !important;
             border-radius: 12px !important;
         }
 
         .rest-departments-label {
-            font-size: 0.68rem !important;
+            font-size: 0.65rem !important;
         }
 
         .department-chip {
-            padding: 7px 12px !important;
-            font-size: 0.76rem !important;
+            min-width: 88px !important;
+            padding: 7px 8px !important;
+            font-size: 0.78rem !important;
+        }
+
+        .department-chip-img,
+        .department-chip-icon {
+            width: 48px !important;
+            height: 48px !important;
+            font-size: 1.25rem !important;
         }
 
         .product-food-card {
-            min-height: 76px !important;
-            padding: 10px 12px !important;
+            flex-direction: column !important;
+            align-items: stretch !important;
+            min-height: 165px !important;
+            padding: 8px !important;
             border-radius: 12px !important;
             box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05) !important;
         }
 
         .food-card-thumb {
-            width: 60px !important;
-            height: 60px !important;
-            border-radius: 11px !important;
+            width: 100% !important;
+            height: 98px !important;
+            border-radius: 10px !important;
         }
 
         .food-card-title {
@@ -2250,6 +2331,19 @@
                 <span>Return</span>
             </button>
 
+            <!-- Deals Button (shows deal cards in main POS grid) -->
+            <button type="button" class="btn btn-sm btn-outline-warning fw-bold d-flex align-items-center gap-2 py-1 px-3 shadow-sm" onclick="showDealsView(this)" id="btnPosDeals" style="font-size: 0.82rem; border-radius: 8px; border-width: 1.5px; background: #fefce8; border-color: #eab308; color: #a16207;" title="Show Combo Deals">
+                <i class="fas fa-tags" style="color:#ca8a04;"></i>
+                <span>Deals</span>
+                <span class="badge bg-warning text-dark rounded-pill px-2 py-1" style="font-size: 0.72rem;">{{ isset($productDeals) ? count($productDeals) : 0 }}</span>
+            </button>
+
+            <!-- Day Close Summary Button -->
+            <button type="button" class="btn btn-sm btn-outline-dark fw-bold d-flex align-items-center gap-2 py-1 px-2 shadow-sm" onclick="openDayCloseModal()" style="font-size: 0.8rem; border-radius: 8px; border-width: 1.5px; background: #f8fafc;" title="Day Close & Pending Orders Summary">
+                <i class="fas fa-cash-register text-dark"></i>
+                <span>Day Close</span>
+            </button>
+
             @php
                 $initialTable = isset($tables) && $tables->isNotEmpty() ? $tables->first() : null;
                 $initialTableNo = $initialTable ? $initialTable->table_no : 'T-1';
@@ -2302,11 +2396,11 @@
 
                 <!-- Category Pills (Smooth Single Row Scroller) -->
                 <div class="rest-category-bar flex-grow-1">
-                    <div class="category-chip active" onclick="filterCategory('all', this)">
+                    <div class="category-chip active" data-category="all" onclick="filterCategory('all', this)">
                         <i class="fas fa-th-large me-1"></i> All Items
                     </div>
                     @foreach($categories as $cat)
-                        <div class="category-chip" onclick="filterCategory('{{ $cat->id }}', this)">
+                        <div class="category-chip" data-category="{{ $cat->id }}" onclick="filterCategory('{{ $cat->id }}', this)">
                             {{ $cat->name }}
                         </div>
                     @endforeach
@@ -2364,21 +2458,38 @@
                         <small>Add dishes from the Products / Menu Catalog.</small>
                     </div>
                 @endforelse
+
+                @foreach($posProductDeals as $pd)
+                    <div class="product-food-card product-deal-card"
+                         style="display:none; border-color:#f59e0b;"
+                         data-deal-id="{{ $pd['id'] }}"
+                         data-name="{{ strtolower($pd['name']) }}"
+                         onclick="addDealToCart({{ $pd['id'] }})">
+                        <div class="food-card-thumb" style="background:#fffbeb; color:#d97706;">
+                            @if(!empty($pd['image']))
+                                <img src="{{ $pd['image'] }}" alt="{{ $pd['name'] }}">
+                            @else
+                                <i class="fas fa-tags"></i>
+                            @endif
+                        </div>
+                        <div class="food-card-details">
+                            <div class="food-card-title" title="{{ $pd['name'] }}">{{ $pd['name'] }}</div>
+                            <div class="d-flex align-items-center justify-content-between mt-1">
+                                <div class="food-card-price" style="color:#b45309;">Rs. {{ number_format($pd['deal_price'], 0) }}</div>
+                                @if(!empty($pd['savings']) && $pd['savings'] > 0)
+                                    <span class="badge bg-danger" style="font-size:0.62rem;">Save {{ number_format($pd['savings'], 0) }}</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
             </div>
 
             <!-- PRODUCT DEPARTMENTS SECTION (FIXED AT BOTTOM) -->
             <div class="rest-departments-bar" id="departmentsBar">
-                <div class="rest-departments-label">
-                    <i class="fas fa-sitemap text-primary"></i>
-                    <span>Departments</span>
-                </div>
                 <div class="rest-departments-scroll">
-                    <button type="button" class="department-chip department-chip-no-img active" data-department="all" onclick="filterDepartment('all', this)">
-                        <span class="department-chip-icon"><i class="fas fa-th-large"></i></span>
-                        <span>All Departments</span>
-                    </button>
                     @foreach($departments ?? [] as $dept)
-                        <button type="button" class="department-chip {{ $dept->image ? '' : 'department-chip-no-img' }}" data-department="{{ $dept->id }}" onclick="filterDepartment('{{ $dept->id }}', this)">
+                        <button type="button" class="department-chip {{ $dept->image ? '' : 'department-chip-no-img' }} {{ $loop->first ? 'active' : '' }}" data-department="{{ $dept->id }}" onclick="filterDepartment('{{ $dept->id }}', this)">
                             @if($dept->image)
                                 <img src="{{ asset('uploads/departments/' . $dept->image) }}" alt="{{ $dept->name }}" class="department-chip-img" onerror="this.style.display='none'">
                             @else
@@ -2443,15 +2554,15 @@
                     </div>
                 </div>
 
-                <div class="small text-muted fw-bold" id="cartHeaderOrderModeBadge" style="font-size: 0.72rem;">
+                <div class="d-none" id="cartHeaderOrderModeBadge">
                     Dine-In
                 </div>
             </div>
 
             <!-- CART ITEMS LIST (matches screenshot: image, title, price, notes input, stepper, delete icon) -->
             <div class="rest-cart-items" id="cartItemsList">
-                <div class="h-100 d-flex flex-column align-items-center justify-content-center text-muted py-5" id="cartEmptyState">
-                    <i class="fas fa-shopping-basket fs-2 text-black-50 mb-2"></i>
+                <div class="h-100 d-flex flex-column align-items-center justify-content-center text-muted py-3" id="cartEmptyState">
+                    <i class="fas fa-shopping-basket fs-2 text-black-50 mb-1"></i>
                     <p class="small mb-0 fw-bold">No dishes in order</p>
                     <small class="text-muted">Click or search dishes on the left</small>
                 </div>
@@ -2517,21 +2628,19 @@
                     </div>
 
                     <!-- Customer Selection (Shown in Dine-In & Takeaway modes) -->
-                    <div class="pos-customer-box mb-1 p-1 rounded border bg-white shadow-sm" id="posCustomerBox" style="font-size: 0.76rem;">
-                        <div class="d-flex align-items-center justify-content-between mb-1">
-                            <div class="btn-group btn-group-sm w-100" role="group">
-                                <button type="button" class="btn btn-sm btn-primary py-0 fw-bold" id="btnCustomerWalkin" onclick="setCustomerMode('walkin')" style="font-size: 0.7rem; height: 24px;">
-                                    <i class="fas fa-walking me-1"></i> Walk-in
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-primary py-0 fw-bold" id="btnCustomerRegistered" onclick="setCustomerMode('registered')" style="font-size: 0.7rem; height: 24px;">
-                                    <i class="fas fa-user-check me-1"></i> Registered / Credit
-                                </button>
-                            </div>
+                    <div class="pos-customer-box" id="posCustomerBox" style="font-size: 0.76rem;">
+                        <div class="btn-group btn-group-sm w-100 mb-1" role="group">
+                            <button type="button" class="btn btn-sm btn-primary py-0 fw-bold" id="btnCustomerWalkin" onclick="setCustomerMode('walkin')" style="font-size: 0.72rem; height: 26px;">
+                                <i class="fas fa-walking me-1"></i> Walk-in
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 fw-bold" id="btnCustomerRegistered" onclick="setCustomerMode('registered')" style="font-size: 0.72rem; height: 26px;">
+                                <i class="fas fa-user-check me-1"></i> Registered / Credit
+                            </button>
                         </div>
 
                         <!-- Walk-in Input -->
                         <div id="walkinCustomerDiv">
-                            <input type="text" class="form-control form-control-sm" id="customerWalkinName" value="Walk-in Customer" placeholder="Customer Name (Optional)" style="font-size: 0.75rem; height: 26px; padding: 2px 6px;">
+                            <input type="text" class="form-control form-control-sm" id="customerWalkinName" value="Walk-in Customer" placeholder="Customer Name (Optional)" autocomplete="off" style="font-size: 0.76rem; height: 28px; padding: 2px 8px;">
                         </div>
 
                         <!-- Registered Customer Dropdown & Quick Add -->
@@ -2559,35 +2668,77 @@
                                 <span class="badge bg-primary" id="badgeCustomerBalance">Bal: Rs 0</span>
                             </div>
                         </div>
-
-                        <input type="text" class="form-control form-control-sm mt-1" id="orderRemarksInput" placeholder="Special Note (e.g. Less spicy, Table request)" style="font-size: 0.74rem; height: 25px; padding: 2px 6px;">
                     </div>
 
-                    <!-- Subtotal & Discount Section -->
-                    <div class="cart-summary-section mb-1 p-1 px-2 bg-light rounded border" style="font-size: 0.76rem;">
+                    <!-- Waiter & Order Deal (Always Visible - No Scroll Trap) -->
+                    <div class="d-flex gap-1">
+                        <select id="posWaiterSelect" class="form-select form-select-sm" style="font-size:0.74rem; height:28px; padding:2px 6px;" onchange="renderCart()">
+                            <option value="">-- Waiter --</option>
+                            @foreach(($waiters ?? []) as $w)
+                                <option value="{{ $w->id }}">{{ $w->name }} ({{ number_format((float)$w->commission_rate, 1) }}%)</option>
+                            @endforeach
+                        </select>
+                        <select id="posDealSelect" class="form-select form-select-sm" style="font-size:0.74rem; height:28px; padding:2px 6px;" onchange="renderCart()">
+                            <option value="">-- Order Deal --</option>
+                            @foreach(($deals ?? []) as $d)
+                                <option value="{{ $d->id }}" data-type="{{ $d->discount_type }}" data-value="{{ $d->discount_value }}" data-min="{{ $d->min_order_amount }}">{{ $d->name }} ({{ $d->discount_type === 'percent' ? number_format((float)$d->discount_value,1).'%' : 'Rs '.number_format((float)$d->discount_value,0) }})</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <!-- Collapsible Secondary Options: Special Note, Complimentary, Service Charge -->
+                    <div>
+                        <button type="button" class="pos-more-toggle" onclick="togglePosMoreOptions()">
+                            <span><i class="fas fa-sliders-h me-1 text-primary"></i> Note / Service / Comp</span>
+                            <i class="fas fa-chevron-down" id="posMoreChevron" style="font-size: 10px;"></i>
+                        </button>
+                        <div class="pos-more-options" id="posMoreOptionsPanel" style="display: none;">
+                            <input type="text" class="form-control form-control-sm mb-2" id="orderRemarksInput" placeholder="Special Note (e.g. Less spicy, Table request)" style="font-size: 0.74rem; height: 26px; padding: 2px 6px;">
+                            <div class="d-flex align-items-center justify-content-between gap-2" style="font-size:0.74rem;">
+                                <label class="d-flex align-items-center gap-1 mb-0 fw-bold text-secondary" style="cursor:pointer;">
+                                    <input type="checkbox" id="posComplementaryCheck" onchange="renderCart()"> Complimentary
+                                </label>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="text-muted">Service Rs:</span>
+                                    <input type="number" step="any" min="0" id="posServiceCharge" class="form-control form-control-sm text-end" value="0" oninput="renderCart()" style="width:66px; height:24px; padding:1px 4px; font-size:0.74rem;">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Subtotal, Discount & Deal Discount Summary -->
+                    <div class="cart-summary-section pos-footer-divider" style="font-size: 0.78rem;">
                         <!-- Subtotal Row -->
                         <div class="d-flex justify-content-between align-items-center mb-1 text-muted">
-                            <span>Subtotal:</span>
+                            <span>Subtotal</span>
                             <span class="fw-bold text-dark" id="cartSubtotalDisplay">Rs. 0</span>
                         </div>
 
                         <!-- Discount Controls Row -->
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <div class="d-flex align-items-center gap-1">
-                                <span class="fw-bold text-danger"><i class="fas fa-tag me-1"></i>Discount:</span>
-                                <div class="btn-group btn-group-sm" role="group" style="scale: 0.8; transform-origin: left center;">
+                                <span class="fw-bold text-danger"><i class="fas fa-tag me-1"></i>Discount</span>
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" id="btnToggleDiscountLockSetting" onclick="toggleBranchDiscountLock()" title="Admin: Discount Lock ON/OFF" style="font-size: 9px; border-radius: 3px;">
+                                    <i class="fas fa-lock" id="discountLockIcon"></i>
+                                </button>
+                                <div class="btn-group btn-group-sm" id="discountTypeGroup" role="group" style="scale: 0.8; transform-origin: left center;">
                                     <button type="button" class="btn btn-outline-danger py-0 px-2 fw-bold active" id="btnDiscTypeFlat" onclick="setDiscountType('flat')">Rs</button>
                                     <button type="button" class="btn btn-outline-danger py-0 px-2 fw-bold" id="btnDiscTypePercent" onclick="setDiscountType('percent')">%</button>
                                 </div>
                             </div>
-                            <div class="d-flex align-items-center gap-1">
+                            <div class="d-flex align-items-center gap-1" id="discountUnlockedInputWrap">
                                 <input type="number" step="any" min="0" id="orderDiscountInput" class="form-control form-control-sm text-end fw-bold text-danger" placeholder="0" value="0" oninput="onDiscountInputChanged()" style="width: 65px; height: 24px; padding: 1px 4px; font-size: 0.8rem; border: 1.5px solid #fca5a5; border-radius: 5px;">
                                 <span class="fw-bold text-danger small" id="cartDiscountAmountDisplay" style="min-width: 55px; text-align: right; font-size: 0.75rem;">- Rs. 0</span>
+                            </div>
+                            <div id="discountLockedBtnWrap" class="d-none">
+                                <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-0 px-2" style="font-size: 10px; border-radius: 4px;" onclick="requestDiscountUnlock()">
+                                    <i class="fas fa-key me-1"></i>Unlock Discount
+                                </button>
                             </div>
                         </div>
 
                         <!-- Quick Discount Buttons -->
-                        <div class="d-flex gap-1 justify-content-end align-items-center pt-1 border-top" style="border-color: #e2e8f0 !important;">
+                        <div class="d-flex gap-1 justify-content-end align-items-center pt-1 mb-1" id="quickDiscountRow">
                             <span class="text-muted" style="font-size: 9px;">Quick:</span>
                             <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size: 9px; border-radius: 3px;" onclick="applyQuickPercent(5)">5%</button>
                             <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size: 9px; border-radius: 3px;" onclick="applyQuickPercent(10)">10%</button>
@@ -2595,35 +2746,9 @@
                             <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size: 9px; border-radius: 3px;" onclick="applyQuickPercent(20)">20%</button>
                             <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" style="font-size: 9px; border-radius: 3px;" onclick="clearDiscount()" title="Clear Discount"><i class="fas fa-times"></i></button>
                         </div>
-                    </div>
 
-                    <!-- Waiter / Deal / Complementary / Service -->
-                    <div class="mb-1 p-1 px-2 bg-white rounded border" style="font-size:0.72rem;">
-                        <div class="d-flex gap-1 mb-1">
-                            <select id="posWaiterSelect" class="form-select form-select-sm" style="font-size:0.72rem; height:26px; padding:1px 4px;" onchange="renderCart()">
-                                <option value="">-- Waiter --</option>
-                                @foreach(($waiters ?? []) as $w)
-                                    <option value="{{ $w->id }}">{{ $w->name }} ({{ number_format((float)$w->commission_rate, 1) }}%)</option>
-                                @endforeach
-                            </select>
-                            <select id="posDealSelect" class="form-select form-select-sm" style="font-size:0.72rem; height:26px; padding:1px 4px;" onchange="renderCart()">
-                                <option value="">-- Order Deal --</option>
-                                @foreach(($deals ?? []) as $d)
-                                    <option value="{{ $d->id }}" data-type="{{ $d->discount_type }}" data-value="{{ $d->discount_value }}" data-min="{{ $d->min_order_amount }}">{{ $d->name }} ({{ $d->discount_type === 'percent' ? number_format((float)$d->discount_value,1).'%' : 'Rs '.number_format((float)$d->discount_value,0) }})</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="d-flex align-items-center justify-content-between gap-1">
-                            <label class="d-flex align-items-center gap-1 mb-0 fw-bold text-secondary" style="cursor:pointer;">
-                                <input type="checkbox" id="posComplementaryCheck" onchange="renderCart()"> Complimentary
-                            </label>
-                            <div class="d-flex align-items-center gap-1">
-                                <span class="text-muted">Service Rs:</span>
-                                <input type="number" step="any" min="0" id="posServiceCharge" class="form-control form-control-sm text-end" value="0" oninput="renderCart()" style="width:62px; height:23px; padding:1px 4px; font-size:0.72rem;">
-                            </div>
-                        </div>
-                        <div class="d-flex justify-content-between text-muted mt-1">
-                            <span>Deal Discount:</span>
+                        <div class="d-flex justify-content-between align-items-center text-muted" style="font-size: 0.73rem;">
+                            <span>Deal Discount</span>
                             <span class="fw-bold text-danger" id="cartDealDiscountDisplay">- Rs. 0</span>
                         </div>
                     </div>
@@ -2639,16 +2764,18 @@
 
                     <!-- Action Buttons Row -->
                     <div class="cart-action-btn-row">
-                        <!-- Standard Dine-In / Takeaway Buttons -->
-                        <div id="btnGroupStandard" class="d-flex gap-1 w-100">
-                            <button type="button" class="btn-kot-red" id="btnSendKOT" onclick="submitOrder('kot')" title="Book Order & Print Kitchen KOT - Shortcut: F8">
-                                <i class="fas fa-utensils"></i> KOT <kbd class="mode-kbd" style="background:rgba(0,0,0,0.3); font-size:9px;">F8</kbd>
-                            </button>
-                            <button type="button" class="btn-bill-blue" id="btnPrintGuestBill" onclick="submitOrder('print_bill')" title="Print Guest Bill (Provisional / Without Payment)">
-                                <i class="fas fa-file-invoice"></i> Bill Slip
-                            </button>
+                        <!-- Standard Dine-In / Takeaway Buttons (2-Row Clear Layout) -->
+                        <div id="btnGroupStandard" class="d-flex flex-column gap-1 w-100">
+                            <div class="d-flex gap-1 w-100">
+                                <button type="button" class="btn-kot-red" id="btnSendKOT" onclick="submitOrder('kot')" title="Book Order & Print Kitchen KOT - Shortcut: F8">
+                                    <i class="fas fa-utensils"></i> KOT <kbd class="mode-kbd" style="background:rgba(0,0,0,0.28); font-size:9px;">F8</kbd>
+                                </button>
+                                <button type="button" class="btn-bill-blue" id="btnPrintGuestBill" onclick="submitOrder('print_bill')" title="Print Guest Bill (Provisional / Without Payment)">
+                                    <i class="fas fa-file-invoice"></i> Bill Slip
+                                </button>
+                            </div>
                             <button type="button" class="btn-pay-green" id="btnPayClose" onclick="openPaymentModal()" title="Direct Payment & Complete - Shortcut: Enter or F4">
-                                <i class="fas fa-cash-register"></i> Pay &amp; Settle <kbd class="mode-kbd" style="background:rgba(0,0,0,0.3); font-size:9px;">Enter</kbd>
+                                <i class="fas fa-cash-register"></i> Pay &amp; Settle <kbd class="mode-kbd" style="background:rgba(0,0,0,0.28); font-size:10px;">Enter</kbd>
                             </button>
                         </div>
 
@@ -2763,11 +2890,7 @@
             </div>
 
             <!-- Footer -->
-            <div class="ro-drawer-footer">
-                <div class="d-flex align-items-center gap-1">
-                    <span class="text-muted" style="font-size: 0.72rem;">Total:</span>
-                    <span class="fw-bold text-dark fs-6" id="drawerFooterTotal">Rs. {{ number_format($runningOrders->sum('total_bill_amount')) }}</span>
-                </div>
+            <div class="ro-drawer-footer justify-content-end">
                 <a href="{{ route('restaurant.running_orders') }}" class="btn btn-xs btn-outline-dark fw-bold px-2 py-1 text-decoration-none" style="font-size: 0.72rem; border-radius: 6px;">
                     <i class="fas fa-external-link-alt me-1"></i> Full Page &raquo;
                 </a>
@@ -2845,11 +2968,18 @@
                         </table>
                     </div>
                     <div class="row g-2">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold text-dark mb-1">Return Reason</label>
-                            <input type="text" id="posReturnReason" class="form-control form-control-sm" placeholder="e.g. Wrong item, Damaged, Customer changed mind">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-dark mb-1">Type</label>
+                            <select id="posReturnActionType" class="form-select form-select-sm fw-bold">
+                                <option value="Return">Return (Item Wapsi)</option>
+                                <option value="Refund">Refund (Cash Wapsi)</option>
+                            </select>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold text-dark mb-1">Reason <span class="text-danger">*</span></label>
+                            <input type="text" id="posReturnReason" class="form-control form-control-sm" placeholder="e.g. Wrong item, Damaged, Cancelled by customer">
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-dark mb-1">Refund Method (Optional)</label>
                             <select id="posReturnRefundAccount" class="form-select form-select-sm">
                                 <option value="">No cash refund (Credit to customer ledger)</option>
@@ -3418,13 +3548,17 @@
     let activeSaleId = null;
     let orderDiscountType = 'flat'; // 'flat' or 'percent'
     let orderDiscountValue = 0;
+    let posDiscountLocked = {{ ($posDiscountLocked ?? true) ? 'true' : 'false' }};
+    let posDiscountUnlockedForOrder = false;
+    let posDiscountApprovedBy = '';
     let nextToken = {{ $nextTokenNo ?? 1 }};
     const menuItems = @json($menuItems->keyBy('id'));
     const productDeals = @json(($productDeals ?? collect())->keyBy('id'));
     let currentModalProduct = null;
     let highlightedIndex = 0;
     let activeCategoryFilter = 'all';
-    let activeDepartmentFilter = 'all';
+    let activeDepartmentFilter = '{{ isset($departments) && count($departments) > 0 ? $departments->first()->id : "all" }}';
+    let isDealsView = false;
     let activeMobileView = 'menu';
 
     // Mobile View Switcher (Native App Feel)
@@ -3451,6 +3585,19 @@
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         }
+    }
+
+    // Toggle collapsible secondary options (Note / Service / Complimentary)
+    function togglePosMoreOptions() {
+        const panel = $('#posMoreOptionsPanel');
+        const chevron = $('#posMoreChevron');
+        panel.slideToggle(140, function() {
+            if (panel.is(':visible')) {
+                chevron.removeClass('fa-chevron-down').addClass('fa-chevron-up');
+            } else {
+                chevron.removeClass('fa-chevron-up').addClass('fa-chevron-down');
+            }
+        });
     }
 
     // Set Order Mode: dine_in, takeaway, delivery
@@ -3678,12 +3825,65 @@
 
     // Floor Plan Table Modal
     function openTablePickerModal() {
+        syncTablePickerCards();
         $('#tablePickerModal').modal('show');
         $('#modalTableSearchInput').val('');
         $('.modal-table-col').show();
         setTimeout(() => {
             $('#modalTableSearchInput').focus();
         }, 150);
+    }
+
+    function syncTablePickerCards() {
+        if (!Array.isArray(drawerOrdersCache)) return;
+        let activeByTable = {};
+        drawerOrdersCache.forEach(function(o) {
+            if (o && o.order_type === 'dine_in' && o.table_no) {
+                activeByTable[String(o.table_no).toLowerCase().trim()] = o;
+            }
+        });
+
+        $('.modal-table-col').each(function() {
+            let $col = $(this);
+            let tKey = String($col.data('tableno') || '').toLowerCase().trim();
+            let floor = String($col.data('floor') || 'Main Hall');
+            let order = activeByTable[tKey] || null;
+            let isOcc = !!order;
+            let $card = $col.children('.card');
+            let $badge = $card.find('.badge').first();
+            let $title = $card.find('.fs-4').first();
+            let tableNoText = $title.text().trim();
+            let $footer = $card.find('.card-body > div').last();
+
+            $card
+                .toggleClass('border-danger shadow-sm', isOcc)
+                .toggleClass('border-success', !isOcc)
+                .css('background', isOcc ? '#fff5f5' : '#f0fdf4');
+
+            $badge
+                .toggleClass('bg-danger', isOcc)
+                .toggleClass('bg-success', !isOcc)
+                .text(isOcc ? 'Occupied' : 'Available');
+
+            $title
+                .toggleClass('text-danger', isOcc)
+                .toggleClass('text-dark', !isOcc);
+
+            if (isOcc) {
+                let amt = Math.round(parseFloat(order.total_bill) || 0);
+                $footer
+                    .attr('class', 'mt-2 pt-1 border-top border-danger-subtle text-danger font-weight-bold')
+                    .css('font-size', '0.75rem')
+                    .html(`Rs. ${amt.toLocaleString()}<div class="text-muted small" style="font-size: 0.68rem;">#${order.invoice_no || ''}</div>`);
+                $card.attr('onclick', `onModalTableClick('${tableNoText.replace(/'/g, "\\'")}', '${floor.replace(/'/g, "\\'")}', true, ${order.id}, '${String(order.invoice_no || '').replace(/'/g, "\\'")}', ${parseFloat(order.total_bill) || 0})`);
+            } else {
+                $footer
+                    .attr('class', 'mt-2 pt-1 border-top border-success-subtle text-success small fw-bold')
+                    .css('font-size', '0.72rem')
+                    .html('<i class="fas fa-check me-1"></i> Pick');
+                $card.attr('onclick', `onModalTableClick('${tableNoText.replace(/'/g, "\\'")}', '${floor.replace(/'/g, "\\'")}', false, null, '', 0)`);
+            }
+        });
     }
 
     $('#modalTableSearchInput').on('input', function() {
@@ -3778,13 +3978,27 @@
         selectFloorTable(customName, 'Custom');
     }
 
-    // Apply Category + Department + Search filters together (items stay inside own section)
+    // Apply Category + Department + Search filters together (or Deals mode)
     function applyMenuFilters() {
         let catId = String(activeCategoryFilter);
         let deptId = String(activeDepartmentFilter);
         let q = parseSearchInput($('#menuSearchInput').val()).query;
 
-        $('.product-food-card').each(function() {
+        if (isDealsView) {
+            $('.product-food-card').not('.product-deal-card').hide();
+            $('.rest-category-bar').hide();
+            $('.product-deal-card').each(function() {
+                let name = String($(this).data('name') || '');
+                $(this).toggle(!q || name.includes(q));
+            });
+            highlightFirstVisible();
+            return;
+        }
+
+        $('.product-deal-card').hide();
+        $('.rest-category-bar').show();
+
+        $('.product-food-card').not('.product-deal-card').each(function() {
             let $card = $(this);
             let cardCat = String($card.attr('data-category') || '');
             let cardDept = String($card.attr('data-department') || '');
@@ -3801,6 +4015,15 @@
         highlightFirstVisible();
     }
 
+    // Show Product Deals as cards in the main POS grid
+    function showDealsView(btn) {
+        isDealsView = true;
+        $('.department-chip').removeClass('active');
+        $('#btnPosDeals').addClass('active').css({ background: '#eab308', color: '#0f172a' });
+        highlightedIndex = 0;
+        applyMenuFilters();
+    }
+
     // Category Filter
     function filterCategory(catId, btn) {
         $('.category-chip').removeClass('active');
@@ -3810,11 +4033,40 @@
         applyMenuFilters();
     }
 
+    // Sync top category chips so only categories present in the active department are shown
+    function syncCategoryChipsForDepartment(deptId) {
+        let deptStr = String(deptId);
+        let availableCats = new Set();
+
+        $('.product-food-card').each(function() {
+            let cardDept = String($(this).attr('data-department') || '');
+            let cardCat = String($(this).attr('data-category') || '');
+            if (deptStr === 'all' || cardDept === deptStr) {
+                if (cardCat) availableCats.add(cardCat);
+            }
+        });
+
+        $('.rest-category-bar .category-chip').each(function() {
+            let chipCat = String($(this).attr('data-category') || '');
+            if (chipCat === 'all' || availableCats.has(chipCat)) {
+                $(this).show();
+            } else {
+                $(this).hide();
+            }
+        });
+    }
+
     // Department Filter (bottom section)
     function filterDepartment(deptId, btn) {
+        isDealsView = false;
+        $('#btnPosDeals').removeClass('active').css({ background: '#fefce8', color: '#a16207' });
         $('.department-chip').removeClass('active');
         $(btn).addClass('active');
         activeDepartmentFilter = deptId;
+        activeCategoryFilter = 'all';
+        $('.rest-category-bar .category-chip').removeClass('active');
+        $('.rest-category-bar .category-chip[data-category="all"]').addClass('active');
+        syncCategoryChipsForDepartment(deptId);
         highlightedIndex = 0;
         applyMenuFilters();
     }
@@ -4559,6 +4811,15 @@
     }
 
     function removeFromCart(index) {
+        if (activeSaleId && cart[index]) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Delete Band Hai',
+                text: 'Saved order se item delete nahi ho sakta. Agar order cancel ya wapas karna ho to Return / Refund use karein.',
+                confirmButtonText: 'OK'
+            });
+            return;
+        }
         cart.splice(index, 1);
         renderCart();
     }
@@ -4673,7 +4934,136 @@
         });
     }
 
+    function isDiscountEditable() {
+        return !posDiscountLocked || posDiscountUnlockedForOrder;
+    }
+
+    function updateDiscountLockUI() {
+        let editable = isDiscountEditable();
+        if (editable) {
+            $('#discountTypeGroup').removeClass('d-none');
+            $('#discountUnlockedInputWrap').removeClass('d-none').addClass('d-flex');
+            $('#quickDiscountRow').removeClass('d-none').addClass('d-flex');
+            $('#discountLockedBtnWrap').addClass('d-none');
+            $('#modalDiscountInput').prop('readonly', false);
+        } else {
+            $('#discountTypeGroup').addClass('d-none');
+            $('#discountUnlockedInputWrap').removeClass('d-flex').addClass('d-none');
+            $('#quickDiscountRow').removeClass('d-flex').addClass('d-none');
+            $('#discountLockedBtnWrap').removeClass('d-none');
+            $('#modalDiscountInput').prop('readonly', true);
+        }
+        $('#discountLockIcon')
+            .toggleClass('fa-lock text-danger', posDiscountLocked)
+            .toggleClass('fa-lock-open text-success', !posDiscountLocked);
+    }
+
+    function requestDiscountUnlock(onUnlocked) {
+        Swal.fire({
+            title: 'Discount Locked',
+            text: 'Discount apply karne ke liye Admin Password enter karein:',
+            input: 'text',
+            inputPlaceholder: 'Admin Password...',
+            inputAttributes: {
+                autocomplete: 'off',
+                autocorrect: 'off',
+                autocapitalize: 'off',
+                spellcheck: 'false',
+                'data-lpignore': 'true',
+                'data-1p-ignore': 'true',
+                'data-form-type': 'other'
+            },
+            customClass: {
+                input: 'pos-masked-pin'
+            },
+            showCancelButton: true,
+            confirmButtonText: 'Unlock',
+            confirmButtonColor: '#dc2626'
+        }).then((res) => {
+            if (!res.isConfirmed || !res.value) return;
+            Swal.showLoading();
+            $.post('{{ route("restaurant.pos.verify_discount_password") }}', {
+                _token: '{{ csrf_token() }}',
+                password: res.value
+            }).done(function(data) {
+                if (data && data.success) {
+                    posDiscountUnlockedForOrder = true;
+                    posDiscountApprovedBy = data.approved_by || 'Admin';
+                    updateDiscountLockUI();
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Unlocked',
+                        text: data.message || 'Discount unlocked for this order.',
+                        timer: 1000,
+                        showConfirmButton: false
+                    });
+                    if (typeof onUnlocked === 'function') onUnlocked();
+                } else {
+                    Swal.fire('Denied', (data && data.message) || 'Ghalat password.', 'error');
+                }
+            }).fail(function(xhr) {
+                let msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Ghalat admin password!';
+                Swal.fire('Denied', msg, 'error');
+            });
+        });
+    }
+
+    function toggleBranchDiscountLock() {
+        let nextState = !posDiscountLocked;
+        Swal.fire({
+            title: nextState ? 'Discount Lock ON karein?' : 'Discount Lock OFF karein?',
+            text: 'Admin Password enter karein:',
+            input: 'text',
+            inputPlaceholder: 'Admin Password...',
+            inputAttributes: {
+                autocomplete: 'off',
+                autocorrect: 'off',
+                autocapitalize: 'off',
+                spellcheck: 'false',
+                'data-lpignore': 'true',
+                'data-1p-ignore': 'true',
+                'data-form-type': 'other'
+            },
+            customClass: {
+                input: 'pos-masked-pin'
+            },
+            showCancelButton: true,
+            confirmButtonText: nextState ? 'Lock Discount' : 'Unlock Discount',
+            confirmButtonColor: nextState ? '#dc2626' : '#16a34a'
+        }).then((res) => {
+            if (!res.isConfirmed || !res.value) return;
+            Swal.showLoading();
+            $.post('{{ route("restaurant.pos.toggle_discount_lock") }}', {
+                _token: '{{ csrf_token() }}',
+                password: res.value,
+                locked: nextState ? 1 : 0
+            }).done(function(data) {
+                if (data && data.success) {
+                    posDiscountLocked = !!data.locked;
+                    posDiscountUnlockedForOrder = !posDiscountLocked;
+                    updateDiscountLockUI();
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Updated',
+                        text: data.message,
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+                } else {
+                    Swal.fire('Error', (data && data.message) || 'Failed.', 'error');
+                }
+            }).fail(function(xhr) {
+                let msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Ghalat admin password!';
+                Swal.fire('Denied', msg, 'error');
+            });
+        });
+    }
+
     function setDiscountType(type) {
+        if (!isDiscountEditable()) {
+            requestDiscountUnlock(() => setDiscountType(type));
+            return;
+        }
         orderDiscountType = type;
         if (type === 'flat') {
             $('#btnDiscTypeFlat, #modalBtnDiscTypeFlat').addClass('active');
@@ -4688,6 +5078,11 @@
     }
 
     function onDiscountInputChanged() {
+        if (!isDiscountEditable()) {
+            $('#orderDiscountInput').val(orderDiscountValue);
+            requestDiscountUnlock();
+            return;
+        }
         let val = parseFloat($('#orderDiscountInput').val());
         orderDiscountValue = isNaN(val) ? 0 : Math.max(0, val);
         $('#modalDiscountInput').val(orderDiscountValue);
@@ -4695,6 +5090,11 @@
     }
 
     function syncModalDiscount() {
+        if (!isDiscountEditable()) {
+            $('#modalDiscountInput').val(orderDiscountValue);
+            requestDiscountUnlock();
+            return;
+        }
         let val = parseFloat($('#modalDiscountInput').val());
         orderDiscountValue = isNaN(val) ? 0 : Math.max(0, val);
         $('#orderDiscountInput').val(orderDiscountValue);
@@ -4711,6 +5111,10 @@
     }
 
     function applyQuickPercent(pct) {
+        if (!isDiscountEditable()) {
+            requestDiscountUnlock(() => applyQuickPercent(pct));
+            return;
+        }
         orderDiscountType = 'percent';
         orderDiscountValue = pct;
         $('#btnDiscTypePercent, #modalBtnDiscTypePercent').addClass('active');
@@ -4775,6 +5179,9 @@
         activeSaleId = null;
         orderDiscountValue = 0;
         orderDiscountType = 'flat';
+        posDiscountUnlockedForOrder = false;
+        posDiscountApprovedBy = '';
+        updateDiscountLockUI();
         $('#orderDiscountInput, #modalDiscountInput').val(0);
         $('#btnDiscTypeFlat, #modalBtnDiscTypeFlat').addClass('active');
         $('#btnDiscTypePercent, #modalBtnDiscTypePercent').removeClass('active');
@@ -5287,6 +5694,7 @@
                 $('#drawerFooterTotal').text(`Rs. ${totalAmt.toLocaleString()}`);
 
                 renderDrawerCards();
+                syncTablePickerCards();
             }
         }).fail(function() {
             $icon.removeClass('fa-spin');
@@ -5743,43 +6151,73 @@
         });
     }
 
-    // 5. CANCEL ORDER ACTION
+    // 5. CANCEL / REFUND ORDER ACTION
     function cancelOrderAction(orderId, invoiceNo) {
         Swal.fire({
-            title: `Cancel Order #${invoiceNo}?`,
-            text: 'Are you sure you want to cancel and void this order?',
+            title: `Order #${invoiceNo}`,
+            html: 'Aap is order ko <b>Return / Refund</b> karna chahte hain (qty, amount, reason &amp; return bill history me save hoga) ya sirf <b>Cancel / Void</b>?',
             icon: 'warning',
-            input: 'text',
-            inputPlaceholder: 'Reason for cancellation (optional)...',
+            showDenyButton: true,
             showCancelButton: true,
             confirmButtonColor: '#dc2626',
-            confirmButtonText: 'Yes, Cancel Order'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                Swal.showLoading();
-                $.post(`{{ url('restaurant/order') }}/${orderId}/cancel`, {
-                    _token: '{{ csrf_token() }}',
-                    reason: result.value || 'Cancelled by cashier'
-                }, function(res) {
-                    if (res.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Order Cancelled',
-                            text: res.message,
-                            timer: 1000,
-                            showConfirmButton: false
-                        });
-                        if (activeSaleId == orderId) {
-                            resetCart();
-                        }
-                        refreshActiveOrders();
-                    } else {
-                        Swal.fire('Error', res.message || 'Failed to cancel order.', 'error');
-                    }
-                }).fail(function() {
-                    Swal.fire('Error', 'Server connection failed.', 'error');
-                });
+            denyButtonColor: '#475569',
+            confirmButtonText: '<i class="fas fa-undo me-1"></i> Return / Refund',
+            denyButtonText: 'Cancel / Void Only',
+            cancelButtonText: 'Close'
+        }).then((choice) => {
+            if (choice.isConfirmed) {
+                // Open the full Return / Refund modal pre-loaded with this order
+                if ($('#runningOrdersModal').hasClass('show')) {
+                    closeRunningOrdersDrawer();
+                }
+                resetPosReturnModal();
+                $('#posReturnModal').modal('show');
+                loadPosReturnBill(orderId);
+                return;
             }
+            if (!choice.isDenied) return;
+
+            Swal.fire({
+                title: `Cancel Order #${invoiceNo}?`,
+                text: 'Order delete nahi hoga — cancelled/void record audit ke liye save rahega. Reason enter karein:',
+                icon: 'warning',
+                input: 'text',
+                inputPlaceholder: 'Reason for cancellation (required)...',
+                inputValidator: (value) => {
+                    if (!value || !value.trim()) {
+                        return 'Cancel karne ke liye reason zaroori hai!';
+                    }
+                },
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                confirmButtonText: 'Yes, Cancel Order'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.showLoading();
+                    $.post(`{{ url('restaurant/order') }}/${orderId}/cancel`, {
+                        _token: '{{ csrf_token() }}',
+                        reason: result.value.trim()
+                    }, function(res) {
+                        if (res.success) {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Order Cancelled',
+                                text: res.message,
+                                timer: 1000,
+                                showConfirmButton: false
+                            });
+                            if (activeSaleId == orderId) {
+                                resetCart();
+                            }
+                            refreshActiveOrders();
+                        } else {
+                            Swal.fire('Error', res.message || 'Failed to cancel order.', 'error');
+                        }
+                    }).fail(function() {
+                        Swal.fire('Error', 'Server connection failed.', 'error');
+                    });
+                }
+            });
         });
     }
 
@@ -6212,13 +6650,21 @@
             return;
         }
 
+        let actionType = ($('#posReturnActionType').val() || 'Return').trim();
+        let rawReason = ($('#posReturnReason').val() || '').trim();
+        if (!rawReason) {
+            Swal.fire('Reason Required', 'Return / Refund ke liye reason likhna zaroori hai.', 'warning');
+            return;
+        }
+        let taggedReason = '[' + actionType + '] ' + rawReason;
+
         let fd = new FormData();
         fd.append('_token', posReturnCsrf);
         fd.append('sale_id', posReturnBill.id);
         fd.append('customer_id', posReturnBill.customer_id || '');
         fd.append('warehouse_id', posReturnBill.warehouse_id || 1);
         fd.append('return_date', posReturnBill.return_date || new Date().toISOString().slice(0, 10));
-        fd.append('return_reason', ($('#posReturnReason').val() || '').trim());
+        fd.append('return_reason', taggedReason);
         fd.append('extra_discount', '0');
 
         let estimatedNet = 0;
@@ -6289,8 +6735,76 @@
         });
     }
 
+    function openDayCloseModal() {
+        Swal.fire({
+            title: 'Loading Day Close Summary...',
+            allowOutsideClick: false,
+            didOpen: () => Swal.showLoading()
+        });
+
+        $.get('{{ route("restaurant.pos.day_close_summary") }}').done(function(res) {
+            if (!res || !res.success) {
+                Swal.fire('Error', 'Day Close summary load nahi ho saki.', 'error');
+                return;
+            }
+
+            let pendingHtml = '';
+            if (res.pending_count > 0) {
+                pendingHtml = `<div class="alert alert-warning text-start py-2 px-3 mt-2 mb-0" style="font-size:0.82rem;">
+                    <strong><i class="fas fa-exclamation-triangle me-1"></i> ${res.pending_count} Pending / Unpaid Orders (Rs. ${Number(res.pending_amount).toLocaleString()})</strong>
+                    <div class="mt-1" style="max-height:130px; overflow-y:auto;">` +
+                    res.pending_orders.map(o => `<div class="d-flex justify-content-between border-bottom py-1"><span>#${o.invoice_no} (${o.label})</span><span class="fw-bold">Rs. ${Number(o.amount).toLocaleString()}</span></div>`).join('') +
+                    `</div></div>`;
+            } else {
+                pendingHtml = `<div class="alert alert-success py-2 px-3 mt-2 mb-0" style="font-size:0.82rem;"><i class="fas fa-check-circle me-1"></i> Koi pending/unpaid order nahi hai!</div>`;
+            }
+
+            Swal.fire({
+                title: 'Day Close Summary',
+                width: 520,
+                html: `
+                    <div class="text-start" style="font-size:0.86rem;">
+                        <div class="text-muted mb-2"><i class="fas fa-clock me-1"></i> Business Day: <strong>${res.window_label}</strong></div>
+                        <div class="row g-2 text-center">
+                            <div class="col-4">
+                                <div class="p-2 rounded border bg-light">
+                                    <div class="text-muted" style="font-size:11px;">Completed Sales</div>
+                                    <div class="fw-bold text-success">Rs. ${Number(res.total_sales_amount).toLocaleString()}</div>
+                                    <small class="text-muted">${res.total_sales_count} bills</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded border bg-light">
+                                    <div class="text-muted" style="font-size:11px;">Returns / Refunds</div>
+                                    <div class="fw-bold text-danger">Rs. ${Number(res.returns_amount).toLocaleString()}</div>
+                                    <small class="text-muted">${res.returns_count} bills</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded border bg-light">
+                                    <div class="text-muted" style="font-size:11px;">Net Counter Cash</div>
+                                    <div class="fw-bold text-primary">Rs. ${Number(res.net_day_total).toLocaleString()}</div>
+                                    <small class="text-muted">Expected</small>
+                                </div>
+                            </div>
+                        </div>
+                        ${pendingHtml}
+                    </div>
+                `,
+                confirmButtonText: 'OK'
+            });
+        }).fail(function() {
+            Swal.fire('Error', 'Server connection failed.', 'error');
+        });
+    }
+
     // Initialize on page load
     $(document).ready(function() {
+        // Show only the active (first) department's items and categories on load
+        syncCategoryChipsForDepartment(activeDepartmentFilter);
+        applyMenuFilters();
+        updateDiscountLockUI();
+
         // Init Select2 on customer dropdown
         if ($.fn.select2) {
             $('#posCustomerSelect').select2({

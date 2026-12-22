@@ -13,7 +13,7 @@
 
     <div class="card border-0 shadow-sm" style="max-width:760px;">
         <div class="card-body">
-            <form method="POST" action="{{ route('product_deals.update', $deal->id) }}">
+            <form method="POST" action="{{ route('product_deals.update', $deal->id) }}" enctype="multipart/form-data">
                 @csrf @method('PUT')
                 @include('admin_panel.product.deals._form')
                 <button class="btn btn-sm btn-primary mt-3">Update Deal</button>

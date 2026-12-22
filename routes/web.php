@@ -336,6 +336,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/restaurant/online-orders/api/stats', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'getStatsJson'])->name('restaurant.online_orders.stats');
 
     Route::get('/restaurant/pos', [\App\Http\Controllers\RestaurantController::class, 'pos'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos');
+    Route::post('/restaurant/pos/verify-discount-password', [\App\Http\Controllers\RestaurantController::class, 'verifyDiscountPassword'])->middleware('auth')->name('restaurant.pos.verify_discount_password');
+    Route::post('/restaurant/pos/toggle-discount-lock', [\App\Http\Controllers\RestaurantController::class, 'toggleDiscountLock'])->middleware('auth')->name('restaurant.pos.toggle_discount_lock');
+    Route::get('/restaurant/pos/day-close-summary', [\App\Http\Controllers\RestaurantController::class, 'dayCloseSummary'])->middleware('auth')->name('restaurant.pos.day_close_summary');
     Route::get('/restaurant/pos/return/search', [\App\Http\Controllers\RestaurantController::class, 'searchReturnBills'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.search');
     Route::get('/restaurant/pos/return/sale/{id}', [\App\Http\Controllers\RestaurantController::class, 'returnBillDetails'])->whereNumber('id')->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.sale');
     Route::post('/restaurant/pos/return/store', [\App\Http\Controllers\SaleReturnController::class, 'processSaleReturn'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.store');

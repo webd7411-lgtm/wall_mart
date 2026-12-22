@@ -14,11 +14,13 @@ class ProductDepartment extends Model
         'name',
         'description',
         'image',
+        'sort_order',
         'is_active',
     ];
 
     protected $casts = [
         'branch_id' => 'integer',
+        'sort_order' => 'integer',
         'is_active' => 'boolean',
     ];
 

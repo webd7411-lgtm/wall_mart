@@ -33,6 +33,18 @@
         </select>
     </div>
     <div class="col-12">
+        <label class="form-label small fw-bold">Deal Image</label>
+        <input type="file" name="image" class="form-control form-control-sm" accept="image/*">
+        @if(isset($deal) && $deal->image)
+            <div class="d-flex align-items-center gap-2 mt-2">
+                <img src="{{ asset('uploads/deals/' . $deal->image) }}" alt="{{ $deal->name }}" style="width:64px; height:64px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1;">
+                <label class="small text-danger mb-0" style="cursor:pointer;">
+                    <input type="checkbox" name="remove_image" value="1"> Remove current image
+                </label>
+            </div>
+        @endif
+    </div>
+    <div class="col-12">
         <label class="form-label small fw-bold">Description</label>
         <textarea name="description" class="form-control form-control-sm" rows="2">{{ old('description', $deal->description ?? '') }}</textarea>
     </div>

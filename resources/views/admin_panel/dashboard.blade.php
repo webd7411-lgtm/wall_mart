@@ -1043,6 +1043,44 @@
             </div>
         </div>
 
+        {{-- Returns & Refunds Audit Panel --}}
+        @if(isset($returnRefundStats))
+        <div class="panel">
+            <div class="panel-hd">
+                <span class="panel-title"><i class="fas fa-rotate-left" style="color:var(--red);"></i> Returns &amp; Refunds Audit</span>
+                <span style="font-size:0.7rem; color:var(--muted); font-weight:700;">Cancelled Today: {{ $returnRefundStats['today_cancelled_count'] ?? 0 }}</span>
+            </div>
+            <div class="panel-body-flex" style="flex-direction:column; gap:8px;">
+                <div class="d-flex gap-2 w-100">
+                    <div class="flex-fill p-2 rounded border" style="background:#fff7ed; border-color:#fed7aa !important;">
+                        <div style="font-size:10px; font-weight:700; color:#9a3412; text-transform:uppercase;">Today Returns</div>
+                        <div style="font-size:14px; font-weight:800; color:#c2410c;">Rs {{ number_format($returnRefundStats['today_return_amount'] ?? 0, 0) }}</div>
+                        <div style="font-size:10px; color:#9a3412;">{{ $returnRefundStats['today_return_count'] ?? 0 }} bills</div>
+                    </div>
+                    <div class="flex-fill p-2 rounded border" style="background:#fef2f2; border-color:#fecaca !important;">
+                        <div style="font-size:10px; font-weight:700; color:#991b1b; text-transform:uppercase;">Today Refunds</div>
+                        <div style="font-size:14px; font-weight:800; color:#dc2626;">Rs {{ number_format($returnRefundStats['today_refund_amount'] ?? 0, 0) }}</div>
+                        <div style="font-size:10px; color:#991b1b;">{{ $returnRefundStats['today_refund_count'] ?? 0 }} bills</div>
+                    </div>
+                </div>
+                <div class="w-100" style="font-size:0.75rem;">
+                    @forelse(($returnRefundStats['recent'] ?? []) as $rr)
+                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                            <div>
+                                <span class="badge {{ $rr['type'] === 'Refund' ? 'bg-danger' : 'bg-warning text-dark' }}" style="font-size:9px;">{{ $rr['type'] }}</span>
+                                <strong class="ms-1">#{{ $rr['return_no'] }}</strong>
+                                <div class="text-muted" style="font-size:10px;">{{ \Illuminate\Support\Str::limit($rr['reason'], 40) }} &middot; {{ $rr['time'] }}</div>
+                            </div>
+                            <span class="fw-bold text-danger">Rs {{ number_format($rr['amount'], 0) }}</span>
+                        </div>
+                    @empty
+                        <div class="text-center text-muted py-2" style="font-size:0.75rem;">No recent returns or refunds.</div>
+                    @endforelse
+                </div>
+            </div>
+        </div>
+        @endif
+
         {{-- Recent Activities Feed --}}
         <div class="panel">
             <div class="panel-hd">

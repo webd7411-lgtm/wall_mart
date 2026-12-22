@@ -35,9 +35,12 @@ class ProductDealController extends Controller
         $data = $this->validated($request);
         $branchId = BranchHelper::getActiveBranchId();
 
+        $imageName = $this->uploadImage($request);
+
         $deal = ProductDeal::create([
             'branch_id' => $branchId,
             'name' => $data['name'],
+            'image' => $imageName,
             'description' => $data['description'] ?? null,
             'deal_price' => $data['deal_price'],
             'start_date' => $data['start_date'] ?? null,
@@ -56,8 +59,18 @@ class ProductDealController extends Controller
         $deal = ProductDeal::where('branch_id', $branchId)->findOrFail($id);
         $data = $this->validated($request);
 
+        $imageName = $deal->image;
+        if ($request->hasFile('image')) {
+            $this->deleteImage($deal->image);
+            $imageName = $this->uploadImage($request);
+        } elseif ($request->boolean('remove_image')) {
+            $this->deleteImage($deal->image);
+            $imageName = null;
+        }
+
         $deal->update([
             'name' => $data['name'],
+            'image' => $imageName,
             'description' => $data['description'] ?? null,
             'deal_price' => $data['deal_price'],
             'start_date' => $data['start_date'] ?? null,
@@ -75,6 +88,7 @@ class ProductDealController extends Controller
     {
         $branchId = BranchHelper::getActiveBranchId();
         $deal = ProductDeal::where('branch_id', $branchId)->findOrFail($id);
+        $this->deleteImage($deal->image);
         $deal->items()->delete();
         $deal->delete();
 
@@ -95,6 +109,7 @@ class ProductDealController extends Controller
     {
         return $request->validate([
             'name' => 'required|string|max:150',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:4096',
             'description' => 'nullable|string',
             'deal_price' => 'required|numeric|min:0',
             'start_date' => 'nullable|date',
@@ -126,6 +141,33 @@ class ProductDealController extends Controller
                 'product_id' => $productId,
                 'quantity' => $qty,
             ]);
+        }
+    }
+
+    private function uploadImage(Request $request): ?string
+    {
+        if (! $request->hasFile('image')) {
+            return null;
+        }
+        $file = $request->file('image');
+        $dir = public_path('uploads/deals');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $filename = time() . '_' . uniqid() . '.' . strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $file->move($dir, $filename);
+
+        return $filename;
+    }
+
+    private function deleteImage(?string $filename): void
+    {
+        if (! $filename) {
+            return;
+        }
+        $path = public_path('uploads/deals/' . $filename);
+        if (is_file($path)) {
+            @unlink($path);
         }
     }
 }

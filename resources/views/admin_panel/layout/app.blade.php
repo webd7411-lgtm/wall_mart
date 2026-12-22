@@ -1305,10 +1305,10 @@
                             </div>
                         </a>
 
-                        <!-- Company / Branch Pill -->
+                        <!-- Software Company Pill (Static) -->
                         <div class="header-company-pill d-none d-lg-flex">
                             <i class="far fa-user" style="color: #38bdf8; font-size: 13px;"></i>
-                            <span style="color: #f1f5f9; font-weight: 600; font-size: 13px;">{{ $dynCompName }}</span>
+                            <span style="color: #f1f5f9; font-weight: 600; font-size: 13px;">ProWave Technologies</span>
                         </div>
                     </div>
 

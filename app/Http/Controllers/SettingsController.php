@@ -96,6 +96,9 @@ class SettingsController extends Controller
                 foreach ($validated['settings'] as $key => $value) {
                     if ($key === 'company_logo') continue;
                     Setting::set($key, $value, branchId: $branchId);
+                    if (in_array($key, ['restaurant_day_start_time', 'restaurant_day_close_time'], true)) {
+                        \App\Models\SystemSetting::set($key, $value, $branchId);
+                    }
                 }
             }
 

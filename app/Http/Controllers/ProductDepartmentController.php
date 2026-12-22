@@ -14,6 +14,7 @@ class ProductDepartmentController extends Controller
     public function index()
     {
         $departments = ProductDepartment::withCount('products')
+            ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
 
@@ -36,6 +37,7 @@ class ProductDepartmentController extends Controller
             ],
             'description' => 'nullable|string|max:255',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:2048',
+            'sort_order' => 'nullable|integer|min:0|max:9999',
             'remove_image' => 'nullable|boolean',
             'is_active' => 'nullable|boolean',
         ]);
@@ -70,6 +72,7 @@ class ProductDepartmentController extends Controller
             'name' => trim($request->name),
             'description' => $request->filled('description') ? trim($request->description) : null,
             'image' => $imageName,
+            'sort_order' => $request->filled('sort_order') ? (int) $request->sort_order : 0,
             'is_active' => $request->has('is_active') ? (bool) $request->is_active : true,
         ];
 

@@ -153,8 +153,9 @@ class RestaurantController extends Controller
         }
         $customers = $customersQuery->where('status', '!=', 'inactive')->orderBy('customer_name')->get();
 
-        // 6. Next Token Number for today
-        $todayOrdersCount = Sale::whereDate('created_at', today())
+        // 6. Next Token Number for current business day (e.g. 12:00 PM -> 4:00 AM)
+        $businessDayWindow = \App\Helpers\BusinessDayHelper::getCurrentWindow($activeBranchId);
+        $todayOrdersCount = Sale::whereBetween('created_at', [$businessDayWindow['start'], $businessDayWindow['end']])
             ->when($activeBranchId, function($q) use ($activeBranchId) {
                 $q->where('branch_id', $activeBranchId);
             })
@@ -246,6 +247,7 @@ class RestaurantController extends Controller
                 return [
                     'id' => $deal->id,
                     'name' => $deal->name,
+                    'image' => $deal->image ? asset('uploads/deals/' . $deal->image) : null,
                     'deal_price' => round($dealPrice, 2),
                     'original_total' => round($origTotal, 2),
                     'savings' => round(max(0, $origTotal - $dealPrice), 2),
@@ -270,7 +272,10 @@ class RestaurantController extends Controller
             if ($activeBranchId) {
                 $q->where('branch_id', $activeBranchId);
             }
-        })->orderBy('name')->get();
+        })->orderBy('sort_order')->orderBy('name')->get();
+
+        // Discount lock setting (default locked so cashier needs admin password)
+        $posDiscountLocked = (bool) \App\Models\SystemSetting::get('restaurant_pos_discount_locked', true, $activeBranchId);
 
         return view('admin_panel.pos.restaurant_pos', compact(
             'branch',
@@ -285,7 +290,9 @@ class RestaurantController extends Controller
             'riders',
             'waiters',
             'deals',
-            'productDeals'
+            'productDeals',
+            'posDiscountLocked',
+            'businessDayWindow'
         ));
     }
 
@@ -853,6 +860,21 @@ class RestaurantController extends Controller
             ]);
         }
 
+        if ($sale->sale_status === 'posted') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Completed/paid bill cancel ya delete nahi ho sakta. Return / Refund option use karein.',
+            ], 422);
+        }
+
+        $cancelReason = trim((string) $request->input('reason', ''));
+        if ($cancelReason === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cancel karne ke liye reason zaroori hai.',
+            ], 422);
+        }
+
         DB::beginTransaction();
         try {
             $sale->order_status = 'cancelled';
@@ -892,6 +914,158 @@ class RestaurantController extends Controller
             'success' => true,
             'message' => 'Order #' . $sale->invoice_no . ' cancelled successfully.',
         ]);
+    }
+
+    /**
+     * Verify admin password to unlock POS discount for the current order.
+     */
+    public function verifyDiscountPassword(Request $request)
+    {
+        $password = (string) $request->input('password', '');
+        if ($password === '') {
+            return response()->json(['success' => false, 'message' => 'Password enter karein.'], 422);
+        }
+
+        $matchedUser = $this->findAuthorizedDiscountUser($password);
+        if (!$matchedUser) {
+            return response()->json(['success' => false, 'message' => 'Ghalat admin password! Discount unlock nahi hua.'], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'approved_by' => $matchedUser->name,
+            'message' => 'Discount unlocked by ' . $matchedUser->name,
+        ]);
+    }
+
+    /**
+     * Toggle branch-level POS discount lock (requires admin password).
+     */
+    public function toggleDiscountLock(Request $request)
+    {
+        $password = (string) $request->input('password', '');
+        if ($password === '') {
+            return response()->json(['success' => false, 'message' => 'Admin password enter karein.'], 422);
+        }
+
+        $matchedUser = $this->findAuthorizedDiscountUser($password);
+        if (!$matchedUser) {
+            return response()->json(['success' => false, 'message' => 'Ghalat admin password!'], 403);
+        }
+
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $locked = filter_var($request->input('locked', true), FILTER_VALIDATE_BOOLEAN);
+
+        $setting = \App\Models\SystemSetting::updateOrCreate(
+            ['key' => 'restaurant_pos_discount_locked', 'branch_id' => $activeBranchId ?: 1],
+            [
+                'value' => $locked ? '1' : '0',
+                'type' => 'boolean',
+                'group' => 'restaurant_pos',
+                'label' => 'Lock POS Discount (Password Required)',
+            ]
+        );
+        \Illuminate\Support\Facades\Cache::forget('sys_setting_restaurant_pos_discount_locked_branch_' . ($activeBranchId ?: 1));
+        \Illuminate\Support\Facades\Cache::forget('sys_setting_restaurant_pos_discount_locked_branch_1');
+
+        return response()->json([
+            'success' => true,
+            'locked' => $locked,
+            'approved_by' => $matchedUser->name,
+            'message' => $locked ? 'Discount Lock ON kar diya gaya.' : 'Discount Lock OFF kar diya gaya.',
+        ]);
+    }
+
+    /**
+     * Get Business Day Close summary (sales, returns, and pending/due orders).
+     */
+    public function dayCloseSummary()
+    {
+        $branchId = BranchHelper::getActiveBranchId();
+        $window = \App\Helpers\BusinessDayHelper::getCurrentWindow($branchId);
+
+        $completedSales = Sale::whereBetween('created_at', [$window['start'], $window['end']])
+            ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+            ->where('sale_status', 'posted')
+            ->get(['id', 'total_net', 'cash', 'card', 'change']);
+
+        $totalSalesAmount = (float) $completedSales->sum('total_net');
+        $totalSalesCount = $completedSales->count();
+
+        $pendingOrders = Sale::whereIn('order_status', ['running', 'served', 'on_delivery'])
+            ->where('sale_status', 'booked')
+            ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+            ->get(['id', 'invoice_no', 'table_no', 'order_type', 'total_net', 'created_at']);
+
+        $returnsAmount = 0;
+        $returnsCount = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('sale_returns')) {
+            $srQuery = DB::table('sale_returns')
+                ->whereBetween('created_at', [$window['start'], $window['end']]);
+            if ($branchId && in_array('branch_id', \Illuminate\Support\Facades\Schema::getColumnListing('sale_returns'))) {
+                $srQuery->where('branch_id', $branchId);
+            }
+            $returnsCount = $srQuery->count();
+            $returnsAmount = (float) $srQuery->sum('net_amount');
+        }
+
+        return response()->json([
+            'success' => true,
+            'window_label' => $window['start']->format('d M h:i A') . ' → ' . $window['end']->format('d M h:i A'),
+            'start_time' => $window['start_time'],
+            'close_time' => $window['close_time'],
+            'total_sales_count' => $totalSalesCount,
+            'total_sales_amount' => round($totalSalesAmount, 2),
+            'returns_count' => $returnsCount,
+            'returns_amount' => round($returnsAmount, 2),
+            'net_day_total' => round(max(0, $totalSalesAmount - $returnsAmount), 2),
+            'pending_count' => $pendingOrders->count(),
+            'pending_amount' => round((float) $pendingOrders->sum('total_net'), 2),
+            'pending_orders' => $pendingOrders->map(fn($p) => [
+                'id' => $p->id,
+                'invoice_no' => $p->invoice_no,
+                'label' => $p->table_no ? ('Table ' . $p->table_no) : ucfirst($p->order_type ?? 'Order'),
+                'amount' => (float) $p->total_net,
+                'created_at' => \Carbon\Carbon::parse($p->created_at)->format('d M h:i A'),
+            ])->values(),
+        ]);
+    }
+
+    /**
+     * Check entered password against admin/owner users (or fallback to current user if no roles exist).
+     */
+    protected function findAuthorizedDiscountUser(string $password)
+    {
+        $users = \App\Models\User::all();
+        $adminCandidates = $users->filter(function ($u) {
+            if (method_exists($u, 'roles')) {
+                try {
+                    $roleNames = $u->getRoleNames()->map(fn($r) => strtolower($r))->toArray();
+                    foreach ($roleNames as $rn) {
+                        if (str_contains($rn, 'admin') || str_contains($rn, 'owner') || str_contains($rn, 'manager')) {
+                            return true;
+                        }
+                    }
+                } catch (\Exception $e) {}
+            }
+            return isset($u->email) && str_contains(strtolower($u->email), 'admin');
+        });
+
+        if ($adminCandidates->isEmpty()) {
+            $current = auth()->user();
+            if ($current && \Illuminate\Support\Facades\Hash::check($password, $current->password)) {
+                return $current;
+            }
+            return null;
+        }
+
+        foreach ($adminCandidates as $candidate) {
+            if (\Illuminate\Support\Facades\Hash::check($password, $candidate->password)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /**

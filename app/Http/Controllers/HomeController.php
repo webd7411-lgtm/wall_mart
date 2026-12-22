@@ -548,7 +548,20 @@ class HomeController extends Controller
                         ->first()
                     : null;
                 $totalTables = (int) ($tableStatsRow->total_count ?? 0);
-                $occupiedTables = (int) ($tableStatsRow->occupied_count ?? 0);
+                $occupiedFromStatus = (int) ($tableStatsRow->occupied_count ?? 0);
+                $occupiedFromSales = (int) DB::table('sales')
+                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                    ->where('order_type', 'dine_in')
+                    ->where('sale_status', 'booked')
+                    ->whereIn('order_status', ['running', 'served'])
+                    ->whereNotNull('table_no')
+                    ->where('table_no', '!=', '')
+                    ->distinct('table_no')
+                    ->count('table_no');
+                $occupiedTables = max($occupiedFromStatus, $occupiedFromSales);
+                if ($totalTables > 0) {
+                    $occupiedTables = min($totalTables, $occupiedTables);
+                }
 
                 $availableTables = max(0, $totalTables - $occupiedTables);
                 $tableOccupancyRate = $totalTables > 0 ? round(($occupiedTables / $totalTables) * 100) : 0;
@@ -738,9 +751,79 @@ class HomeController extends Controller
                 $recentActivities = $recentSales->concat($recentPurchases)->values();
             }
 
+            // Return / Refund & Cancelled audit stats for owner dashboard
+            $returnRefundStats = [
+                'today_return_count' => 0,
+                'today_return_amount' => 0,
+                'today_refund_count' => 0,
+                'today_refund_amount' => 0,
+                'today_cancelled_count' => 0,
+                'month_total_amount' => 0,
+                'recent' => collect(),
+            ];
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('sale_returns')) {
+                    $srCols = \Illuminate\Support\Facades\Schema::getColumnListing('sale_returns');
+                    $hasReasonCol = in_array('return_reason', $srCols);
+                    $hasBranchCol = in_array('branch_id', $srCols);
+
+                    $todaySr = DB::table('sale_returns')
+                        ->when($hasBranchCol && $branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->whereDate('created_at', today())
+                        ->get();
+
+                    foreach ($todaySr as $sr) {
+                        $reason = $hasReasonCol ? strtolower((string) ($sr->return_reason ?? '')) : '';
+                        $amt = (float) ($sr->net_amount ?? 0);
+                        if (str_contains($reason, 'refund')) {
+                            $returnRefundStats['today_refund_count']++;
+                            $returnRefundStats['today_refund_amount'] += $amt;
+                        } else {
+                            $returnRefundStats['today_return_count']++;
+                            $returnRefundStats['today_return_amount'] += $amt;
+                        }
+                    }
+
+                    $returnRefundStats['month_total_amount'] = (float) DB::table('sale_returns')
+                        ->when($hasBranchCol && $branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->whereMonth('created_at', now()->month)
+                        ->whereYear('created_at', now()->year)
+                        ->sum('net_amount');
+
+                    $returnRefundStats['recent'] = DB::table('sale_returns')
+                        ->when($hasBranchCol && $branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->latest('id')
+                        ->limit(5)
+                        ->get()
+                        ->map(function ($sr) use ($hasReasonCol) {
+                            $reason = $hasReasonCol ? (string) ($sr->return_reason ?? '') : '';
+                            $isRefund = str_contains(strtolower($reason), 'refund');
+                            return [
+                                'id' => $sr->id,
+                                'return_no' => $sr->return_invoice ?? ('RET-' . $sr->id),
+                                'type' => $isRefund ? 'Refund' : 'Return',
+                                'reason' => $reason ?: '—',
+                                'amount' => (float) ($sr->net_amount ?? 0),
+                                'time' => \Carbon\Carbon::parse($sr->created_at)->diffForHumans(),
+                            ];
+                        });
+                }
+
+                $returnRefundStats['today_cancelled_count'] = (int) DB::table('sales')
+                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                    ->whereDate('updated_at', today())
+                    ->where(function ($q) {
+                        $q->where('sale_status', 'cancelled')->orWhere('order_status', 'cancelled');
+                    })
+                    ->count();
+            } catch (\Exception $e) {
+                \Log::warning('Dashboard return/refund stats error: ' . $e->getMessage());
+            }
+
             return view('admin_panel.dashboard', compact(
                 'isRestaurantBranch',
                 'restaurantStats',
+                'returnRefundStats',
                 'categoryCount',
                 'subcategoryCount',
                 'productCount',

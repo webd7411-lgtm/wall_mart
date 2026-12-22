@@ -16,7 +16,7 @@
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white fw-bold">Add Product Deal</div>
                 <div class="card-body">
-                    <form method="POST" action="{{ route('product_deals.store') }}">
+                    <form method="POST" action="{{ route('product_deals.store') }}" enctype="multipart/form-data">
                         @csrf
                         @include('admin_panel.product.deals._form')
                         <button class="btn btn-sm btn-danger w-100 mt-3">Save Deal</button>
@@ -48,8 +48,17 @@
                             @endphp
                             <tr>
                                 <td>
-                                    <strong>{{ $d->name }}</strong>
-                                    @if($d->description)<br><small class="text-muted">{{ \Illuminate\Support\Str::limit($d->description, 50) }}</small>@endif
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if($d->image)
+                                            <img src="{{ asset('uploads/deals/' . $d->image) }}" alt="{{ $d->name }}" style="width:42px; height:42px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0;">
+                                        @else
+                                            <div class="d-flex align-items-center justify-content-center bg-light text-danger border" style="width:42px; height:42px; border-radius:6px;"><i class="fas fa-tags"></i></div>
+                                        @endif
+                                        <div>
+                                            <strong>{{ $d->name }}</strong>
+                                            @if($d->description)<br><small class="text-muted">{{ \Illuminate\Support\Str::limit($d->description, 50) }}</small>@endif
+                                        </div>
+                                    </div>
                                 </td>
                                 <td>
                                     @foreach($d->items as $item)
