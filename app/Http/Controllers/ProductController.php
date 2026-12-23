@@ -716,7 +716,16 @@ class ProductController extends Controller
     {
         $branchId = BranchHelper::getActiveBranchId();
 
-        $query = Product::with(['category_relation', 'department'])
+        $query = Product::with([
+                'category_relation',
+                'department',
+                'activeVariants.shopStocks' => function ($q) use ($branchId) {
+                    $q->withoutBranch()->where('branch_id', $branchId);
+                },
+                'shopStocks' => function ($q) use ($branchId) {
+                    $q->withoutBranch()->where('branch_id', $branchId);
+                },
+            ])
             ->withSum(['shopStocks as shop_stock_quantity' => function ($q) use ($branchId) {
                 $q->withoutBranch()->where('shop_stocks.branch_id', $branchId);
             }], 'quantity');
@@ -748,6 +757,26 @@ class ProductController extends Controller
 
         $products = $query->latest()->paginate(15)->withQueryString();
 
+        // Ensure displayed total stock sums only active variants (or base row when no active variants).
+        $products->getCollection()->transform(function ($p) {
+            if ($p->activeVariants && $p->activeVariants->count() > 0) {
+                $p->shop_stock_quantity = (float) $p->activeVariants->sum(fn ($v) => (float) ($v->shopStocks->sum('quantity') ?? 0));
+            } else {
+                $p->shop_stock_quantity = (float) ($p->shopStocks->whereNull('variant_id')->sum('quantity') ?? 0);
+            }
+            return $p;
+        });
+
+        $flavoursByProduct = collect();
+        if (\Illuminate\Support\Facades\Schema::hasTable('product_flavours') && $products->count() > 0) {
+            $flavoursByProduct = DB::table('product_flavours')
+                ->whereIn('product_id', $products->pluck('id')->all())
+                ->where('is_active', 1)
+                ->orderBy('id')
+                ->get(['id', 'product_id', 'name', 'extra_price'])
+                ->groupBy('product_id');
+        }
+
         $departments = ProductDepartment::orderBy('name')->get();
         $categories = Category::orderBy('name')->get();
         $productTypes = Product::typeLabels();
@@ -759,6 +788,7 @@ class ProductController extends Controller
 
         return view('admin_panel.product.restaurant_index', compact(
             'products',
+            'flavoursByProduct',
             'departments',
             'categories',
             'productTypes',
@@ -820,12 +850,14 @@ class ProductController extends Controller
             'sale_price'          => 'nullable|numeric|min:0',
             'purchase_price'      => 'nullable|numeric|min:0',
             'alert_quantity'      => 'nullable|numeric|min:0',
+            'sort_order'          => 'nullable|integer|min:0|max:9999',
             'image'               => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'is_active'           => 'nullable|boolean',
             'variants'            => 'nullable|array',
-            'variants.*.size'       => 'nullable|string|max:60',
-            'variants.*.sale_price' => 'nullable|numeric|min:0',
-            'variants.*.multiplier' => 'nullable|numeric|gt:0',
+            'variants.*.size'           => 'nullable|string|max:60',
+            'variants.*.sale_price'     => 'nullable|numeric|min:0',
+            'variants.*.purchase_price' => 'nullable|numeric|min:0',
+            'variants.*.multiplier'     => 'nullable|numeric|gt:0',
         ]);
     }
 
@@ -864,6 +896,7 @@ class ProductController extends Controller
                 'creater_id' => Auth::id(),
                 'category_id' => $request->filled('category_id') ? $request->category_id : null,
                 'department_id' => $request->department_id,
+                'sort_order' => $request->filled('sort_order') ? (int) $request->sort_order : null,
                 'product_type' => $request->product_type,
                 'item_code' => $nextCode,
                 'item_name' => trim($request->product_name),
@@ -904,11 +937,7 @@ class ProductController extends Controller
             ]);
 
             // Restaurant stock lives in shop_stocks only. No warehouse stock is created.
-            ShopStock::withoutBranch()->firstOrCreate(
-                ['branch_id' => $branchId, 'product_id' => $product->id],
-                ['quantity' => 0]
-            );
-
+            $this->syncProductVariants($product, $request, (int) $branchId);
             $this->syncProductFlavours($product, $request);
 
             return $product;
@@ -974,6 +1003,7 @@ class ProductController extends Controller
             $product->update([
                 'category_id' => $request->filled('category_id') ? $request->category_id : null,
                 'department_id' => $request->department_id,
+                'sort_order' => $request->filled('sort_order') ? (int) $request->sort_order : null,
                 'product_type' => $request->product_type,
                 'item_name' => trim($request->product_name),
                 'unit_id' => $resolvedUnitId,
@@ -991,11 +1021,7 @@ class ProductController extends Controller
                 'updated_at' => now(),
             ]);
 
-            ShopStock::withoutBranch()->firstOrCreate(
-                ['branch_id' => $branchId, 'product_id' => $product->id],
-                ['quantity' => 0]
-            );
-
+            $this->syncProductVariants($product, $request, (int) $branchId);
             $this->syncProductFlavours($product, $request);
         });
 
@@ -1037,6 +1063,149 @@ class ProductController extends Controller
         }
 
         return count($clean) > 0 ? json_encode($clean) : null;
+    }
+
+    private function syncProductVariants(Product $product, Request $request, int $branchId): void
+    {
+        if ($request->product_type === Product::TYPE_RAW_MATERIAL) {
+            \App\Models\ProductVariant::where('product_id', $product->id)->update(['is_active' => false]);
+            ShopStock::withoutBranch()->firstOrCreate(
+                ['branch_id' => $branchId, 'product_id' => $product->id, 'variant_id' => null],
+                ['quantity' => 0]
+            );
+            return;
+        }
+
+        $raw = $request->input('variants', []);
+        if (! is_array($raw)) {
+            $raw = [];
+        }
+
+        $existing = \App\Models\ProductVariant::where('product_id', $product->id)
+            ->get()
+            ->keyBy(fn ($v) => strtolower(trim($v->name)));
+
+        $keptIds = [];
+        $sort = 1;
+
+        foreach ($raw as $v) {
+            if (! is_array($v)) {
+                continue;
+            }
+            $name = trim((string) ($v['size'] ?? $v['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $price = isset($v['sale_price']) && $v['sale_price'] !== '' ? round((float) $v['sale_price'], 2) : 0.0;
+            $cost = isset($v['purchase_price']) && $v['purchase_price'] !== '' ? round((float) $v['purchase_price'], 2) : (float) ($product->purchase_price_per_piece ?? 0);
+            $mult = isset($v['multiplier']) && (float) $v['multiplier'] > 0 ? round((float) $v['multiplier'], 4) : 1.0;
+
+            $key = strtolower($name);
+            if ($existing->has($key)) {
+                $variant = $existing->get($key);
+                $variant->update([
+                    'name' => mb_substr($name, 0, 120),
+                    'sale_price' => $price,
+                    'purchase_price' => $cost,
+                    'multiplier' => $mult,
+                    'sort_order' => $sort++,
+                    'is_active' => true,
+                ]);
+            } else {
+                $variant = \App\Models\ProductVariant::create([
+                    'product_id' => $product->id,
+                    'name' => mb_substr($name, 0, 120),
+                    'sale_price' => $price,
+                    'purchase_price' => $cost,
+                    'multiplier' => $mult,
+                    'sort_order' => $sort++,
+                    'is_active' => true,
+                ]);
+            }
+
+            ShopStock::withoutBranch()->firstOrCreate(
+                ['branch_id' => $branchId, 'product_id' => $product->id, 'variant_id' => $variant->id],
+                ['quantity' => 0]
+            );
+
+            $keptIds[] = $variant->id;
+        }
+
+        // Soft-deactivate removed variants (never delete so stock history stays intact).
+        $deactivateQuery = \App\Models\ProductVariant::where('product_id', $product->id);
+        if (! empty($keptIds)) {
+            $deactivateQuery->whereNotIn('id', $keptIds);
+        }
+        $deactivatedIds = $deactivateQuery->pluck('id')->all();
+        if (! empty($deactivatedIds)) {
+            \App\Models\ProductVariant::whereIn('id', $deactivatedIds)->update(['is_active' => false]);
+        }
+
+        if (! empty($keptIds)) {
+            // Multi-variant product: move any base (variant_id = NULL) OR deactivated variant stock into the first active variant.
+            $firstVariantId = (int) $keptIds[0];
+
+            $staleRows = ShopStock::withoutBranch()
+                ->where('product_id', $product->id)
+                ->where(function ($q) use ($deactivatedIds) {
+                    $q->whereNull('variant_id');
+                    if (! empty($deactivatedIds)) {
+                        $q->orWhereIn('variant_id', $deactivatedIds);
+                    }
+                })
+                ->get();
+
+            foreach ($staleRows as $staleRow) {
+                $qty = (float) $staleRow->quantity;
+                if (abs($qty) >= 0.0001) {
+                    $firstStock = ShopStock::withoutBranch()->firstOrCreate(
+                        [
+                            'branch_id' => $staleRow->branch_id,
+                            'product_id' => $product->id,
+                            'variant_id' => $firstVariantId,
+                        ],
+                        ['quantity' => 0]
+                    );
+                    $firstStock->quantity = round(((float) $firstStock->quantity) + $qty, 3);
+                    if (! $firstStock->expiry_date && $staleRow->expiry_date) {
+                        $firstStock->expiry_date = $staleRow->expiry_date;
+                    }
+                    $firstStock->save();
+                }
+
+                if ($staleRow->variant_id === null) {
+                    $staleRow->delete();
+                } else {
+                    $staleRow->quantity = 0;
+                    $staleRow->save();
+                }
+            }
+        } else {
+            // Single product (no active variants): ensure base shop stock row exists and move any deactivated variant stock into it.
+            $baseStock = ShopStock::withoutBranch()->firstOrCreate(
+                ['branch_id' => $branchId, 'product_id' => $product->id, 'variant_id' => null],
+                ['quantity' => 0]
+            );
+            if (! empty($deactivatedIds)) {
+                $staleVarRows = ShopStock::withoutBranch()
+                    ->where('product_id', $product->id)
+                    ->whereIn('variant_id', $deactivatedIds)
+                    ->get();
+                foreach ($staleVarRows as $sr) {
+                    $qty = (float) $sr->quantity;
+                    if (abs($qty) >= 0.0001) {
+                        $targetBase = ShopStock::withoutBranch()->firstOrCreate(
+                            ['branch_id' => $sr->branch_id, 'product_id' => $product->id, 'variant_id' => null],
+                            ['quantity' => 0]
+                        );
+                        $targetBase->quantity = round(((float) $targetBase->quantity) + $qty, 3);
+                        $targetBase->save();
+                        $sr->quantity = 0;
+                        $sr->save();
+                    }
+                }
+            }
+        }
     }
 
     private function syncProductFlavours(Product $product, Request $request): void

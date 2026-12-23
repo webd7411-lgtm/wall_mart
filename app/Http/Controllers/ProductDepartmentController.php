@@ -14,8 +14,9 @@ class ProductDepartmentController extends Controller
     public function index()
     {
         $departments = ProductDepartment::withCount('products')
-            ->orderBy('sort_order')
-            ->orderBy('name')
+            ->orderByRaw('sort_order IS NULL ASC')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('name', 'asc')
             ->get();
 
         return view('admin_panel.departments.index', compact('departments'));
@@ -72,7 +73,7 @@ class ProductDepartmentController extends Controller
             'name' => trim($request->name),
             'description' => $request->filled('description') ? trim($request->description) : null,
             'image' => $imageName,
-            'sort_order' => $request->filled('sort_order') ? (int) $request->sort_order : 0,
+            'sort_order' => $request->filled('sort_order') ? (int) $request->sort_order : null,
             'is_active' => $request->has('is_active') ? (bool) $request->is_active : true,
         ];
 

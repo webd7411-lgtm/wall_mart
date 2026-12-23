@@ -245,7 +245,7 @@
                 <tbody>
                     @forelse ($departments as $department)
                         <tr>
-                            <td><span class="text-muted fw-bold">#{{ $department->id }}</span> <span class="badge bg-light text-dark border ms-1" title="POS Display Order">Order: {{ $department->sort_order ?? 0 }}</span></td>
+                            <td><span class="text-muted fw-bold">#{{ $department->id }}</span> <span class="badge bg-light text-dark border ms-1" title="POS Display Order">Order: {{ $department->sort_order !== null ? $department->sort_order : 'Auto' }}</span></td>
                             <td>
                                 <div class="dept-name-cell">
                                     @if ($department->image)
@@ -271,7 +271,7 @@
                                         class="btn btn-outline-primary btn-dept-sm btn-edit-department"
                                         data-name="{{ $department->name }}"
                                         data-description="{{ $department->description }}"
-                                        data-sort-order="{{ $department->sort_order ?? 0 }}"
+                                        data-sort-order="{{ $department->sort_order !== null ? $department->sort_order : '' }}"
                                         data-image="{{ $department->image ? asset('uploads/departments/' . $department->image) : '' }}"
                                         data-active="{{ $department->is_active ? '1' : '0' }}"
                                         data-update-url="{{ route('departments.update', $department->id) }}">
@@ -345,9 +345,9 @@
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">POS Display Order</label>
                         <input type="number" name="sort_order" id="departmentSortOrder" class="form-control"
-                            placeholder="0 (chhota number pehle show hoga)" min="0" max="9999" value="0"
+                            placeholder="Blank = auto (baad me show hoga)" min="0" max="9999" value=""
                             style="border-radius:10px; border:1.5px solid #cbd5e1;">
-                        <small class="text-muted" style="font-size:0.72rem;">Chhota number (e.g. 1, 2, 3) POS par pehle show hoga.</small>
+                        <small class="text-muted" style="font-size:0.72rem;">Chhota number (e.g. 1, 2, 3) POS par pehle show hoga. Khali chhorne par baad me show hoga.</small>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Description</label>
@@ -403,6 +403,7 @@
             methodInput.value = '';
             document.getElementById('departmentName').value = '';
             document.getElementById('departmentDescription').value = '';
+            document.getElementById('departmentSortOrder').value = '';
             document.getElementById('departmentActive').checked = true;
             if (removeWrap) removeWrap.classList.add('d-none');
             if (removeCheckbox) removeCheckbox.checked = false;
@@ -440,7 +441,7 @@
                 methodInput.value = 'PUT';
                 document.getElementById('departmentName').value = btn.dataset.name || '';
                 document.getElementById('departmentDescription').value = btn.dataset.description || '';
-                document.getElementById('departmentSortOrder').value = btn.dataset.sortOrder || '0';
+                document.getElementById('departmentSortOrder').value = btn.dataset.sortOrder !== undefined ? btn.dataset.sortOrder : '';
                 document.getElementById('departmentActive').checked = btn.dataset.active === '1';
                 var img = btn.dataset.image || '';
                 setPreview(img);

@@ -266,9 +266,14 @@
                 </thead>
                 <tbody>
                     @foreach ($category as $company)
-                        <tr>
+                        <tr data-sort-order="{{ $company->sort_order !== null ? $company->sort_order : '' }}">
                             <td class="text-center id"><span class="cat-id-badge">#{{ $company->id }}</span></td>
-                            <td class="text-start name fw-semibold text-dark">{{ $company->name }}</td>
+                            <td class="text-start name fw-semibold text-dark">
+                                {{ $company->name }}
+                                @if ($company->sort_order !== null)
+                                    <span class="badge bg-light text-dark border ms-1" title="POS Display Order">Order: {{ $company->sort_order }}</span>
+                                @endif
+                            </td>
                             <td class="text-end pe-4">
                                 @include('admin_panel.partials.action_buttons', [
                                     'editRoute' => route('store.category'),
@@ -290,10 +295,10 @@
         {{-- Mobile Cards View (< 768px) --}}
         <div class="mobile-cat-cards">
             @foreach ($category as $company)
-                <div class="cat-mcard">
+                <div class="cat-mcard" data-sort-order="{{ $company->sort_order !== null ? $company->sort_order : '' }}">
                     <div class="cat-mcard-hdr">
                         <span class="cat-id-badge">#{{ $company->id }}</span>
-                        <span class="badge bg-light text-dark border">Category</span>
+                        <span class="badge bg-light text-dark border">{{ $company->sort_order !== null ? 'Order: ' . $company->sort_order : 'Order: Auto' }}</span>
                     </div>
                     <div class="cat-mcard-title mb-2">{{ $company->name }}</div>
                     <div class="cat-mcard-actions">
@@ -330,6 +335,11 @@
                     <div class="mb-3">
                         <label for="name" class="form-label fw-semibold text-dark small">Category Title <span class="text-danger">*</span></label>
                         <input type="text" name="name" class="form-control px-3 py-2" id="name" placeholder="Enter category title..." required style="border-radius: 10px; border: 1.5px solid #cbd5e1;" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="sort_order" class="form-label fw-semibold text-dark small">POS Display Order</label>
+                        <input type="number" name="sort_order" id="sort_order" class="form-control px-3 py-2" placeholder="Blank = auto (baad me show hoga)" min="0" max="9999" value="" style="border-radius: 10px; border: 1.5px solid #cbd5e1;" />
+                        <small class="text-muted" style="font-size: 0.72rem;">Chhota number (e.g. 1, 2, 3) POS par pehle show hoga. Khali chhorne par baad me show hoga.</small>
                     </div>
                 </div>
                 <div class="modal-footer bg-light px-4 py-3 border-top">
@@ -368,9 +378,11 @@
     $(document).on('click', '.edit-btn', function() {
         var tr = $(this).closest("tr, .cat-mcard");
         var id = tr.find(".id, .cat-id-badge").text().replace('#', '').trim();
-        var name = tr.find(".name, .cat-mcard-title").text().trim();
+        var name = tr.find(".name, .cat-mcard-title").clone().children('.badge').remove().end().text().trim();
+        var sortOrder = tr.attr("data-sort-order");
         $('#id').val(id);
         $('#name').val(name);
+        $('#sort_order').val(sortOrder !== undefined ? sortOrder : '');
         $('#modalTitleText').text('Edit Category');
         $("#exampleModal").modal("show");
     });
@@ -378,6 +390,7 @@
     $('#reset').on('click', function() {
         $('#id').val('');
         $('#name').val('');
+        $('#sort_order').val('');
         $('#modalTitleText').text('Add Category');
     });
 

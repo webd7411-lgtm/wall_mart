@@ -1614,7 +1614,7 @@ class SaleController extends Controller
                 // Product Deal: one bill line for the deal, component products stored for stock deduction
                 $dealId = (int) ($request->deal_id[$index] ?? 0);
                 if ($dealId > 0) {
-                    $deal = ProductDeal::with('items.product')->find($dealId);
+                    $deal = ProductDeal::with(['items.product', 'items.variant'])->find($dealId);
                     if (! $deal) {
                         continue;
                     }
@@ -1627,9 +1627,14 @@ class SaleController extends Controller
                         if (! $dealItem->product_id) {
                             continue;
                         }
+                        $compName = $dealItem->product->item_name ?? 'Item';
+                        if ($dealItem->variant) {
+                            $compName .= ' — ' . $dealItem->variant->name;
+                        }
                         $components[] = [
                             'product_id' => (int) $dealItem->product_id,
-                            'name' => $dealItem->product->item_name ?? 'Item',
+                            'variant_id' => $dealItem->variant_id ? (int) $dealItem->variant_id : null,
+                            'name' => $compName,
                             'qty' => max(1, (int) $dealItem->quantity) * $dealCount,
                         ];
                     }
@@ -1721,13 +1726,28 @@ class SaleController extends Controller
                     $storedQtyBox = $ppb > 0 ? ($totalPieces / $ppb) : 0;
                     
                     $productName = $product->item_name;
+                    $resolvedVariantId = null;
                     if (!empty($request->color[$index])) {
                         $decoded = base64_decode($request->color[$index], true);
                         $vData = $decoded !== false ? json_decode($decoded, true) : json_decode($request->color[$index], true);
-                        if (is_array($vData) && !empty($vData['name'])) {
-                            $productName = $vData['name'];
-                        } elseif (is_array($vData) && !empty($vData['size']) && $vData['size'] !== '-') {
-                            $productName = $product->item_name . ' (' . $vData['size'] . ')';
+                        if (is_array($vData)) {
+                            if (!empty($vData['variant_id'])) {
+                                $resolvedVariantId = (int) $vData['variant_id'];
+                            }
+                            $vLabel = '';
+                            if (!empty($vData['size']) && $vData['size'] !== '-') {
+                                $vLabel = trim((string) $vData['size']);
+                            } elseif (!empty($vData['name'])) {
+                                $vLabel = trim((string) $vData['name']);
+                            }
+                            if ($vLabel !== '' && strcasecmp($vLabel, $product->item_name) !== 0) {
+                                if (stripos($vLabel, $product->item_name) === 0) {
+                                    $vLabel = trim(substr($vLabel, strlen($product->item_name)));
+                                    $vLabel = ltrim($vLabel, " -—(");
+                                    $vLabel = rtrim($vLabel, ")");
+                                }
+                                $productName = $vLabel !== '' ? ($product->item_name . ' — ' . $vLabel) : $product->item_name;
+                            }
                         }
                     }
                     $brandId = $product->brand_id;
@@ -1766,6 +1786,7 @@ class SaleController extends Controller
                 $saleItem = new SaleItem;
                 $saleItem->sale_id = $sale->id;
                 $saleItem->product_id = $isManual ? null : $pid;
+                $saleItem->variant_id = $isManual ? null : ($resolvedVariantId ?? null);
                 $saleItem->color = $request->color[$index] ?? null;
                 $saleItem->warehouse_id = !empty($warehouses[$index]) ? $warehouses[$index] : $defaultWhId;
                 $saleItem->product_name = $productName; // Store name snapshot

@@ -353,10 +353,21 @@ class SaleReturnController extends Controller
                 $loosePieces = $qty % $ppb;
 
                 // Create Return Item
+                $resolvedRetVariantId = null;
+                $rawRetColor = $request->color[$idx] ?? null;
+                if (!empty($rawRetColor)) {
+                    $decColor = base64_decode($rawRetColor, true);
+                    $vArr = $decColor !== false ? json_decode($decColor, true) : json_decode($rawRetColor, true);
+                    if (is_array($vArr) && !empty($vArr['variant_id'])) {
+                        $resolvedRetVariantId = (int) $vArr['variant_id'];
+                    }
+                }
+
                 SaleReturnItem::create([
                     'sale_return_id' => $return->id,
                     'product_id' => $productId,
-                    'color' => $request->color[$idx] ?? null,
+                    'variant_id' => $resolvedRetVariantId,
+                    'color' => $rawRetColor,
                     'warehouse_id' => $validated['warehouse_id'],
                     'qty' => $qty,
                     'boxes' => $boxes + ($loosePieces / $ppb), // Decimal boxes

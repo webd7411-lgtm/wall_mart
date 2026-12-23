@@ -250,7 +250,7 @@
                         <th class="text-end">Cost</th>
                         <th class="text-center">Shop Stock</th>
                         <th>Status</th>
-                        <th class="text-end" style="width:130px;">Action</th>
+                        <th class="text-end" style="width:185px;">Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -264,6 +264,25 @@
                             $typeClass = $typeValue === \App\Models\Product::TYPE_RAW_MATERIAL
                                 ? 'raw'
                                 : ($typeValue === \App\Models\Product::TYPE_MENU_RECIPE ? 'recipe' : 'direct');
+                            $prodVariants = $product->activeVariants ?? collect();
+                            $variantCount = $prodVariants->count();
+                            $variantPayload = $prodVariants->map(function ($v) use ($product) {
+                                $vStock = (float) ($v->shopStocks->sum('quantity') ?? 0);
+                                return [
+                                    'name' => $v->name,
+                                    'sale_price' => number_format((float) $v->sale_price, 2),
+                                    'cost_price' => number_format((float) $v->purchase_price, 2),
+                                    'multiplier' => (float) ($v->multiplier ?: 1),
+                                    'stock' => number_format($vStock, 3),
+                                    'unit' => $product->unit_label ?: 'unit',
+                                ];
+                            })->values();
+                            $defaultStock = (float) ($product->shopStocks->whereNull('variant_id')->sum('quantity') ?? 0);
+                            $prodFlavours = ($flavoursByProduct ?? collect())->get($product->id, collect())
+                                ->map(fn ($f) => [
+                                    'name' => $f->name,
+                                    'extra_price' => number_format((float) $f->extra_price, 2),
+                                ])->values();
                         @endphp
                         <tr>
                             <td class="text-muted fw-bold">{{ $products->firstItem() + $index }}</td>
@@ -280,6 +299,9 @@
                                             {{ $product->item_code }}
                                             @if ($product->category_relation)
                                                 &middot; {{ $product->category_relation->name }}
+                                            @endif
+                                            @if ($variantCount > 0)
+                                                &middot; <span class="badge bg-info text-dark" style="font-size:0.68rem;">{{ $variantCount }} variant{{ $variantCount > 1 ? 's' : '' }}</span>
                                             @endif
                                         </div>
                                     </div>
@@ -320,7 +342,22 @@
                                     <span class="rprod-badge inactive"><i class="fas fa-ban"></i> Inactive</span>
                                 @endif
                             </td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-outline-info btn-sm me-1 js-view-product" style="border-radius:8px; font-weight:600;"
+                                    data-name="{{ $product->item_name }}"
+                                    data-code="{{ $product->item_code }}"
+                                    data-department="{{ optional($product->department)->name ?? 'Unassigned' }}"
+                                    data-category="{{ optional($product->category_relation)->name ?? '-' }}"
+                                    data-type="{{ $product->typeLabel() }}"
+                                    data-unit="{{ $product->unit_label ?: 'unit' }}"
+                                    data-sale="{{ number_format($salePrice, 2) }}"
+                                    data-cost="{{ number_format($costPrice, 2) }}"
+                                    data-total-stock="{{ number_format($stockQty, 3) }}"
+                                    data-default-stock="{{ number_format($defaultStock, 3) }}"
+                                    data-variants='@json($variantPayload)'
+                                    data-flavours='@json($prodFlavours)'>
+                                    <i class="fas fa-eye me-1"></i> View
+                                </button>
                                 @if (auth()->user()->can('products.edit') || auth()->user()->email === 'admin@admin.com')
                                     <a href="{{ route('products.edit', $product->id) }}" class="btn btn-outline-primary btn-sm" style="border-radius:8px; font-weight:600;">
                                         <i class="fas fa-pencil-alt me-1"></i> Edit
@@ -390,3 +427,111 @@
 </div>
 
 @endsection
+
+@push('scripts')
+<div class="modal fade" id="productViewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius:16px; overflow:hidden;">
+            <div class="modal-header bg-white px-4 py-3 border-bottom">
+                <h5 class="modal-title fw-bold text-dark"><i class="fas fa-box-open text-primary me-2"></i><span id="pvName">Product Details</span></h5>
+                <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-3 mb-3">
+                    <div class="col-6 col-md-4"><div class="text-muted small">Code</div><div class="fw-bold" id="pvCode">-</div></div>
+                    <div class="col-6 col-md-4"><div class="text-muted small">Department</div><div class="fw-bold" id="pvDept">-</div></div>
+                    <div class="col-6 col-md-4"><div class="text-muted small">Category</div><div class="fw-bold" id="pvCat">-</div></div>
+                    <div class="col-6 col-md-4"><div class="text-muted small">Type</div><div class="fw-bold" id="pvType">-</div></div>
+                    <div class="col-6 col-md-4"><div class="text-muted small">Sale / Cost Price</div><div class="fw-bold" id="pvPrices">-</div></div>
+                    <div class="col-6 col-md-4"><div class="text-muted small">Total Shop Stock</div><div class="fw-bold text-success" id="pvStock">-</div></div>
+                </div>
+                <div id="pvVariantsWrap" class="d-none">
+                    <h6 class="fw-bold text-dark mb-2"><i class="fas fa-layer-group text-info me-1"></i> Variants &amp; Separate Stock</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Variant</th>
+                                    <th class="text-end">Sale Price</th>
+                                    <th class="text-end">Cost</th>
+                                    <th class="text-end">Shop Stock</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pvVariantsBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="pvNoVariants" class="alert alert-light border small mb-0 d-none">
+                    Is product ka koi alag variant nahi hai — default single stock: <strong id="pvDefaultStock">0</strong>
+                </div>
+                <div id="pvFlavoursWrap" class="mt-3 d-none">
+                    <h6 class="fw-bold text-dark mb-2"><i class="fas fa-pepper-hot text-danger me-1"></i> Flavours</h6>
+                    <div id="pvFlavoursList" class="d-flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light px-4 py-2 border-top">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-4" data-dismiss="modal" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    $(document).on('click', '.js-view-product', function () {
+        var btn = $(this);
+        var unit = btn.data('unit') || 'unit';
+        $('#pvName').text(btn.data('name'));
+        $('#pvCode').text(btn.data('code') || '-');
+        $('#pvDept').text(btn.data('department') || '-');
+        $('#pvCat').text(btn.data('category') || '-');
+        $('#pvType').text(btn.data('type') || '-');
+        $('#pvPrices').text('Rs. ' + btn.data('sale') + ' / Rs. ' + btn.data('cost'));
+        $('#pvStock').text(btn.data('total-stock') + ' ' + unit);
+
+        var variants = [];
+        try {
+            var raw = btn.attr('data-variants');
+            variants = raw ? JSON.parse(raw) : [];
+        } catch (e) { variants = []; }
+
+        var $tbody = $('#pvVariantsBody').empty();
+        if (Array.isArray(variants) && variants.length > 0) {
+            variants.forEach(function (v) {
+                $tbody.append(
+                    '<tr>' +
+                    '<td class="fw-semibold">' + $('<div>').text(v.name).html() + '</td>' +
+                    '<td class="text-end">Rs. ' + v.sale_price + '</td>' +
+                    '<td class="text-end text-muted">Rs. ' + v.cost_price + '</td>' +
+                    '<td class="text-end fw-bold">' + v.stock + ' ' + $('<div>').text(v.unit).html() + '</td>' +
+                    '</tr>'
+                );
+            });
+            $('#pvVariantsWrap').removeClass('d-none');
+            $('#pvNoVariants').addClass('d-none');
+        } else {
+            $('#pvDefaultStock').text(btn.data('default-stock') + ' ' + unit);
+            $('#pvVariantsWrap').addClass('d-none');
+            $('#pvNoVariants').removeClass('d-none');
+        }
+
+        var flavours = [];
+        try {
+            var rawF = btn.attr('data-flavours');
+            flavours = rawF ? JSON.parse(rawF) : [];
+        } catch (e) { flavours = []; }
+
+        var $fList = $('#pvFlavoursList').empty();
+        if (Array.isArray(flavours) && flavours.length > 0) {
+            flavours.forEach(function (f) {
+                var extra = parseFloat(String(f.extra_price).replace(/,/g, '')) || 0;
+                var label = $('<div>').text(f.name).html() + (extra > 0 ? ' (+Rs. ' + f.extra_price + ')' : '');
+                $fList.append('<span class="badge bg-light text-dark border px-3 py-2" style="font-size:0.8rem;">' + label + '</span>');
+            });
+            $('#pvFlavoursWrap').removeClass('d-none');
+        } else {
+            $('#pvFlavoursWrap').addClass('d-none');
+        }
+
+        $('#productViewModal').modal('show');
+    });
+</script>
+@endpush

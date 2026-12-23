@@ -119,6 +119,23 @@ class Product extends Model
         return $this->hasMany(\App\Models\ShopStock::class);
     }
 
+    public function variants()
+    {
+        return $this->hasMany(\App\Models\ProductVariant::class, 'product_id')
+            ->orderByRaw('sort_order IS NULL ASC')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc');
+    }
+
+    public function activeVariants()
+    {
+        return $this->hasMany(\App\Models\ProductVariant::class, 'product_id')
+            ->where('is_active', true)
+            ->orderByRaw('sort_order IS NULL ASC')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc');
+    }
+
     public function movements()
     {
         return $this->hasMany(StockMovement::class);

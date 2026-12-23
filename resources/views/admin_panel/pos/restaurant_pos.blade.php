@@ -2396,11 +2396,8 @@
 
                 <!-- Category Pills (Smooth Single Row Scroller) -->
                 <div class="rest-category-bar flex-grow-1">
-                    <div class="category-chip active" data-category="all" onclick="filterCategory('all', this)">
-                        <i class="fas fa-th-large me-1"></i> All Items
-                    </div>
                     @foreach($categories as $cat)
-                        <div class="category-chip" data-category="{{ $cat->id }}" onclick="filterCategory('{{ $cat->id }}', this)">
+                        <div class="category-chip" data-category="{{ $cat->id }}" onclick="filterCategory('{{ $cat->id }}', this)" style="display: none;">
                             {{ $cat->name }}
                         </div>
                     @endforeach
@@ -3548,7 +3545,7 @@
     let activeSaleId = null;
     let orderDiscountType = 'flat'; // 'flat' or 'percent'
     let orderDiscountValue = 0;
-    let posDiscountLocked = {{ ($posDiscountLocked ?? true) ? 'true' : 'false' }};
+    let posDiscountLocked = {{ ($posDiscountLocked ?? true) || !(auth()->check() && auth()->user()->can('sales.discount')) ? 'true' : 'false' }};
     let posDiscountUnlockedForOrder = false;
     let posDiscountApprovedBy = '';
     let nextToken = {{ $nextTokenNo ?? 1 }};
@@ -4046,14 +4043,24 @@
             }
         });
 
+        let firstVisibleChip = null;
         $('.rest-category-bar .category-chip').each(function() {
             let chipCat = String($(this).attr('data-category') || '');
-            if (chipCat === 'all' || availableCats.has(chipCat)) {
+            if (availableCats.has(chipCat)) {
                 $(this).show();
+                if (!firstVisibleChip) firstVisibleChip = $(this);
             } else {
                 $(this).hide();
             }
         });
+
+        $('.rest-category-bar .category-chip').removeClass('active');
+        if (firstVisibleChip) {
+            firstVisibleChip.addClass('active');
+            activeCategoryFilter = String(firstVisibleChip.attr('data-category') || 'all');
+        } else {
+            activeCategoryFilter = 'all';
+        }
     }
 
     // Department Filter (bottom section)
@@ -4063,9 +4070,6 @@
         $('.department-chip').removeClass('active');
         $(btn).addClass('active');
         activeDepartmentFilter = deptId;
-        activeCategoryFilter = 'all';
-        $('.rest-category-bar .category-chip').removeClass('active');
-        $('.rest-category-bar .category-chip[data-category="all"]').addClass('active');
         syncCategoryChipsForDepartment(deptId);
         highlightedIndex = 0;
         applyMenuFilters();

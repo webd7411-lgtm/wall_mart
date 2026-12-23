@@ -2439,7 +2439,7 @@
 
         <footer>
             <div class="footer-area">
-                <p>&copy; Copyright 2025. All right reserved.  </p>
+                <p>&copy; Copyright 2026. All right reserved.  </p>
             </div>
         </footer>
     </div>

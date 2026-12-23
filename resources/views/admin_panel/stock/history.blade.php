@@ -165,9 +165,19 @@
                         <select name="product_id" class="sh-input">
                             <option value="">All Products</option>
                             @foreach ($products as $product)
-                                <option value="{{ $product->id }}" {{ (string) request('product_id') === (string) $product->id ? 'selected' : '' }}>
-                                    {{ $product->item_name }}
-                                </option>
+                                @php $pVars = $product->activeVariants ?? collect(); @endphp
+                                @if ($pVars->count() > 0)
+                                    @foreach ($pVars as $v)
+                                        @php $optVal = \App\Models\ProductVariant::encodeSelection($product->id, $v->id); @endphp
+                                        <option value="{{ $optVal }}" {{ (string) request('product_id') === $optVal ? 'selected' : '' }}>
+                                            {{ $product->item_name }} — {{ $v->name }}
+                                        </option>
+                                    @endforeach
+                                @else
+                                    <option value="{{ $product->id }}" {{ (string) request('product_id') === (string) $product->id ? 'selected' : '' }}>
+                                        {{ $product->item_name }}
+                                    </option>
+                                @endif
                             @endforeach
                         </select>
                     </div>
@@ -232,7 +242,12 @@
                                 <div class="sh-meta">{{ $movement->created_at ? $movement->created_at->format('h:i A') : '' }}</div>
                             </td>
                             <td>
-                                <div class="sh-name">{{ optional($movement->product)->item_name ?? 'Deleted Product' }}</div>
+                                <div class="sh-name">
+                                    {{ optional($movement->product)->item_name ?? 'Deleted Product' }}
+                                    @if ($movement->variant)
+                                        <span class="badge bg-light text-primary border ms-1" style="font-size:0.7rem;">{{ $movement->variant->name }}</span>
+                                    @endif
+                                </div>
                                 <div class="sh-meta">{{ optional($movement->product)->item_code ?? '' }}</div>
                             </td>
                             <td>

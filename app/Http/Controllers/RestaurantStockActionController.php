@@ -18,7 +18,15 @@ class RestaurantStockActionController extends Controller
 {
     private function products(int $branchId)
     {
-        return Product::with('unit')
+        return Product::with([
+                'unit',
+                'activeVariants.shopStocks' => function ($q) use ($branchId) {
+                    $q->withoutBranch()->where('branch_id', $branchId);
+                },
+                'shopStocks' => function ($q) use ($branchId) {
+                    $q->withoutBranch()->where('branch_id', $branchId);
+                },
+            ])
             ->where('branch_id', $branchId)
             ->where('is_active', 1)
             ->orderBy('item_name')
@@ -30,7 +38,7 @@ class RestaurantStockActionController extends Controller
         $branchId = BranchHelper::getActiveBranchId();
         $products = $this->products($branchId);
         $unitService = app(UnitConversionService::class);
-        $entries = StockMovement::with('product')
+        $entries = StockMovement::with(['product', 'variant'])
             ->where('branch_id', $branchId)
             ->where('location_type', 'shop')
             ->whereIn('ref_type', ['WASTE', 'SHOP_WASTE'])
@@ -42,12 +50,17 @@ class RestaurantStockActionController extends Controller
     {
         $branchId = BranchHelper::getActiveBranchId();
         $data = $request->validate([
-            'product_id' => 'required|integer',
+            'product_id' => 'required|string|max:64',
             'quantity' => 'required|numeric|gt:0',
             'unit' => 'nullable|string|max:50',
             'note' => 'nullable|string|max:255',
         ]);
-        $product = Product::with('unit')->where('branch_id', $branchId)->findOrFail($data['product_id']);
+        $parsed = \App\Models\ProductVariant::parseSelection($data['product_id']);
+        $product = Product::with('unit')->where('branch_id', $branchId)->findOrFail($parsed['product_id']);
+        $variantId = $parsed['variant_id'];
+        if ($variantId && ! \App\Models\ProductVariant::where('id', $variantId)->where('product_id', $product->id)->exists()) {
+            $variantId = null;
+        }
         $unitService = app(UnitConversionService::class);
         $baseQty = $unitService->toBaseQuantity($product, (float) $data['quantity'], $data['unit'] ?? null);
         $cn = $unitService->conversionNote($product, (float) $data['quantity'], $data['unit'] ?? null, $baseQty);
@@ -57,7 +70,8 @@ class RestaurantStockActionController extends Controller
             $branchId,
             (int) $product->id,
             $baseQty,
-            Str::limit($cn !== '' ? $baseNote . ' ' . $cn : $baseNote, 250, '')
+            Str::limit($cn !== '' ? $baseNote . ' ' . $cn : $baseNote, 250, ''),
+            $variantId
         );
         return back()->with('success', 'Waste entry saved and stock deducted.');
     }
@@ -68,7 +82,7 @@ class RestaurantStockActionController extends Controller
         $products = $this->products($branchId);
         $unitService = app(UnitConversionService::class);
         $stocks = ShopStock::withoutBranch()->where('branch_id', $branchId)->pluck('quantity', 'product_id');
-        $entries = StockMovement::with('product')
+        $entries = StockMovement::with(['product', 'variant'])
             ->where('branch_id', $branchId)
             ->where('location_type', 'shop')
             ->where('type', 'adjustment')
@@ -80,12 +94,17 @@ class RestaurantStockActionController extends Controller
     {
         $branchId = BranchHelper::getActiveBranchId();
         $data = $request->validate([
-            'product_id' => 'required|integer',
+            'product_id' => 'required|string|max:64',
             'new_quantity' => 'required|numeric|min:0',
             'unit' => 'nullable|string|max:50',
             'note' => 'nullable|string|max:255',
         ]);
-        $product = Product::with('unit')->where('branch_id', $branchId)->findOrFail($data['product_id']);
+        $parsed = \App\Models\ProductVariant::parseSelection($data['product_id']);
+        $product = Product::with('unit')->where('branch_id', $branchId)->findOrFail($parsed['product_id']);
+        $variantId = $parsed['variant_id'];
+        if ($variantId && ! \App\Models\ProductVariant::where('id', $variantId)->where('product_id', $product->id)->exists()) {
+            $variantId = null;
+        }
         $unitService = app(UnitConversionService::class);
         $baseQty = $unitService->toBaseQuantity($product, (float) $data['new_quantity'], $data['unit'] ?? null);
         $cn = $unitService->conversionNote($product, (float) $data['new_quantity'], $data['unit'] ?? null, $baseQty);
@@ -95,7 +114,8 @@ class RestaurantStockActionController extends Controller
             $branchId,
             (int) $product->id,
             $baseQty,
-            Str::limit($cn !== '' ? $baseNote . ' ' . $cn : $baseNote, 250, '')
+            Str::limit($cn !== '' ? $baseNote . ' ' . $cn : $baseNote, 250, ''),
+            $variantId
         );
         return back()->with('success', 'Stock adjustment saved.');
     }
@@ -117,7 +137,7 @@ class RestaurantStockActionController extends Controller
     {
         $branchId = BranchHelper::getActiveBranchId();
         $data = $request->validate([
-            'product_id' => 'required|integer',
+            'product_id' => 'required|string|max:64',
             'to_branch_id' => 'required|integer|exists:branches,id',
             'quantity' => 'required|numeric|gt:0',
             'unit' => 'nullable|string|max:50',
@@ -126,11 +146,26 @@ class RestaurantStockActionController extends Controller
         if ((int) $data['to_branch_id'] === $branchId) {
             return back()->withErrors(['to_branch_id' => 'Destination shop must be different.'])->withInput();
         }
-        $product = Product::with('unit')->where('branch_id', $branchId)->findOrFail($data['product_id']);
+        $parsed = \App\Models\ProductVariant::parseSelection($data['product_id']);
+        $product = Product::with('unit')->where('branch_id', $branchId)->findOrFail($parsed['product_id']);
+        $variantId = $parsed['variant_id'];
+        if ($variantId && ! \App\Models\ProductVariant::where('id', $variantId)->where('product_id', $product->id)->exists()) {
+            $variantId = null;
+        }
         $destProduct = Product::where('branch_id', (int) $data['to_branch_id'])
             ->where('item_code', $product->item_code)->first();
         if (! $destProduct) {
             return back()->withErrors(['product_id' => 'Destination shop has no product with matching code (' . $product->item_code . ').'])->withInput();
+        }
+        $destVariantId = null;
+        if ($variantId) {
+            $srcVar = \App\Models\ProductVariant::find($variantId);
+            if ($srcVar) {
+                $destVar = \App\Models\ProductVariant::where('product_id', $destProduct->id)
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower(trim($srcVar->name))])
+                    ->first();
+                $destVariantId = $destVar?->id;
+            }
         }
         $unitService = app(UnitConversionService::class);
         $qty = $unitService->toBaseQuantity($product, (float) $data['quantity'], $data['unit'] ?? null);
@@ -139,19 +174,20 @@ class RestaurantStockActionController extends Controller
         $fullRemarks = trim($remarksText . ($cn !== '' ? ' ' . $cn : '')) ?: null;
 
         $service = app(ShopStockService::class);
-        DB::transaction(function () use ($branchId, $data, $product, $destProduct, $service, $qty, $fullRemarks, $cn) {
+        DB::transaction(function () use ($branchId, $data, $product, $destProduct, $service, $qty, $fullRemarks, $cn, $variantId, $destVariantId) {
             $transfer = ShopTransfer::create([
                 'branch_id' => $branchId,
                 'to_branch_id' => (int) $data['to_branch_id'],
                 'product_id' => $product->id,
+                'variant_id' => $variantId,
                 'to_product_id' => $destProduct->id,
                 'quantity' => $qty,
                 'remarks' => $fullRemarks,
                 'created_by' => auth()->id(),
             ]);
             $suffix = $cn !== '' ? ' ' . $cn : '';
-            $service->deductStock($branchId, (int) $product->id, $qty, 'SHOP_TRANSFER_OUT', (int) $transfer->id, 'Transfer to ' . ($transfer->toBranch->name ?? 'Shop') . $suffix);
-            $service->addStock((int) $data['to_branch_id'], (int) $destProduct->id, $qty, 'SHOP_TRANSFER_IN', (int) $transfer->id, 'Transfer from ' . ($transfer->fromBranch->name ?? 'Shop') . $suffix);
+            $service->deductStock($branchId, (int) $product->id, $qty, 'SHOP_TRANSFER_OUT', (int) $transfer->id, 'Transfer to ' . ($transfer->toBranch->name ?? 'Shop') . $suffix, true, null, null, null, $variantId);
+            $service->addStock((int) $data['to_branch_id'], (int) $destProduct->id, $qty, 'SHOP_TRANSFER_IN', (int) $transfer->id, 'Transfer from ' . ($transfer->fromBranch->name ?? 'Shop') . $suffix, null, null, null, $destVariantId);
         });
         return back()->with('success', 'Stock transferred successfully.');
     }

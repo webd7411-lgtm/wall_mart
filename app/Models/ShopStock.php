@@ -13,6 +13,7 @@ class ShopStock extends Model
     protected $fillable = [
         'branch_id',
         'product_id',
+        'variant_id',
         'quantity',
         'expiry_date',
     ];
@@ -20,6 +21,7 @@ class ShopStock extends Model
     protected $casts = [
         'branch_id' => 'integer',
         'product_id' => 'integer',
+        'variant_id' => 'integer',
         'quantity' => 'float',
         'expiry_date' => 'date',
     ];
@@ -32,6 +34,11 @@ class ShopStock extends Model
     public function product()
     {
         return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    public function variant()
+    {
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 
     protected static function booted()

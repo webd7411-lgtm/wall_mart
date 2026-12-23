@@ -16,16 +16,52 @@
             @foreach ($groupedProducts as $departmentName => $departmentProducts)
                 <optgroup label="{{ $departmentName }}">
                     @foreach ($departmentProducts as $product)
-                        @php $baseUnit = $unitConv->baseUnitLabel($product); @endphp
-                        <option value="{{ $product->id }}"
-                            data-stock="{{ (float) ($product->shop_stock_quantity ?? 0) }}"
-                            data-unit="{{ $baseUnit }}"
-                            data-base-unit="{{ $baseUnit }}"
-                            data-units="{{ $unitConv->unitsJsonForProduct($product) }}"
-                            data-type="{{ $product->product_type }}"
-                            {{ $selectedProductId === (string) $product->id ? 'selected' : '' }}>
-                            {{ $product->item_name }} ({{ $baseUnit }})
-                        </option>
+                        @php
+                            $baseUnit = $unitConv->baseUnitLabel($product);
+                            $productUnits = [
+                                ['label' => $baseUnit, 'factor' => 1, 'is_base' => true],
+                            ];
+                            if (!empty($product->sub_unit_label) && (float) ($product->sub_unit_conversion ?? 0) > 0
+                                && strtolower(trim($product->sub_unit_label)) !== strtolower(trim($baseUnit))) {
+                                $productUnits[] = [
+                                    'label' => trim($product->sub_unit_label),
+                                    'factor' => (float) $product->sub_unit_conversion,
+                                    'is_base' => false,
+                                ];
+                            }
+                            $variants = $product->activeVariants ?? collect();
+                        @endphp
+                        @if ($variants->count() > 0)
+                            @foreach ($variants as $variant)
+                                @php
+                                    $optValue = \App\Models\ProductVariant::encodeSelection($product->id, $variant->id);
+                                    $vStock = (float) ($variant->shopStocks->sum('quantity') ?? 0);
+                                @endphp
+                                <option value="{{ $optValue }}"
+                                    data-stock="{{ $vStock }}"
+                                    data-unit="{{ $baseUnit }}"
+                                    data-base-unit="{{ $baseUnit }}"
+                                    data-units="{{ json_encode($productUnits) }}"
+                                    data-type="{{ $product->product_type }}"
+                                    {{ $selectedProductId === $optValue ? 'selected' : '' }}>
+                                    {{ $product->item_name }} — {{ $variant->name }} ({{ $baseUnit }})
+                                </option>
+                            @endforeach
+                        @else
+                            @php
+                                $optValue = (string) $product->id;
+                                $dStock = (float) ($product->shopStocks->whereNull('variant_id')->sum('quantity') ?? 0);
+                            @endphp
+                            <option value="{{ $optValue }}"
+                                data-stock="{{ $dStock }}"
+                                data-unit="{{ $baseUnit }}"
+                                data-base-unit="{{ $baseUnit }}"
+                                data-units="{{ json_encode($productUnits) }}"
+                                data-type="{{ $product->product_type }}"
+                                {{ $selectedProductId === $optValue ? 'selected' : '' }}>
+                                {{ $product->item_name }} ({{ $baseUnit }})
+                            </option>
+                        @endif
                     @endforeach
                 </optgroup>
             @endforeach

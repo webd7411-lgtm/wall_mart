@@ -584,18 +584,26 @@
             font-size: 0.9rem;
         }
 
-        /* Permission Modal Enhancements */
+        /* Permission Modal Enhancements (Multi-column Module Boxes Grid) */
+        #permissionGroupsContainer {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 14px;
+            align-items: start;
+        }
+
         .permission-group {
             background: white;
             border-radius: 12px;
             border: 1px solid var(--role-border);
-            margin-bottom: 16px;
+            margin-bottom: 0;
             overflow: hidden;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
         }
 
         .permission-group-header {
             background: #f8fafc;
-            padding: 14px 18px;
+            padding: 10px 14px;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -603,36 +611,40 @@
         }
 
         .permission-group-header .module-name {
-            font-weight: 600;
+            font-weight: 700;
+            font-size: 0.9rem;
             color: var(--role-text);
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
         }
 
         .permission-group-header .module-name .module-icon {
-            width: 32px;
-            height: 32px;
+            width: 28px;
+            height: 28px;
             border-radius: 8px;
             background: linear-gradient(135deg, #6366f1, #8b5cf6);
             color: white;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.9rem;
+            font-size: 0.8rem;
         }
 
         .permission-group-body {
-            padding: 16px;
+            padding: 10px 12px;
+            max-height: 280px;
+            overflow-y: auto;
         }
 
         .perm-item {
             display: flex;
             align-items: center;
-            padding: 10px 14px;
-            border-radius: 8px;
+            padding: 6px 8px;
+            border-radius: 7px;
             transition: all 0.15s;
-            margin-bottom: 6px;
+            margin-bottom: 4px;
+            font-size: 0.78rem;
         }
 
         .perm-item:hover {
@@ -857,18 +869,20 @@
                                     </div>
                                     <div class="role-actions">
                                         @can('roles.edit')
-                                            <button class="btn btn-edit-perm edit-permission-btn" title="Edit Permissions">
+                                            <a href="{{ route('roles.permissions.edit', $role->id) }}" class="btn btn-edit-perm" title="Edit Permissions">
                                                 <i class="fa fa-key"></i>
-                                            </button>
+                                            </a>
                                             <button class="btn btn-edit edit-role-btn" title="Edit Role">
                                                 <i class="fa fa-pen"></i>
                                             </button>
                                         @endcan
                                         @can('roles.delete')
-                                            <button class="btn btn-delete delete-role-btn" data-id="{{ $role->id }}"
-                                                title="Delete Role">
-                                                <i class="fa fa-trash"></i>
-                                            </button>
+                                            @if(strtolower(trim($role->name)) !== 'super admin')
+                                                <button class="btn btn-delete delete-role-btn" data-id="{{ $role->id }}"
+                                                    title="Delete Role">
+                                                    <i class="fa fa-trash"></i>
+                                                </button>
+                                            @endif
                                         @endcan
                                     </div>
                                 </div>
@@ -1224,82 +1238,101 @@
                     'balance.sheet.report'
                 ];
 
-                allPermissions.forEach(function(p) {
-                    // Group by everything before the last dot (the action)
-                    var parts = p.name.split('.');
-                    if (parts.length > 1) {
-                        parts.pop(); // remove action
-                        var module = parts.join('.');
-                    } else {
-                        var module = 'General';
+                // Map granular permission prefixes into clean parent module boxes
+                function getBoxInfo(permName) {
+                    var n = permName.toLowerCase();
+                    if (n.startsWith('sales.') || n.startsWith('payments.') || n === 'restaurant.pos.view') {
+                        return { key: 'sales_pos', title: 'Sales & POS', icon: 'fa-cash-register', order: 1 };
                     }
+                    if (n.startsWith('restaurant.reports')) {
+                        return { key: 'reports', title: 'Reports', icon: 'fa-chart-bar', order: 7 };
+                    }
+                    if (n.startsWith('restaurant.')) {
+                        return { key: 'restaurant', title: 'Restaurant Operations', icon: 'fa-utensils', order: 2 };
+                    }
+                    if (n.startsWith('products.') || n.startsWith('product.') || n.startsWith('categories.') || n.startsWith('subcategories.') || n.startsWith('brands.') || n.startsWith('units.') || n.startsWith('discount.')) {
+                        return { key: 'products_menu', title: 'Products, Deals & Menu', icon: 'fa-box-open', order: 3 };
+                    }
+                    if (n.startsWith('customers.') || n.startsWith('customer.')) {
+                        return { key: 'customers', title: 'Customers & Payments', icon: 'fa-user-tag', order: 4 };
+                    }
+                    if (n.startsWith('purchases.') || n.startsWith('purchase.') || n.startsWith('vendors.') || n.startsWith('vendor.')) {
+                        return { key: 'purchases_vendors', title: 'Purchases & Vendors', icon: 'fa-truck', order: 5 };
+                    }
+                    if (n.startsWith('warehouse.') || n.startsWith('stock.')) {
+                        return { key: 'inventory', title: 'Inventory & Stock', icon: 'fa-warehouse', order: 6 };
+                    }
+                    if (n.includes('.report.') || n.startsWith('inventory.onhand')) {
+                        return { key: 'reports', title: 'Reports', icon: 'fa-chart-bar', order: 7 };
+                    }
+                    if (n.startsWith('chart.of.accounts') || n.includes('.voucher.')) {
+                        return { key: 'finance', title: 'Finance & Vouchers', icon: 'fa-wallet', order: 8 };
+                    }
+                    if (n.startsWith('hr.') || n.startsWith('attendance.') || n.startsWith('payroll.') || n.startsWith('leave.') || n.startsWith('loan.') || n.startsWith('shift.') || n.startsWith('holiday.') || n.startsWith('employee.') || n.startsWith('designation.') || n.startsWith('department.')) {
+                        return { key: 'hr', title: 'HR & Payroll', icon: 'fa-users', order: 9 };
+                    }
+                    if (n.startsWith('users.') || n.startsWith('roles.') || n.startsWith('permissions.') || n.startsWith('settings.')) {
+                        return { key: 'users_settings', title: 'Users, Roles & Settings', icon: 'fa-user-shield', order: 10 };
+                    }
+                    if (n.startsWith('dashboard.') || n.startsWith('home.')) {
+                        return { key: 'dashboard', title: 'Dashboard', icon: 'fa-tachometer-alt', order: 0 };
+                    }
+                    return { key: 'other', title: 'Other', icon: 'fa-folder-open', order: 99 };
+                }
 
-                    // Branch-type filtering:
-                    // If role belongs to a restaurant branch, skip mart-exclusive bulk modules
+                var boxMeta = {};
+                allPermissions.forEach(function(p) {
+                    var parts = p.name.split('.');
+                    var module = parts.length > 1 ? parts.slice(0, -1).join('.') : 'General';
+
+                    // Branch-type filtering
                     if (branchType === 'restaurant' && martExclusiveModules.includes(module)) {
                         return;
                     }
-                    // If role belongs to a mart branch, skip restaurant-exclusive dining/tables modules
                     if (branchType === 'mart' && module.startsWith('restaurant.')) {
                         return;
                     }
 
-                    if (!groups[module]) groups[module] = [];
-                    groups[module].push(p);
+                    var info = getBoxInfo(p.name);
+                    if (!groups[info.key]) {
+                        groups[info.key] = [];
+                        boxMeta[info.key] = info;
+                    }
+                    groups[info.key].push(p);
                 });
 
-                Object.keys(groups).sort().forEach(function(module) {
-                    var perms = groups[module];
+                Object.keys(groups).sort(function(a, b) {
+                    return (boxMeta[a].order || 99) - (boxMeta[b].order || 99);
+                }).forEach(function(boxKey) {
+                    var perms = groups[boxKey];
+                    var meta = boxMeta[boxKey];
 
-                    // Custom sort order
-                    var order = {
-                        'view': 1,
-                        'view_own': 2,
-                        'create': 3,
-                        'edit': 4,
-                        'delete': 5,
-                        'approve': 6,
-                        'mark': 7,
-                        'print': 8,
-                        'export': 9
-                    };
                     perms.sort(function(a, b) {
-                        var actionA = a.name.split('.').pop();
-                        var actionB = b.name.split('.').pop();
-                        var valA = order[actionA] || 99;
-                        var valB = order[actionB] || 99;
-                        return valA - valB;
+                        return a.name.localeCompare(b.name);
                     });
 
-                    // Icon logic: check first part of module (e.g. 'hr' from 'hr.employees')
-                    var mainCategory = module.split('.')[0];
-                    var icon = moduleIcons[mainCategory] || 'fa-folder-open';
-
-                    // Format Title: hr.employees -> HR Employees
-                    var title = module.replace(/\./g, ' ').replace(/\b\w/g, l => l.toUpperCase())
-                        .replace('Hr ', 'HR ');
-
-                    var icon = moduleIcons[module] || moduleIcons[mainCategory] || 'fa-folder';
+                    var icon = meta.icon;
+                    var title = meta.title;
                     var checkedCount = perms.filter(p => assignedPerms.includes(p.name)).length;
 
                     var html = `
-                        <div class="permission-group" data-module="${module}">
+                        <div class="permission-group" data-module="${boxKey}">
                             <div class="permission-group-header">
                                 <div class="module-name">
                                     <span class="module-icon"><i class="fa ${icon}"></i></span>
-                                    ${title}
+                                    <span>${title}</span>
                                     <span class="badge bg-secondary">${perms.length}</span>
                                 </div>
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="badge bg-success">${checkedCount} active</span>
                                     <div class="form-check mb-0">
-                                        <input class="form-check-input module-select" type="checkbox" data-module="${module}">
+                                        <input class="form-check-input module-select" type="checkbox" data-module="${boxKey}">
                                         <label class="form-check-label small">All</label>
                                     </div>
                                 </div>
                             </div>
                             <div class="permission-group-body">
-                                <div class="row g-2">
+                                <div class="row g-1">
                     `;
 
                     perms.forEach(function(p) {
@@ -1311,7 +1344,7 @@
                         var actionClass = knownActions.includes(action) ? action : 'other';
 
                         html += `
-                            <div class="col-12 col-md-6 col-lg-4 col-xl-3 perm-item-wrapper" data-name="${p.name.toLowerCase()}">
+                            <div class="col-12 col-sm-6 perm-item-wrapper" data-name="${p.name.toLowerCase()}">
                                 <div class="perm-item ${checked ? 'checked' : ''}" onclick="togglePerm('${p.id}')">
                                     <input type="checkbox" name="permissions[]" value="${p.name}" id="perm-${p.id}" ${checked ? 'checked' : ''} onclick="event.stopPropagation()">
                                     <label for="perm-${p.id}" onclick="event.stopPropagation(); togglePerm('${p.id}')">${p.name}</label>

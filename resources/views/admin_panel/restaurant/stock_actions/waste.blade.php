@@ -18,8 +18,21 @@
                     <select name="product_id" id="wasteProduct" class="form-select form-select-sm" required>
                         <option value="">Select product</option>
                         @foreach($products as $p)
-                            @php $bu = $unitConv->baseUnitLabel($p); @endphp
-                            <option value="{{ $p->id }}" data-base-unit="{{ $bu }}" data-units="{{ $unitConv->unitsJsonForProduct($p) }}">{{ $p->item_name }} ({{ $bu }})</option>
+                            @php
+                                $bu = $unitConv->baseUnitLabel($p);
+                                $pUnits = [['label' => $bu, 'factor' => 1, 'is_base' => true]];
+                                if (!empty($p->sub_unit_label) && (float)($p->sub_unit_conversion ?? 0) > 0 && strtolower(trim($p->sub_unit_label)) !== strtolower(trim($bu))) {
+                                    $pUnits[] = ['label' => trim($p->sub_unit_label), 'factor' => (float)$p->sub_unit_conversion, 'is_base' => false];
+                                }
+                                $pVars = $p->activeVariants ?? collect();
+                            @endphp
+                            @if($pVars->count() > 0)
+                                @foreach($pVars as $v)
+                                    <option value="{{ \App\Models\ProductVariant::encodeSelection($p->id, $v->id) }}" data-base-unit="{{ $bu }}" data-units="{{ json_encode($pUnits) }}">{{ $p->item_name }} — {{ $v->name }} ({{ $bu }})</option>
+                                @endforeach
+                            @else
+                                <option value="{{ $p->id }}" data-base-unit="{{ $bu }}" data-units="{{ json_encode($pUnits) }}">{{ $p->item_name }} ({{ $bu }})</option>
+                            @endif
                         @endforeach
                     </select>
                 </div>
@@ -34,7 +47,7 @@
         <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
             <table class="table table-sm table-hover mb-0"><thead class="table-light"><tr><th>Date</th><th>Product</th><th class="text-end">Qty</th><th>Note</th></tr></thead><tbody>
             @forelse($entries as $e)
-                <tr><td>{{ $e->created_at?->format('d M Y H:i') }}</td><td>{{ optional($e->product)->item_name ?? '-' }}</td><td class="text-end text-danger fw-bold">{{ number_format(abs((float)$e->qty), 3) }}</td><td>{{ $e->note }}</td></tr>
+                <tr><td>{{ $e->created_at?->format('d M Y H:i') }}</td><td>{{ optional($e->product)->item_name ?? '-' }}@if($e->variant) <span class="badge bg-light text-primary border">{{ $e->variant->name }}</span>@endif</td><td class="text-end text-danger fw-bold">{{ number_format(abs((float)$e->qty), 3) }}</td><td>{{ $e->note }}</td></tr>
             @empty
                 <tr><td colspan="4" class="text-center text-muted py-4">No waste entries yet.</td></tr>
             @endforelse
@@ -58,6 +71,12 @@ document.getElementById('wasteProduct')?.addEventListener('change', function () 
         o.textContent = u.is_base ? u.label + ' (Base)' : u.label;
         sel.appendChild(o);
     });
+});
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.jQuery && jQuery.fn.select2) {
+        jQuery('#wasteProduct').select2({ width: '100%', placeholder: 'Select product' })
+            .on('select2:select select2:clear', function () { this.dispatchEvent(new Event('change')); });
+    }
 });
 </script>
 @endsection

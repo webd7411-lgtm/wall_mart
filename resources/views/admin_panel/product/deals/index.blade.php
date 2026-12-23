@@ -63,7 +63,7 @@
                                 <td>
                                     @foreach($d->items as $item)
                                         <span class="badge bg-light text-dark border mb-1">
-                                            {{ $item->product->item_name ?? 'Product #' . $item->product_id }} × {{ rtrim(rtrim(number_format($item->quantity, 2, '.', ''), '0'), '.') }}
+                                            {{ $item->product->item_name ?? 'Product #' . $item->product_id }}@if($item->variant) — {{ $item->variant->name }}@endif × {{ rtrim(rtrim(number_format($item->quantity, 2, '.', ''), '0'), '.') }}
                                         </span>
                                     @endforeach
                                 </td>

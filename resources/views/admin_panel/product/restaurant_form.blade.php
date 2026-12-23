@@ -19,19 +19,32 @@
     $existingVariants = old('variants');
     if (! is_array($existingVariants)) {
         $existingVariants = [];
-        if ($isEdit && ! empty($product->color)) {
-            $parsed = is_string($product->color) ? json_decode($product->color, true) : $product->color;
-            if (is_string($parsed)) {
-                $parsed = json_decode($parsed, true);
-            }
-            if (is_array($parsed)) {
-                foreach ($parsed as $v) {
-                    if (is_array($v) && (! empty($v['size']) || ! empty($v['name']))) {
-                        $existingVariants[] = [
-                            'size'       => $v['size'] ?? $v['name'] ?? '',
-                            'sale_price' => $v['sale_price'] ?? ($v['price'] ?? 0),
-                            'multiplier' => $v['multiplier'] ?? 1,
-                        ];
+        if ($isEdit) {
+            $dbVariants = $product->activeVariants()->get();
+            if ($dbVariants->count() > 0) {
+                foreach ($dbVariants as $dv) {
+                    $existingVariants[] = [
+                        'size'           => $dv->name,
+                        'sale_price'     => $dv->sale_price,
+                        'purchase_price' => $dv->purchase_price,
+                        'multiplier'     => $dv->multiplier ?: 1,
+                    ];
+                }
+            } elseif (! empty($product->color)) {
+                $parsed = is_string($product->color) ? json_decode($product->color, true) : $product->color;
+                if (is_string($parsed)) {
+                    $parsed = json_decode($parsed, true);
+                }
+                if (is_array($parsed)) {
+                    foreach ($parsed as $v) {
+                        if (is_array($v) && (! empty($v['size']) || ! empty($v['name']))) {
+                            $existingVariants[] = [
+                                'size'           => $v['size'] ?? $v['name'] ?? '',
+                                'sale_price'     => $v['sale_price'] ?? ($v['price'] ?? 0),
+                                'purchase_price' => $v['purchase_price'] ?? ($product->purchase_price_per_piece ?? 0),
+                                'multiplier'     => $v['multiplier'] ?? 1,
+                            ];
+                        }
                     }
                 }
             }
@@ -59,51 +72,56 @@
     }
     .rp-form-title { font-weight: 800; font-size: 1.3rem; color: #0f172a; margin: 0; letter-spacing: -0.02em; }
     .rp-form-sub { font-size: 0.82rem; color: #64748b; margin-top: 2px; }
-    .rp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+    .rp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; align-items: start; }
     @media (max-width: 992px) { .rp-grid { grid-template-columns: 1fr; } }
     .rp-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03);
+        border-radius: 14px;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.03);
         overflow: hidden;
     }
     .rp-card-header {
-        padding: 15px 20px;
+        padding: 11px 16px;
         border-bottom: 1px solid #e2e8f0;
         font-weight: 700;
-        font-size: 0.92rem;
+        font-size: 0.88rem;
         color: #0f172a;
         display: flex;
         align-items: center;
         gap: 8px;
     }
-    .rp-card-body { padding: 20px; }
-    .rp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .rp-card-body { padding: 14px 16px; }
+    .rp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .rp-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .rp-row-name { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; }
+    @media (max-width: 768px) {
+        .rp-row-3, .rp-row-name { grid-template-columns: 1fr; }
+    }
     @media (max-width: 576px) { .rp-row { grid-template-columns: 1fr; } }
-    .rp-field { margin-bottom: 16px; }
+    .rp-field { margin-bottom: 10px; }
     .rp-label {
         display: block;
-        font-size: 0.72rem;
+        font-size: 0.69rem;
         font-weight: 700;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.03em;
         text-transform: uppercase;
         color: #64748b;
-        margin-bottom: 6px;
+        margin-bottom: 4px;
     }
     .rp-input {
         width: 100%;
         border: 1.5px solid #cbd5e1;
-        border-radius: 10px;
-        padding: 10px 12px;
-        font-size: 0.88rem;
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 0.84rem;
         color: #0f172a;
         background: #fff;
         outline: none;
         transition: border-color 0.15s, box-shadow 0.15s;
     }
     .rp-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12); }
-    .rp-help { font-size: 0.74rem; color: #64748b; margin-top: 5px; line-height: 1.4; }
+    .rp-help { font-size: 0.7rem; color: #64748b; margin-top: 3px; line-height: 1.3; }
     .rp-type-option {
         display: flex;
         gap: 10px;
@@ -194,14 +212,23 @@
                         @method('PUT')
                     @endif
 
-                    <div class="rp-field">
-                        <label class="rp-label" for="product_name">Product / Item Name <span class="text-danger">*</span></label>
-                        <input type="text" name="product_name" id="product_name" class="rp-input"
-                            value="{{ old('product_name', $product->item_name ?? '') }}"
-                            placeholder="e.g. Chicken Biryani, Milk, Coffee Cup" required maxlength="255">
+                    <div class="rp-row-name">
+                        <div class="rp-field">
+                            <label class="rp-label" for="product_name">Product / Item Name <span class="text-danger">*</span></label>
+                            <input type="text" name="product_name" id="product_name" class="rp-input"
+                                value="{{ old('product_name', $product->item_name ?? '') }}"
+                                placeholder="e.g. Chicken Biryani, Milk, Coffee Cup" required maxlength="255">
+                        </div>
+
+                        <div class="rp-field">
+                            <label class="rp-label" for="sort_order">POS Display Order</label>
+                            <input type="number" name="sort_order" id="sort_order" class="rp-input"
+                                value="{{ old('sort_order', $product->sort_order ?? '') }}"
+                                placeholder="Auto (optional)" min="0" max="9999">
+                        </div>
                     </div>
 
-                    <div class="rp-row">
+                    <div class="rp-row-3">
                         <div class="rp-field">
                             <label class="rp-label" for="department_id">Product Department <span class="text-danger">*</span></label>
                             <select name="department_id" id="department_id" class="rp-input" required>
@@ -212,7 +239,6 @@
                                     </option>
                                 @endforeach
                             </select>
-                            <div class="rp-help">Menu ya raw material ki department select karein.</div>
                         </div>
 
                         <div class="rp-field">
@@ -222,11 +248,8 @@
                                     <option value="{{ $value }}" {{ $selectedType === $value ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
-                            <div class="rp-help">Raw material POS menu me show nahi hota.</div>
                         </div>
-                    </div>
 
-                    <div class="rp-row">
                         <div class="rp-field">
                             <label class="rp-label" for="category_id">Food Category (Optional)</label>
                             <select name="category_id" id="category_id" class="rp-input">
@@ -238,7 +261,9 @@
                                 @endforeach
                             </select>
                         </div>
+                    </div>
 
+                    <div class="rp-row-3">
                         <div class="rp-field">
                             <label class="rp-label" for="unit_label">Base Stock Unit (Optional)</label>
                             <input type="text" name="unit_label" id="unit_label" list="unitSuggestions" class="rp-input"
@@ -255,15 +280,26 @@
                                 <option value="carton">
                                 <option value="dozen">
                             </datalist>
-                            <div class="rp-help">Live stock isi base unit me store hoga (metric units auto-convert hoti hain).</div>
+                        </div>
+
+                        <div class="rp-field">
+                            <label class="rp-label" for="sale_price">Sale Price (Rs.)</label>
+                            <input type="number" step="0.01" min="0" name="sale_price" id="sale_price" class="rp-input"
+                                value="{{ $salePrice }}" placeholder="0.00">
+                        </div>
+
+                        <div class="rp-field">
+                            <label class="rp-label" for="purchase_price">Cost / Purchase Rate (Rs.)</label>
+                            <input type="number" step="0.01" min="0" name="purchase_price" id="purchase_price" class="rp-input"
+                                value="{{ $purchasePrice }}" placeholder="0.00">
                         </div>
                     </div>
 
                     <div class="rp-field mb-2">
-                        <label class="d-inline-flex align-items-center gap-2" style="cursor:pointer; font-size:0.85rem; font-weight:600; color:#334155;">
+                        <label class="d-inline-flex align-items-center gap-2" style="cursor:pointer; font-size:0.8rem; font-weight:600; color:#334155;">
                             <input type="checkbox" name="enable_sub_unit" id="enable_sub_unit" value="1"
                                 {{ $hasSubUnit ? 'checked' : '' }}
-                                style="width:16px; height:16px; accent-color:#4f46e5;">
+                                style="width:15px; height:15px; accent-color:#4f46e5;">
                             Enable Secondary / Bulk Unit (Unit Conversion)
                         </label>
                     </div>
@@ -273,30 +309,12 @@
                             <label class="rp-label" for="sub_unit_label">Secondary / Bulk Unit (Optional)</label>
                             <input type="text" name="sub_unit_label" id="sub_unit_label" list="unitSuggestions" class="rp-input"
                                 value="{{ $selectedSubUnit }}" placeholder="e.g. carton, pack, kg, bottle" maxlength="50">
-                            <div class="rp-help">Stock In / Recipe me option ke tor par show hogi.</div>
                         </div>
 
                         <div class="rp-field">
                             <label class="rp-label" for="sub_unit_conversion">Conversion (1 Secondary = X Base)</label>
                             <input type="number" step="0.0001" min="0.0001" name="sub_unit_conversion" id="sub_unit_conversion" class="rp-input"
                                 value="{{ $subUnitConversion }}" placeholder="e.g. 12 ya 1000">
-                            <div class="rp-help">e.g. Base Unit <code>gm</code> aur Secondary <code>kg</code> ho to <code>1000</code> likhein. Metric units (kg↔gm, L↔ml) automatic bhi kaam karti hain.</div>
-                        </div>
-                    </div>
-
-                    <div class="rp-row">
-                        <div class="rp-field">
-                            <label class="rp-label" for="sale_price">Sale Price (Rs.)</label>
-                            <input type="number" step="0.01" min="0" name="sale_price" id="sale_price" class="rp-input"
-                                value="{{ $salePrice }}" placeholder="0.00">
-                            <div class="rp-help">Menu item ki selling price. Raw material ke liye 0 rakh sakte hain.</div>
-                        </div>
-
-                        <div class="rp-field">
-                            <label class="rp-label" for="purchase_price">Cost / Purchase Rate (Rs.)</label>
-                            <input type="number" step="0.01" min="0" name="purchase_price" id="purchase_price" class="rp-input"
-                                value="{{ $purchasePrice }}" placeholder="0.00">
-                            <div class="rp-help">Approximate cost per unit (optional).</div>
                         </div>
                     </div>
 
@@ -309,12 +327,12 @@
 
                         <div class="rp-field">
                             <label class="rp-label" for="image">Product Image (Optional)</label>
-                            <input type="file" name="image" id="image" class="rp-input" accept="image/*">
+                            <input type="file" name="image" id="image" class="rp-input" accept="image/*" style="padding:5px 8px;">
                             @if ($isEdit && $product->image)
-                                <div class="d-flex align-items-center gap-2 mt-2">
+                                <div class="d-flex align-items-center gap-2 mt-1">
                                     <img src="{{ asset('uploads/products/' . $product->image) }}" alt="{{ $product->item_name }}"
-                                        style="width:42px; height:42px; object-fit:cover; border-radius:8px; border:1px solid #e2e8f0;">
-                                    <label class="d-flex align-items-center gap-1 mb-0" style="font-size:0.76rem; color:#64748b;">
+                                        style="width:36px; height:36px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0;">
+                                    <label class="d-flex align-items-center gap-1 mb-0" style="font-size:0.74rem; color:#64748b;">
                                         <input type="checkbox" name="remove_image" value="1"> Remove current image
                                     </label>
                                 </div>
@@ -322,7 +340,7 @@
                         </div>
                     </div>
 
-                    <div class="rp-field" id="variantsSection" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
+                    <div class="rp-field" id="variantsSection" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
                         <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
                             <div>
                                 <label class="rp-label mb-0">Variants / Sizes (Optional)</label>
@@ -335,20 +353,24 @@
                         <div id="variantRows" class="d-flex flex-column gap-2">
                             @foreach ($existingVariants as $vi => $vr)
                                 <div class="row g-2 align-items-end variant-row">
-                                    <div class="col-12 col-sm-5">
+                                    <div class="col-12 col-sm-4">
                                         <label class="rp-label mb-1">Size / Option Name</label>
                                         <input type="text" name="variants[{{ $vi }}][size]" class="rp-input py-2" value="{{ $vr['size'] ?? '' }}" placeholder="e.g. Half, Full, Large" maxlength="60">
                                     </div>
-                                    <div class="col-6 col-sm-3">
+                                    <div class="col-4 col-sm-3">
                                         <label class="rp-label mb-1">Sale Price (Rs.)</label>
                                         <input type="number" step="0.01" min="0" name="variants[{{ $vi }}][sale_price]" class="rp-input py-2" value="{{ $vr['sale_price'] ?? '' }}" placeholder="0.00">
                                     </div>
-                                    <div class="col-4 col-sm-3">
-                                        <label class="rp-label mb-1">Recipe / Stock ×</label>
+                                    <div class="col-4 col-sm-2">
+                                        <label class="rp-label mb-1">Cost (Rs.)</label>
+                                        <input type="number" step="0.01" min="0" name="variants[{{ $vi }}][purchase_price]" class="rp-input py-2" value="{{ $vr['purchase_price'] ?? '' }}" placeholder="0.00">
+                                    </div>
+                                    <div class="col-2 col-sm-2">
+                                        <label class="rp-label mb-1">Recipe ×</label>
                                         <input type="number" step="any" min="0.01" name="variants[{{ $vi }}][multiplier]" class="rp-input py-2" value="{{ $vr['multiplier'] ?? 1 }}" placeholder="1">
                                     </div>
                                     <div class="col-2 col-sm-1">
-                                        <button type="button" class="btn btn-outline-danger btn-sm w-100 js-remove-variant" style="height:38px; border-radius:9px;" title="Remove"><i class="fas fa-times"></i></button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm w-100 js-remove-variant" style="height:36px; border-radius:8px;" title="Remove"><i class="fas fa-times"></i></button>
                                     </div>
                                 </div>
                             @endforeach
@@ -483,20 +505,24 @@
 
 <template id="variantRowTpl">
     <div class="row g-2 align-items-end variant-row">
-        <div class="col-12 col-sm-5">
+        <div class="col-12 col-sm-4">
             <label class="rp-label mb-1">Size / Option Name</label>
             <input type="text" name="variants[__VI__][size]" class="rp-input py-2" placeholder="e.g. Half, Full, Large" maxlength="60">
         </div>
-        <div class="col-6 col-sm-3">
+        <div class="col-4 col-sm-3">
             <label class="rp-label mb-1">Sale Price (Rs.)</label>
             <input type="number" step="0.01" min="0" name="variants[__VI__][sale_price]" class="rp-input py-2" placeholder="0.00">
         </div>
-        <div class="col-4 col-sm-3">
-            <label class="rp-label mb-1">Recipe / Stock ×</label>
+        <div class="col-4 col-sm-2">
+            <label class="rp-label mb-1">Cost (Rs.)</label>
+            <input type="number" step="0.01" min="0" name="variants[__VI__][purchase_price]" class="rp-input py-2" placeholder="0.00">
+        </div>
+        <div class="col-2 col-sm-2">
+            <label class="rp-label mb-1">Recipe ×</label>
             <input type="number" step="any" min="0.01" name="variants[__VI__][multiplier]" class="rp-input py-2" value="1" placeholder="1">
         </div>
         <div class="col-2 col-sm-1">
-            <button type="button" class="btn btn-outline-danger btn-sm w-100 js-remove-variant" style="height:38px; border-radius:9px;" title="Remove"><i class="fas fa-times"></i></button>
+            <button type="button" class="btn btn-outline-danger btn-sm w-100 js-remove-variant" style="height:36px; border-radius:8px;" title="Remove"><i class="fas fa-times"></i></button>
         </div>
     </div>
 </template>

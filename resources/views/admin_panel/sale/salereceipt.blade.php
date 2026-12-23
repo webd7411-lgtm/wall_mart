@@ -582,12 +582,14 @@
                             $colorStr = $item['color_val'];
                         }
                         $variantStr = implode(' | ', array_filter([$sizeStr, $colorStr]));
+                        $showVariantLine = $variantStr && $variantStr !== '{' && trim($variantStr) !== ''
+                            && stripos((string) ($item['item_name'] ?? ''), trim($variantStr)) === false;
                     @endphp
                     <tr>
                         <td style="width: 6%;">{{ $loop->iteration }}</td>
                         <td style="width: 38%;">
                             <span class="item-name">{{ $item['item_name'] }}</span>
-                            @if($variantStr && $variantStr !== '{' && trim($variantStr) !== '')
+                            @if($showVariantLine)
                                 <span class="item-variant">{{ $variantStr }}</span>
                             @endif
                         </td>

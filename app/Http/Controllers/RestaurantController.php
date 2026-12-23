@@ -37,48 +37,89 @@ class RestaurantController extends Controller
                 $q->where('branch_id', $activeBranchId)->orWhereNull('branch_id');
             });
         }
-        $categories = $categoriesQuery->orderBy('name')->get();
+        $categories = $categoriesQuery
+            ->orderByRaw('sort_order IS NULL ASC')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('name', 'asc')
+            ->get();
 
         // 2. Fetch Products for this branch (raw materials are hidden from the selling POS)
         $productsQuery = Product::where('is_active', true)->menuItems();
         if ($activeBranchId) {
             $productsQuery->where('branch_id', $activeBranchId);
         }
-        $products = $productsQuery->with('category_relation')->orderBy('item_name')->get();
+        $products = $productsQuery
+            ->with([
+                'category_relation',
+                'activeVariants.shopStocks' => function ($q) use ($activeBranchId) {
+                    $q->withoutBranch()->when($activeBranchId, fn ($sub) => $sub->where('branch_id', $activeBranchId));
+                },
+            ])
+            ->orderByRaw('sort_order IS NULL ASC')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('item_name', 'asc')
+            ->get();
 
         $menuItems = $products->map(function ($p) {
-            $variants = [];
-            if ($p->color) {
-                try {
-                    $parsed = is_string($p->color) ? json_decode($p->color, true) : $p->color;
-                    if (is_string($parsed)) {
-                        $parsed = json_decode($parsed, true);
-                    }
-                    if (is_array($parsed) && count($parsed) > 0 && (isset($parsed[0]['name']) || isset($parsed[0]['size']))) {
-                        $variants = $parsed;
-                    }
-                } catch (\Exception $e) {}
-            }
-
             $variantItems = [];
-            if (!empty($variants)) {
-                foreach ($variants as $v) {
-                    $size = (isset($v['size']) && $v['size'] !== '-') ? " {$v['size']}" : '';
-                    $color = (isset($v['color']) && $v['color'] !== '-') ? " ({$v['color']})" : '';
-                    $vName = $v['name'] ?? ($p->item_name . $size . $color);
-                    $vPrice = (float) (!empty($v['sale_price']) ? $v['sale_price'] : ($p->sale_price_per_piece > 0 ? $p->sale_price_per_piece : 0));
-                    $vStock = (float) ($v['stock'] ?? 0);
-                    $variantJson = json_encode($v);
+            $dbVariants = $p->activeVariants ?? collect();
 
+            if ($dbVariants->count() > 0) {
+                foreach ($dbVariants as $v) {
+                    $vStock = (float) ($v->shopStocks->sum('quantity') ?? 0);
+                    $variantPayload = [
+                        'variant_id' => $v->id,
+                        'name' => $v->name,
+                        'size' => $v->name,
+                        'color' => '-',
+                        'sale_price' => (float) $v->sale_price,
+                        'multiplier' => (float) ($v->multiplier ?: 1),
+                    ];
                     $variantItems[] = [
                         'id' => $p->id,
-                        'name' => $vName,
-                        'size_val' => $v['size'] ?? '-',
-                        'color_val' => $v['color'] ?? '-',
-                        'price' => $vPrice,
+                        'variant_id' => $v->id,
+                        'name' => $p->item_name . ' ' . $v->name,
+                        'size_val' => $v->name,
+                        'color_val' => '-',
+                        'price' => (float) ($v->sale_price > 0 ? $v->sale_price : ($p->sale_price_per_piece > 0 ? $p->sale_price_per_piece : 0)),
                         'stock' => $vStock,
-                        'variant_data' => base64_encode($variantJson),
+                        'variant_data' => base64_encode(json_encode($variantPayload)),
                     ];
+                }
+            } else {
+                $variants = [];
+                if ($p->color) {
+                    try {
+                        $parsed = is_string($p->color) ? json_decode($p->color, true) : $p->color;
+                        if (is_string($parsed)) {
+                            $parsed = json_decode($parsed, true);
+                        }
+                        if (is_array($parsed) && count($parsed) > 0 && (isset($parsed[0]['name']) || isset($parsed[0]['size']))) {
+                            $variants = $parsed;
+                        }
+                    } catch (\Exception $e) {}
+                }
+
+                if (!empty($variants)) {
+                    foreach ($variants as $v) {
+                        $size = (isset($v['size']) && $v['size'] !== '-') ? " {$v['size']}" : '';
+                        $color = (isset($v['color']) && $v['color'] !== '-') ? " ({$v['color']})" : '';
+                        $vName = $v['name'] ?? ($p->item_name . $size . $color);
+                        $vPrice = (float) (!empty($v['sale_price']) ? $v['sale_price'] : ($p->sale_price_per_piece > 0 ? $p->sale_price_per_piece : 0));
+                        $vStock = (float) ($v['stock'] ?? 0);
+                        $variantJson = json_encode($v);
+
+                        $variantItems[] = [
+                            'id' => $p->id,
+                            'variant_id' => null,
+                            'name' => $vName,
+                            'size_val' => $v['size'] ?? '-',
+                            'color_val' => $v['color'] ?? '-',
+                            'price' => $vPrice,
+                            'stock' => $vStock,
+                            'variant_data' => base64_encode($variantJson),
+                        ];
+                    }
                 }
             }
 
@@ -272,7 +313,7 @@ class RestaurantController extends Controller
             if ($activeBranchId) {
                 $q->where('branch_id', $activeBranchId);
             }
-        })->orderBy('sort_order')->orderBy('name')->get();
+        })->orderByRaw('sort_order IS NULL ASC')->orderBy('sort_order', 'asc')->orderBy('name', 'asc')->get();
 
         // Discount lock setting (default locked so cashier needs admin password)
         $posDiscountLocked = (bool) \App\Models\SystemSetting::get('restaurant_pos_discount_locked', true, $activeBranchId);

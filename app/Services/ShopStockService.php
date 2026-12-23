@@ -13,14 +13,43 @@ class ShopStockService
     public const LOCATION_TYPE = 'shop';
 
     /**
-     * Current shop stock for a product at a branch/shop.
+     * If a product has active variants, never allow NULL (base) stock — auto-resolve to the first active variant.
      */
-    public function getStock(int $branchId, int $productId): float
+    private function resolveVariantId(int $productId, ?int $variantId): ?int
     {
-        $stock = ShopStock::withoutBranch()
-            ->where('branch_id', $branchId)
+        if ($variantId) {
+            return $variantId;
+        }
+
+        $firstVariantId = DB::table('product_variants')
             ->where('product_id', $productId)
-            ->first();
+            ->where('is_active', true)
+            ->orderByRaw('sort_order IS NULL ASC')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->value('id');
+
+        return $firstVariantId ? (int) $firstVariantId : null;
+    }
+
+    /**
+     * Current shop stock for a product (and optional variant) at a branch/shop.
+     */
+    public function getStock(int $branchId, int $productId, ?int $variantId = null): float
+    {
+        $variantId = $this->resolveVariantId($productId, $variantId);
+
+        $query = ShopStock::withoutBranch()
+            ->where('branch_id', $branchId)
+            ->where('product_id', $productId);
+
+        if ($variantId) {
+            $query->where('variant_id', $variantId);
+        } else {
+            $query->whereNull('variant_id');
+        }
+
+        $stock = $query->first();
 
         return (float) ($stock->quantity ?? 0);
     }
@@ -37,7 +66,8 @@ class ShopStockService
         ?string $note = null,
         ?int $supplierId = null,
         ?string $billNo = null,
-        ?string $expiryDate = null
+        ?string $expiryDate = null,
+        ?int $variantId = null
     ): ShopStock {
         return $this->applyDelta(
             $branchId,
@@ -50,7 +80,8 @@ class ShopStockService
             true,
             $supplierId,
             $billNo,
-            $expiryDate
+            $expiryDate,
+            $variantId
         );
     }
 
@@ -68,7 +99,8 @@ class ShopStockService
         bool $allowNegative = true,
         ?int $supplierId = null,
         ?string $billNo = null,
-        ?string $expiryDate = null
+        ?string $expiryDate = null,
+        ?int $variantId = null
     ): ShopStock {
         return $this->applyDelta(
             $branchId,
@@ -81,7 +113,8 @@ class ShopStockService
             $allowNegative,
             $supplierId,
             $billNo,
-            $expiryDate
+            $expiryDate,
+            $variantId
         );
     }
 
@@ -92,7 +125,8 @@ class ShopStockService
         int $branchId,
         int $productId,
         float $quantity,
-        ?string $note = null
+        ?string $note = null,
+        ?int $variantId = null
     ): ShopStock {
         return $this->deductStock(
             $branchId,
@@ -101,7 +135,11 @@ class ShopStockService
             'WASTE',
             null,
             $note,
-            true
+            true,
+            null,
+            null,
+            null,
+            $variantId
         );
     }
 
@@ -114,16 +152,18 @@ class ShopStockService
         float $quantity,
         string $refType = 'SHOP_STOCK_ADJUSTMENT',
         ?int $refId = null,
-        ?string $note = null
+        ?string $note = null,
+        ?int $variantId = null
     ): ShopStock {
         if ($quantity < 0) {
             throw new InvalidArgumentException('Shop stock quantity cannot be negative.');
         }
 
-        return DB::transaction(function () use ($branchId, $productId, $quantity, $refType, $refId, $note) {
+        return DB::transaction(function () use ($branchId, $productId, $quantity, $refType, $refId, $note, $variantId) {
             $this->assertProductBelongsToBranch($branchId, $productId);
+            $variantId = $this->resolveVariantId($productId, $variantId);
 
-            $stock = $this->lockOrCreateStock($branchId, $productId);
+            $stock = $this->lockOrCreateStock($branchId, $productId, $variantId);
             $oldStock = (float) $stock->quantity;
             $delta = round($quantity - $oldStock, 3);
 
@@ -141,7 +181,11 @@ class ShopStockService
                 $delta,
                 $refType,
                 $refId,
-                $note
+                $note,
+                null,
+                null,
+                null,
+                $variantId
             );
 
             return $stock->refresh();
@@ -151,7 +195,7 @@ class ShopStockService
     /**
      * Convenience alias for stock adjustment entry.
      */
-    public function adjustStock(int $branchId, int $productId, float $newQuantity, ?string $note = null): ShopStock
+    public function adjustStock(int $branchId, int $productId, float $newQuantity, ?string $note = null, ?int $variantId = null): ShopStock
     {
         return $this->setStock(
             $branchId,
@@ -159,7 +203,8 @@ class ShopStockService
             $newQuantity,
             'ADJUSTMENT',
             null,
-            $note
+            $note,
+            $variantId
         );
     }
 
@@ -174,7 +219,8 @@ class ShopStockService
         bool $allowNegative,
         ?int $supplierId = null,
         ?string $billNo = null,
-        ?string $expiryDate = null
+        ?string $expiryDate = null,
+        ?int $variantId = null
     ): ShopStock {
         if ($quantity <= 0) {
             throw new InvalidArgumentException('Shop stock quantity must be greater than zero.');
@@ -182,10 +228,11 @@ class ShopStockService
 
         $quantity = round($quantity, 3);
 
-        return DB::transaction(function () use ($branchId, $productId, $quantity, $movementType, $refType, $refId, $note, $allowNegative, $supplierId, $billNo, $expiryDate) {
+        return DB::transaction(function () use ($branchId, $productId, $quantity, $movementType, $refType, $refId, $note, $allowNegative, $supplierId, $billNo, $expiryDate, $variantId) {
             $this->assertProductBelongsToBranch($branchId, $productId);
+            $variantId = $this->resolveVariantId($productId, $variantId);
 
-            $stock = $this->lockOrCreateStock($branchId, $productId);
+            $stock = $this->lockOrCreateStock($branchId, $productId, $variantId);
             $current = (float) $stock->quantity;
             $delta = $movementType === 'in' ? $quantity : -$quantity;
             $newStock = round($current + $delta, 3);
@@ -214,20 +261,27 @@ class ShopStockService
                 $note,
                 $supplierId,
                 $billNo,
-                $expiryDate
+                $expiryDate,
+                $variantId
             );
 
             return $stock->refresh();
         });
     }
 
-    private function lockOrCreateStock(int $branchId, int $productId): ShopStock
+    private function lockOrCreateStock(int $branchId, int $productId, ?int $variantId = null): ShopStock
     {
-        $stock = ShopStock::withoutBranch()
+        $query = ShopStock::withoutBranch()
             ->where('branch_id', $branchId)
-            ->where('product_id', $productId)
-            ->lockForUpdate()
-            ->first();
+            ->where('product_id', $productId);
+
+        if ($variantId) {
+            $query->where('variant_id', $variantId);
+        } else {
+            $query->whereNull('variant_id');
+        }
+
+        $stock = $query->lockForUpdate()->first();
 
         if ($stock) {
             return $stock;
@@ -236,6 +290,7 @@ class ShopStockService
         return ShopStock::withoutBranch()->create([
             'branch_id' => $branchId,
             'product_id' => $productId,
+            'variant_id' => $variantId ?: null,
             'quantity' => 0,
         ]);
     }
@@ -261,10 +316,12 @@ class ShopStockService
         ?string $note,
         ?int $supplierId = null,
         ?string $billNo = null,
-        ?string $expiryDate = null
+        ?string $expiryDate = null,
+        ?int $variantId = null
     ): void {
         $data = [
             'product_id' => $productId,
+            'variant_id' => $variantId ?: null,
             'branch_id' => $branchId,
             'location_type' => self::LOCATION_TYPE,
             'type' => $type,

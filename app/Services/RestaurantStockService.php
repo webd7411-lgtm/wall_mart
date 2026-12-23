@@ -68,7 +68,10 @@ class RestaurantStockService
 
                     $itemName = Str::limit((string) ($component['name'] ?: ($item->product_name ?: $product->item_name)), 70, '');
 
-                    // Always deduct the menu item's own shop stock
+                    $variantId = isset($component['variant_id']) && $component['variant_id'] ? (int) $component['variant_id'] : null;
+                    $recipeQty = (float) ($component['recipe_qty'] ?? $qty);
+
+                    // Always deduct the menu item's own shop stock (per variant when applicable)
                     $this->shopStock->deductStock(
                         $branchId,
                         (int) $product->id,
@@ -79,19 +82,24 @@ class RestaurantStockService
                             'Sale Deduction: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel,
                             250,
                             ''
-                        )
+                        ),
+                        true,
+                        null,
+                        null,
+                        null,
+                        $variantId
                     );
 
-                    // For recipe-based items, also deduct all linked raw materials
+                    // For recipe-based items, also deduct all linked raw materials (with variant multiplier)
                     if ($this->isRecipeProduct($product)) {
                         $this->applyRecipeDelta(
                             $branchId,
                             $product,
-                            $qty,
+                            $recipeQty,
                             false,
                             self::REF_RECIPE,
                             (int) $sale->id,
-                            'Recipe Consumption: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel
+                            'Recipe Consumption: ' . $itemName . ' x' . $this->formatQty($recipeQty) . ' - ' . $saleLabel
                         );
                     }
                 }
@@ -191,14 +199,21 @@ class RestaurantStockService
                     $itemName = Str::limit((string) (($component['name'] ?? '') ?: $product->item_name), 70, '');
                     $note = 'Sale Return Restore: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $returnLabel;
 
-                    // Restore the menu item's own shop stock
+                    $variantId = isset($component['variant_id']) && $component['variant_id'] ? (int) $component['variant_id'] : null;
+                    $recipeQty = (float) ($component['recipe_qty'] ?? $qty);
+
+                    // Restore the menu item's own shop stock (per variant when applicable)
                     $this->shopStock->addStock(
                         $branchId,
                         (int) $product->id,
                         $qty,
                         self::REF_RETURN,
                         (int) $return->id,
-                        Str::limit($note, 250, '')
+                        Str::limit($note, 250, ''),
+                        null,
+                        null,
+                        null,
+                        $variantId
                     );
 
                     // For recipe-based items, also restore linked raw materials
@@ -206,7 +221,7 @@ class RestaurantStockService
                         $this->applyRecipeDelta(
                             $branchId,
                             $product,
-                            $qty,
+                            $recipeQty,
                             true,
                             self::REF_RETURN,
                             (int) $return->id,
@@ -232,9 +247,12 @@ class RestaurantStockService
         if (is_array($dealItems) && count($dealItems) > 0) {
             $components = [];
             foreach ($dealItems as $row) {
+                $dQty = (float) ($row['qty'] ?? 0);
                 $components[] = [
                     'product_id' => (int) ($row['product_id'] ?? 0),
-                    'qty' => (float) ($row['qty'] ?? 0),
+                    'variant_id' => ! empty($row['variant_id']) ? (int) $row['variant_id'] : null,
+                    'qty' => $dQty,
+                    'recipe_qty' => $dQty,
                     'name' => (string) ($row['name'] ?? ''),
                 ];
             }
@@ -246,9 +264,34 @@ class RestaurantStockService
             return [];
         }
 
+        $variantId = $item->variant_id ? (int) $item->variant_id : null;
+        if (! $variantId && ! empty($item->color)) {
+            $rawColor = $item->color;
+            $decoded = json_decode($rawColor, true);
+            if (! is_array($decoded)) {
+                $b64 = base64_decode($rawColor, true);
+                if ($b64 !== false) {
+                    $decoded = json_decode($b64, true);
+                }
+            }
+            if (is_array($decoded) && ! empty($decoded['variant_id'])) {
+                $variantId = (int) $decoded['variant_id'];
+            }
+        }
+
+        $totalPieces = (float) $item->total_pieces;
+        $rawQty = round($totalPieces > 0 ? $totalPieces : (float) $item->qty, 3);
+        $multiplier = $this->variantMultiplier($item->color ?? null);
+        // When a separate variant_id exists, deduct raw unit count from that variant's own stock;
+        // apply multiplier to recipe raw material consumption.
+        $directQty = $variantId ? $rawQty : round($rawQty * $multiplier, 3);
+        $recipeQty = round($rawQty * $multiplier, 3);
+
         return [[
             'product_id' => (int) $item->product_id,
-            'qty' => $this->saleItemQuantity($item),
+            'variant_id' => $variantId,
+            'qty' => $directQty,
+            'recipe_qty' => $recipeQty,
             'name' => (string) ($item->product_name ?? ''),
         ]];
     }
@@ -267,9 +310,12 @@ class RestaurantStockService
         if (is_array($dealItems) && count($dealItems) > 0) {
             $components = [];
             foreach ($dealItems as $row) {
+                $dQty = (float) ($row['qty'] ?? 0);
                 $components[] = [
                     'product_id' => (int) ($row['product_id'] ?? 0),
-                    'qty' => (float) ($row['qty'] ?? 0),
+                    'variant_id' => ! empty($row['variant_id']) ? (int) $row['variant_id'] : null,
+                    'qty' => $dQty,
+                    'recipe_qty' => $dQty,
                     'name' => (string) ($row['name'] ?? ''),
                 ];
             }
@@ -281,9 +327,31 @@ class RestaurantStockService
             return [];
         }
 
+        $variantId = ! empty($item->variant_id) ? (int) $item->variant_id : null;
+        if (! $variantId && ! empty($item->color)) {
+            $rawColor = $item->color;
+            $decoded = json_decode($rawColor, true);
+            if (! is_array($decoded)) {
+                $b64 = base64_decode($rawColor, true);
+                if ($b64 !== false) {
+                    $decoded = json_decode($b64, true);
+                }
+            }
+            if (is_array($decoded) && ! empty($decoded['variant_id'])) {
+                $variantId = (int) $decoded['variant_id'];
+            }
+        }
+
+        $rawQty = round((float) $item->qty, 3);
+        $multiplier = $this->variantMultiplier($item->color ?? null);
+        $directQty = $variantId ? $rawQty : round($rawQty * $multiplier, 3);
+        $recipeQty = round($rawQty * $multiplier, 3);
+
         return [[
             'product_id' => (int) $item->product_id,
-            'qty' => (float) $item->qty,
+            'variant_id' => $variantId,
+            'qty' => $directQty,
+            'recipe_qty' => $recipeQty,
             'name' => (string) ($item->product_name ?? ''),
         ]];
     }
@@ -328,17 +396,20 @@ class RestaurantStockService
         foreach ($sale->items as $item) {
             foreach ($this->stockComponentsForItem($item) as $component) {
                 $productId = (int) $component['product_id'];
+                $variantId = isset($component['variant_id']) && $component['variant_id'] ? (int) $component['variant_id'] : null;
                 $qty = (float) $component['qty'];
                 if ($productId <= 0 || $qty <= 0) {
                     continue;
                 }
 
-                $alreadyReturned = min($qty, $returnedByProduct[$productId] ?? 0.0);
+                $retKey = $productId . ':' . ($variantId ?? '');
+                $alreadyReturned = min($qty, $returnedByProduct[$retKey] ?? ($returnedByProduct[$productId . ':'] ?? 0.0));
                 if ($alreadyReturned > 0) {
-                    $returnedByProduct[$productId] = max(
-                        0.0,
-                        ($returnedByProduct[$productId] ?? 0.0) - $alreadyReturned
-                    );
+                    if (isset($returnedByProduct[$retKey])) {
+                        $returnedByProduct[$retKey] = max(0.0, $returnedByProduct[$retKey] - $alreadyReturned);
+                    } elseif (isset($returnedByProduct[$productId . ':'])) {
+                        $returnedByProduct[$productId . ':'] = max(0.0, $returnedByProduct[$productId . ':'] - $alreadyReturned);
+                    }
                 }
 
                 $qtyToRestore = round($qty - $alreadyReturned, 3);
@@ -354,22 +425,28 @@ class RestaurantStockService
                 $itemName = Str::limit((string) ($component['name'] ?: ($item->product_name ?: $product->item_name)), 70, '');
                 $note = $notePrefix . ': ' . $itemName . ' x' . $this->formatQty($qtyToRestore) . ' - ' . $saleLabel;
 
-                // Restore the menu item's own shop stock
+                // Restore the menu item's own shop stock (per variant when applicable)
                 $this->shopStock->addStock(
                     $branchId,
                     (int) $product->id,
                     $qtyToRestore,
                     $refType,
                     (int) $sale->id,
-                    Str::limit($note, 250, '')
+                    Str::limit($note, 250, ''),
+                    null,
+                    null,
+                    null,
+                    $variantId
                 );
 
                 // For recipe-based items, also restore linked raw materials
                 if ($this->isRecipeProduct($product)) {
+                    $ratio = $qty > 0 ? ($qtyToRestore / $qty) : 1.0;
+                    $recipeRestoreQty = round(((float) ($component['recipe_qty'] ?? $qty)) * $ratio, 3);
                     $this->applyRecipeDelta(
                         $branchId,
                         $product,
-                        $qtyToRestore,
+                        $recipeRestoreQty,
                         true,
                         $refType,
                         (int) $sale->id,
@@ -381,20 +458,25 @@ class RestaurantStockService
     }
 
     /**
-     * Sum of already returned quantities per product for a sale.
+     * Sum of already returned quantities per (product_id, variant_id) for a sale.
      */
     private function returnedQtyByProduct(int $saleId): array
     {
-        return DB::table('sale_return_items as sri')
+        $rows = DB::table('sale_return_items as sri')
             ->join('sale_returns as sr', 'sr.id', '=', 'sri.sale_return_id')
             ->where('sr.sale_id', $saleId)
             ->where('sri.is_manual', 0)
             ->whereNotNull('sri.product_id')
-            ->groupBy('sri.product_id')
-            ->selectRaw('sri.product_id, SUM(sri.qty) as returned_qty')
-            ->pluck('returned_qty', 'product_id')
-            ->map(fn ($qty) => (float) $qty)
-            ->all();
+            ->groupBy('sri.product_id', 'sri.variant_id')
+            ->selectRaw('sri.product_id, sri.variant_id, SUM(sri.qty) as returned_qty')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $r) {
+            $key = ((int) $r->product_id) . ':' . ($r->variant_id ? (int) $r->variant_id : '');
+            $map[$key] = (float) $r->returned_qty;
+        }
+        return $map;
     }
 
     private function applyRecipeDelta(

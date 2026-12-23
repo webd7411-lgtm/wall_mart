@@ -98,25 +98,44 @@ class RoleController extends Controller
     public function delete(string $id)
     {
         $role = Role::findOrFail($id);
+
+        if (strtolower(trim($role->name)) === 'super admin') {
+            return redirect()->route('roles.index')->with('error', 'Super Admin role cannot be deleted.');
+        }
+
         $role->delete();
 
         return redirect()->route('roles.index')->with('success', 'Role deleted successfully.');
+    }
 
+    public function editPermissions(string $id)
+    {
+        $role = Role::with('branch')->findOrFail($id);
+        $currentBranch = BranchHelper::getActiveBranch();
+        $branchType = $role->branch?->type ?: ($currentBranch?->type ?: null);
+
+        $allPermissions = Permission::orderBy('name', 'ASC')->get()->filter(function ($p) use ($branchType) {
+            return BranchHelper::isPermissionAllowedForBranchType($p->name, $branchType);
+        })->values();
+
+        $assignedPermissions = $role->getPermissionNames()->toArray();
+
+        return view('admin_panel.roles.edit_permissions', compact(
+            'role',
+            'allPermissions',
+            'assignedPermissions',
+            'branchType',
+            'currentBranch'
+        ));
     }
 
     public function updatePermissions(Request $request)
     {
-        // $request->validate([
-        //     'edit_id' => 'required|exists:roles,id',
-        //     'permissions' => 'array',
-        //     'permissions.*' => 'exists:permissions,name'
-        // ]);
-        // dd($request->toArray());
         $role = Role::findOrFail($request->edit_id);
 
-        // Assign new roles (by name)
+        // Assign new permissions (by name)
         $role->syncPermissions($request->permissions ?? []);
 
-        return back()->with('success', 'Role permissions updated successfully!');
+        return redirect()->route('roles.index')->with('success', 'Role permissions updated successfully!');
     }
 }

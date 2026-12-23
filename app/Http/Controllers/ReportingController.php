@@ -18,22 +18,44 @@ class ReportingController extends Controller
         $isRestaurant = BranchHelper::isRestaurantBranch();
 
         if ($isRestaurant) {
-            // Restaurant branch: on-hand comes from the restaurant's own shop stock.
+            // Restaurant branch: on-hand comes from the restaurant's own shop stock (variant-wise).
             $rows = DB::table('shop_stocks')
                 ->join('products', 'products.id', '=', 'shop_stocks.product_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_stocks.variant_id')
                 ->leftJoin('units', 'units.id', '=', 'products.unit_id')
                 ->leftJoin('product_departments', 'product_departments.id', '=', 'products.department_id')
                 ->where('shop_stocks.branch_id', $activeBranchId)
                 ->whereNull('products.deleted_at')
+                ->where(function ($q) {
+                    $q->where(function ($sub) {
+                        $sub->whereNotNull('shop_stocks.variant_id')
+                            ->where('product_variants.is_active', 1);
+                    })->orWhere(function ($sub) {
+                        $sub->whereNull('shop_stocks.variant_id')
+                            ->whereNotExists(function ($ex) {
+                                $ex->select(DB::raw(1))
+                                    ->from('product_variants as pv')
+                                    ->whereColumn('pv.product_id', 'shop_stocks.product_id')
+                                    ->where('pv.is_active', 1);
+                            });
+                    });
+                })
                 ->selectRaw('
                     shop_stocks.product_id as id,
+                    shop_stocks.variant_id,
                     products.item_code,
-                    products.item_name,
+                    CASE
+                        WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, " — ", product_variants.name)
+                        ELSE products.item_name
+                    END as item_name,
                     COALESCE(product_departments.name, "-") as department_name,
                     COALESCE(NULLIF(products.unit_label, ""), units.name, "-") as unit_name,
                     shop_stocks.quantity as onhand_qty
                 ')
                 ->orderBy('products.item_name')
+                ->orderByRaw('product_variants.sort_order IS NULL ASC')
+                ->orderBy('product_variants.sort_order')
+                ->orderBy('product_variants.id')
                 ->get()
                 ->map(function ($row) {
                     $row->brand_name = '-';
@@ -530,7 +552,7 @@ class ReportingController extends Controller
         $dateFrom    = $request->date_from;
         $dateTo      = $request->date_to;
 
-        $productsQuery = Product::with(['unit', 'category_relation', 'department']);
+        $productsQuery = Product::with(['unit', 'category_relation', 'department', 'activeVariants']);
         if ($productId && $productId !== 'all') {
             $productsQuery->where('id', $productId);
         }
@@ -539,13 +561,14 @@ class ReportingController extends Controller
         }
         $products = $productsQuery->orderBy('item_name')->get();
 
-        // Current shop stock balances for this branch.
-        $stockRows = DB::table('shop_stocks')
-            ->where('branch_id', $activeBranchId)
-            ->get()
-            ->keyBy('product_id');
+        // Current shop stock balances keyed by "product_id:variant_id" (empty variant_id for single products).
+        $stockRows = [];
+        foreach (DB::table('shop_stocks')->where('branch_id', $activeBranchId)->get() as $sr) {
+            $key = ((int) $sr->product_id) . ':' . ($sr->variant_id ? (int) $sr->variant_id : '');
+            $stockRows[$key] = ($stockRows[$key] ?? 0.0) + (float) $sr->quantity;
+        }
 
-        // Aggregate shop stock movements for this branch.
+        // Aggregate shop stock movements keyed by "product_id:variant_id".
         $movementQuery = DB::table('stock_movements')
             ->where('branch_id', $activeBranchId)
             ->where('location_type', 'shop');
@@ -558,9 +581,9 @@ class ReportingController extends Controller
 
         $movementStats = [];
         foreach ($movementQuery->get() as $movement) {
-            $pid = (int) $movement->product_id;
-            if (! isset($movementStats[$pid])) {
-                $movementStats[$pid] = [
+            $key = ((int) $movement->product_id) . ':' . ($movement->variant_id ? (int) $movement->variant_id : '');
+            if (! isset($movementStats[$key])) {
+                $movementStats[$key] = [
                     'purchased'   => 0.0,
                     'sold'        => 0.0,
                     'returned'    => 0.0,
@@ -571,14 +594,14 @@ class ReportingController extends Controller
             $refType = strtoupper((string) $movement->ref_type);
             $qty = (float) $movement->qty;
 
-            if ($movement->type === 'in' && in_array($refType, ['SHOP_OPENING', 'SHOP_STOCK_IN'], true)) {
-                $movementStats[$pid]['purchased'] += $qty;
+            if ($movement->type === 'in' && in_array($refType, ['SHOP_OPENING', 'SHOP_STOCK_IN', 'SHOP_TRANSFER_IN'], true)) {
+                $movementStats[$key]['purchased'] += abs($qty);
             } elseif ($movement->type === 'out') {
-                $movementStats[$pid]['sold'] += $qty;
-            } elseif ($movement->type === 'in' && $refType === 'SALE_RETURN') {
-                $movementStats[$pid]['returned'] += $qty;
+                $movementStats[$key]['sold'] += abs($qty);
+            } elseif ($movement->type === 'in' && in_array($refType, ['SALE_RETURN', 'SALE_CANCEL'], true)) {
+                $movementStats[$key]['returned'] += abs($qty);
             } elseif ($movement->type === 'adjustment') {
-                $movementStats[$pid]['adjustments'] += $qty;
+                $movementStats[$key]['adjustments'] += $qty;
             }
         }
 
@@ -589,59 +612,81 @@ class ReportingController extends Controller
         $totalSoldAmount = 0;
 
         foreach ($products as $product) {
-            $stockRow = $stockRows->get($product->id);
-            $balance = $stockRow ? (float) $stockRow->quantity : 0.0;
-            $stats = $movementStats[$product->id] ?? [
-                'purchased'   => 0.0,
-                'sold'        => 0.0,
-                'returned'    => 0.0,
-                'adjustments' => 0.0,
-            ];
-
-            $avgPrice = (float) ($product->purchase_price_per_piece ?? 0);
+            $unitName = $product->unit_label ?: ($product->unit->name ?? 'Pcs');
+            $baseAvgPrice = (float) ($product->purchase_price_per_piece ?? 0);
             if ($product->size_mode === 'by_size' || $product->size_mode === 'by_m2') {
-                $avgPrice = (float) ($product->pieces_per_m2 ?? 0) * (float) ($product->purchase_price_per_m2 ?? 0);
+                $baseAvgPrice = (float) ($product->pieces_per_m2 ?? 0) * (float) ($product->purchase_price_per_m2 ?? 0);
             }
 
-            $stockValue = $balance * $avgPrice;
-            $grandTotalValue += $stockValue;
-            $totalCurrentStock += $balance;
-            $totalAdjustments += $stats['adjustments'];
-            $totalSoldAmount += $stats['sold'] * $avgPrice;
-
-            $unitName = $product->unit->name ?? 'Pcs';
-            $status = 'healthy';
-            if ($balance <= 0) {
-                $status = 'out_of_stock';
-            } elseif ($product->alert_quantity && $balance < $product->alert_quantity) {
-                $status = 'low_stock';
+            $activeVariants = $product->activeVariants ?? collect();
+            $entries = [];
+            if ($activeVariants->count() > 0) {
+                foreach ($activeVariants as $v) {
+                    $entries[] = [
+                        'variant_id' => (int) $v->id,
+                        'display_name' => $product->item_name . ' — ' . $v->name,
+                        'avg_price' => (float) ($v->purchase_price > 0 ? $v->purchase_price : $baseAvgPrice),
+                    ];
+                }
+            } else {
+                $entries[] = [
+                    'variant_id' => null,
+                    'display_name' => $product->item_name,
+                    'avg_price' => $baseAvgPrice,
+                ];
             }
 
-            $rows[] = [
-                'id'                 => $product->id,
-                'item_code'          => $product->item_code,
-                'item_name'          => $product->item_name,
-                'category_name'      => $product->category_relation->name ?? 'Standard',
-                'department_name'    => $product->department->name ?? '-',
-                'unit_name'          => $unitName,
-                'size_mode'          => $product->size_mode ?: 'std',
-                'initial_stock'      => $stats['purchased'],
-                'purchased'          => $stats['purchased'],
-                'purchase_amount'    => $stats['purchased'] * $avgPrice,
-                'sold'               => $stats['sold'],
-                'sale_amount'        => $stats['sold'] * $avgPrice,
-                'returned_qty'       => $stats['returned'],
-                'purch_returned_qty' => 0,
-                'adjustments'        => $stats['adjustments'],
-                'balance'            => $balance,
-                'formatted_stock'    => number_format($balance, 2) . ' ' . $unitName,
-                'carton_display'     => '-',
-                'cartons'            => '-',
-                'loose'              => $balance,
-                'average_price'      => $avgPrice,
-                'stock_value'        => $stockValue,
-                'status'             => $status,
-            ];
+            foreach ($entries as $entry) {
+                $key = ((int) $product->id) . ':' . ($entry['variant_id'] ? (int) $entry['variant_id'] : '');
+                $balance = (float) ($stockRows[$key] ?? 0.0);
+                $stats = $movementStats[$key] ?? [
+                    'purchased'   => 0.0,
+                    'sold'        => 0.0,
+                    'returned'    => 0.0,
+                    'adjustments' => 0.0,
+                ];
+
+                $avgPrice = $entry['avg_price'];
+                $stockValue = $balance * $avgPrice;
+                $grandTotalValue += $stockValue;
+                $totalCurrentStock += $balance;
+                $totalAdjustments += $stats['adjustments'];
+                $totalSoldAmount += $stats['sold'] * $avgPrice;
+
+                $status = 'healthy';
+                if ($balance <= 0) {
+                    $status = 'out_of_stock';
+                } elseif ($product->alert_quantity && $balance < $product->alert_quantity) {
+                    $status = 'low_stock';
+                }
+
+                $rows[] = [
+                    'id'                 => $product->id,
+                    'variant_id'         => $entry['variant_id'],
+                    'item_code'          => $product->item_code,
+                    'item_name'          => $entry['display_name'],
+                    'category_name'      => $product->category_relation->name ?? 'Standard',
+                    'department_name'    => $product->department->name ?? '-',
+                    'unit_name'          => $unitName,
+                    'size_mode'          => $product->size_mode ?: 'std',
+                    'initial_stock'      => $stats['purchased'],
+                    'purchased'          => $stats['purchased'],
+                    'purchase_amount'    => $stats['purchased'] * $avgPrice,
+                    'sold'               => $stats['sold'],
+                    'sale_amount'        => $stats['sold'] * $avgPrice,
+                    'returned_qty'       => $stats['returned'],
+                    'purch_returned_qty' => 0,
+                    'adjustments'        => $stats['adjustments'],
+                    'balance'            => $balance,
+                    'formatted_stock'    => number_format($balance, 2) . ' ' . $unitName,
+                    'carton_display'     => '-',
+                    'cartons'            => '-',
+                    'loose'              => $balance,
+                    'average_price'      => $avgPrice,
+                    'stock_value'        => $stockValue,
+                    'status'             => $status,
+                ];
+            }
         }
 
         return response()->json([
@@ -659,6 +704,10 @@ class ReportingController extends Controller
     public function fetchProductHistory(Request $request, $productId)
     {
         $product = Product::findOrFail($productId);
+        $variantIdParam = $request->query('variant_id');
+        $variantIdFilter = ($variantIdParam !== null && $variantIdParam !== '' && (int) $variantIdParam > 0)
+            ? (int) $variantIdParam
+            : null;
         $variantParam = trim($request->query('variant_name', ''));
         $initialStockParam = $request->query('initial_stock');
 
@@ -693,6 +742,11 @@ class ReportingController extends Controller
         if (BranchHelper::isRestaurantBranch()) {
             $movementsQuery->where('branch_id', BranchHelper::getActiveBranchId())
                 ->where('location_type', 'shop');
+            if ($variantIdFilter !== null) {
+                $movementsQuery->where('variant_id', $variantIdFilter);
+            } elseif ($request->has('variant_id')) {
+                $movementsQuery->whereNull('variant_id');
+            }
         }
 
         $movements = $movementsQuery
@@ -2961,24 +3015,29 @@ class ReportingController extends Controller
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->leftJoin('customers', 'sales.customer_id', '=', 'customers.id')
             ->leftJoin('products', 'sale_items.product_id', '=', 'products.id')
+            ->leftJoin('product_variants', 'sale_items.variant_id', '=', 'product_variants.id')
             ->leftJoin('brands', 'products.brand_id', '=', 'brands.id')
             ->leftJoin('categories', 'products.category_id', '=', 'categories.id')
             ->leftJoin('product_departments', 'products.department_id', '=', 'product_departments.id')
             ->select(
                 'sales.customer_id',
+                'sales.id as sale_id',
                 DB::raw("COALESCE(customers.customer_name, 'Walking Customer') as customer_name"),
                 DB::raw("COALESCE(customers.customer_id, 'N/A') as customer_code"),
                 'customers.mobile as customer_mobile',
                 'customers.address as customer_city',
                 'sale_items.product_id',
+                'sale_items.variant_id',
+                'sale_items.color as variant_raw',
+                'sale_items.product_name as raw_item_name',
+                'products.item_name as base_product_name',
+                'product_variants.name as db_variant_name',
                 DB::raw("COALESCE(products.item_code, 'MANUAL') as product_code"),
-                DB::raw("COALESCE(sale_items.product_name, products.item_name) as product_name"),
                 DB::raw("COALESCE(brands.name, '-') as brand_name"),
                 DB::raw("COALESCE(product_departments.name, '-') as department_name"),
                 DB::raw("COALESCE(categories.name, '-') as category_name"),
-                DB::raw("SUM(sale_items.total_pieces) as sold_qty"),
-                DB::raw("SUM(sale_items.total) as gross_amount"),
-                DB::raw("COUNT(DISTINCT sales.id) as invoice_count")
+                'sale_items.total_pieces as sold_qty',
+                'sale_items.total as gross_amount'
             )
             ->whereIn('sales.sale_status', ['posted', 'completed', 'booked', 'draft'])
             ->where('sales.order_status', '!=', 'cancelled')
@@ -3010,20 +3069,86 @@ class ReportingController extends Controller
             $salesQuery->whereIn('products.department_id', $departmentIds);
         }
 
-        $salesData = $salesQuery->groupBy(
-            'sales.customer_id',
-            'customers.customer_name',
-            'customers.customer_id',
-            'customers.mobile',
-            'customers.address',
-            'sale_items.product_id',
-            'products.item_code',
-            'sale_items.product_name',
-            'products.item_name',
-            'brands.name',
-            'product_departments.name',
-            'categories.name'
-        )->get();
+        $rawSalesRows = $salesQuery->get();
+
+        // Normalize product + variant display names and aggregate cleanly so e.g. "large" and "pizza (large)" merge into "pizza — large".
+        $mergedMap = [];
+        $distinctSaleIds = [];
+        foreach ($rawSalesRows as $r) {
+            $baseName = trim((string) ($r->base_product_name ?? ''));
+            $rawName = trim((string) ($r->raw_item_name ?? ''));
+            $variantLabel = trim((string) ($r->db_variant_name ?? ''));
+
+            if ($variantLabel === '' && ! empty($r->variant_raw)) {
+                $decoded = json_decode((string) $r->variant_raw, true);
+                if (! is_array($decoded)) {
+                    $b64 = base64_decode((string) $r->variant_raw, true);
+                    if ($b64 !== false) {
+                        $decoded = json_decode($b64, true);
+                    }
+                }
+                if (is_array($decoded)) {
+                    $size = trim((string) ($decoded['size'] ?? ''));
+                    $vName = trim((string) ($decoded['name'] ?? ''));
+                    if ($size !== '' && $size !== '-') {
+                        $variantLabel = $size;
+                    } elseif ($vName !== '' && strcasecmp($vName, $baseName) !== 0) {
+                        $variantLabel = $vName;
+                    }
+                }
+            }
+
+            if ($variantLabel === '' && $baseName !== '' && $rawName !== '' && strcasecmp($rawName, $baseName) !== 0) {
+                if (preg_match('/^' . preg_quote($baseName, '/') . '\s*(?:\(([^)]+)\)|[—\-]\s*(.+))$/i', $rawName, $m)) {
+                    $variantLabel = trim($m[1] !== '' ? $m[1] : ($m[2] ?? ''));
+                } else {
+                    $variantLabel = $rawName;
+                }
+            }
+
+            if ($baseName !== '' && $variantLabel !== '') {
+                // Strip duplicate base name prefix if variantLabel already contains it
+                if (stripos($variantLabel, $baseName . ' ') === 0) {
+                    $variantLabel = trim(substr($variantLabel, strlen($baseName)));
+                }
+                $displayName = $baseName . ' — ' . $variantLabel;
+            } else {
+                $displayName = $baseName !== '' ? $baseName : ($rawName !== '' ? $rawName : 'Manual Item');
+            }
+
+            $custId = $r->customer_id ?? 0;
+            $prodId = $r->product_id ?? 0;
+            $mergeKey = $custId . '|' . $prodId . '|' . strtolower($displayName);
+
+            if (! isset($mergedMap[$mergeKey])) {
+                $mergedMap[$mergeKey] = (object) [
+                    'customer_id'     => $r->customer_id,
+                    'customer_name'   => $r->customer_name,
+                    'customer_code'   => $r->customer_code,
+                    'customer_mobile' => $r->customer_mobile,
+                    'customer_city'   => $r->customer_city,
+                    'product_id'      => $r->product_id,
+                    'product_code'    => $r->product_code,
+                    'product_name'    => $displayName,
+                    'brand_name'      => $r->brand_name,
+                    'department_name' => $r->department_name,
+                    'category_name'   => $r->category_name,
+                    'sold_qty'        => 0.0,
+                    'gross_amount'    => 0.0,
+                    'invoice_ids'     => [],
+                ];
+            }
+
+            $mergedMap[$mergeKey]->sold_qty += (float) $r->sold_qty;
+            $mergedMap[$mergeKey]->gross_amount += (float) $r->gross_amount;
+            $mergedMap[$mergeKey]->invoice_ids[$r->sale_id] = true;
+            $distinctSaleIds[$r->sale_id] = true;
+        }
+
+        $salesData = collect($mergedMap)->map(function ($m) {
+            $m->invoice_count = count($m->invoice_ids);
+            return $m;
+        })->values();
 
         // 2. Query Returns Data (restricted to active branch)
         $returnQuery = DB::table('sale_return_items')

@@ -40,11 +40,17 @@ class StockInController extends Controller
     {
         $branchId = BranchHelper::getActiveBranchId();
 
-        $products = Product::with(['department', 'unit'])
+        $products = Product::with([
+                'department',
+                'unit',
+                'activeVariants.shopStocks' => function ($q) use ($branchId) {
+                    $q->withoutBranch()->where('branch_id', $branchId);
+                },
+                'shopStocks' => function ($q) use ($branchId) {
+                    $q->withoutBranch()->where('branch_id', $branchId);
+                },
+            ])
             ->where('is_active', 1)
-            ->withSum(['shopStocks as shop_stock_quantity' => function ($q) use ($branchId) {
-                $q->withoutBranch()->where('shop_stocks.branch_id', $branchId);
-            }], 'quantity')
             ->orderBy('item_name')
             ->get();
 
@@ -77,12 +83,7 @@ class StockInController extends Controller
             'bill_no' => 'nullable|string|max:100',
             'expiry_date' => 'nullable|date',
             'items' => 'required|array|min:1',
-            'items.*.product_id' => [
-                'required',
-                Rule::exists('products', 'id')
-                    ->where('branch_id', $branchId)
-                    ->whereNull('deleted_at'),
-            ],
+            'items.*.product_id' => 'required|string|max:64',
             'items.*.quantity' => 'required|numeric|gt:0',
             'items.*.unit'     => 'nullable|string|max:50',
         ], [
@@ -105,31 +106,52 @@ class StockInController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        // Convert entered quantity (using sub-unit if chosen) to base stock unit and merge duplicates.
+        // Convert entered quantity (using sub-unit if chosen) to base stock unit and merge duplicates per (product, variant).
         $unitService = app(UnitConversionService::class);
         $rawItems = $request->input('items', []);
+        $parsedIds = collect($rawItems)
+            ->map(fn ($item) => \App\Models\ProductVariant::parseSelection($item['product_id'] ?? '')['product_id'])
+            ->filter()
+            ->unique()
+            ->all();
         $productMap = Product::with('unit')
-            ->whereIn('id', collect($rawItems)->pluck('product_id')->filter()->unique()->all())
+            ->where('branch_id', $branchId)
+            ->whereIn('id', $parsedIds)
             ->get()
             ->keyBy('id');
 
         $quantities = [];
         $convNotes = [];
         foreach ($rawItems as $item) {
-            $productId = (int) ($item['product_id'] ?? 0);
+            $parsed = \App\Models\ProductVariant::parseSelection($item['product_id'] ?? '');
+            $productId = $parsed['product_id'];
+            $variantId = $parsed['variant_id'];
             $qty = (float) ($item['quantity'] ?? 0);
             $selectedUnit = isset($item['unit']) ? trim((string) $item['unit']) : null;
             $product = $productMap->get($productId);
 
             if ($productId > 0 && $qty > 0 && $product) {
+                if ($variantId) {
+                    $validVar = \App\Models\ProductVariant::where('id', $variantId)
+                        ->where('product_id', $productId)
+                        ->exists();
+                    if (! $validVar) {
+                        $variantId = null;
+                    }
+                }
                 $baseQty = $unitService->toBaseQuantity($product, $qty, $selectedUnit);
                 if ($baseQty <= 0) {
                     continue;
                 }
-                $quantities[$productId] = round(($quantities[$productId] ?? 0) + $baseQty, 3);
+                $key = \App\Models\ProductVariant::encodeSelection($productId, $variantId);
+                $quantities[$key] = [
+                    'product_id' => $productId,
+                    'variant_id' => $variantId,
+                    'qty' => round(($quantities[$key]['qty'] ?? 0) + $baseQty, 3),
+                ];
                 $cn = $unitService->conversionNote($product, $qty, $selectedUnit, $baseQty);
                 if ($cn !== '') {
-                    $convNotes[$productId][] = $cn;
+                    $convNotes[$key][] = $cn;
                 }
             }
         }
@@ -152,21 +174,22 @@ class StockInController extends Controller
         $expiryDate = $request->filled('expiry_date') ? (string) $request->input('expiry_date') : null;
 
         DB::transaction(function () use ($quantities, $convNotes, $branchId, $refType, $note, $stockService, $supplierId, $billNo, $expiryDate) {
-            foreach ($quantities as $productId => $qty) {
+            foreach ($quantities as $key => $entry) {
                 $rowNote = $note;
-                if (! empty($convNotes[$productId])) {
-                    $rowNote = Str::limit($note . ' ' . implode(' ', $convNotes[$productId]), 250, '');
+                if (! empty($convNotes[$key])) {
+                    $rowNote = Str::limit($note . ' ' . implode(' ', $convNotes[$key]), 250, '');
                 }
                 $stockService->addStock(
                     $branchId,
-                    $productId,
-                    $qty,
+                    (int) $entry['product_id'],
+                    (float) $entry['qty'],
                     $refType,
                     null,
                     $rowNote,
                     $supplierId,
                     $billNo !== '' ? $billNo : null,
-                    $expiryDate
+                    $expiryDate,
+                    $entry['variant_id'] ? (int) $entry['variant_id'] : null
                 );
             }
         });
@@ -199,12 +222,12 @@ class StockInController extends Controller
         $totalEntries = (clone $baseQuery)->count();
 
         $movements = $baseQuery
-            ->with(['product.department'])
+            ->with(['product.department', 'variant'])
             ->latest('id')
             ->paginate(20)
             ->withQueryString();
 
-        $products = Product::with('department')->orderBy('item_name')->get();
+        $products = Product::with(['department', 'activeVariants'])->orderBy('item_name')->get();
         $departments = ProductDepartment::orderBy('name')->get();
 
         return view('admin_panel.stock.history', compact(
@@ -233,7 +256,13 @@ class StockInController extends Controller
         }
 
         if ($request->filled('product_id')) {
-            $query->where('product_id', $request->product_id);
+            $parsed = \App\Models\ProductVariant::parseSelection($request->product_id);
+            if ($parsed['product_id'] > 0) {
+                $query->where('product_id', $parsed['product_id']);
+                if ($parsed['variant_id']) {
+                    $query->where('variant_id', $parsed['variant_id']);
+                }
+            }
         }
 
         if ($request->filled('department_id')) {

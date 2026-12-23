@@ -72,6 +72,42 @@
         outline: none;
     }
     .si-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.12); }
+    .si-product .select2-container { width: 100% !important; }
+    .si-product .select2-container--default .select2-selection--single {
+        height: 40px;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 0 11px;
+        font-size: 0.86rem;
+        color: #0f172a;
+        background: #fff;
+        display: flex;
+        align-items: center;
+        outline: none;
+    }
+    .si-product .select2-container--default.select2-container--open .select2-selection--single,
+    .si-product .select2-container--default.select2-container--focus .select2-selection--single {
+        border-color: #6366f1;
+        box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
+    }
+    .si-product .select2-container--default .select2-selection--single .select2-selection__rendered {
+        color: #0f172a;
+        padding-left: 0;
+        padding-right: 28px;
+        line-height: 38px;
+        width: 100%;
+    }
+    .si-product .select2-container--default .select2-selection--single .select2-selection__placeholder {
+        color: #64748b;
+    }
+    .si-product .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 38px;
+        right: 8px;
+    }
+    .si-product .select2-container--default .select2-selection--single .select2-selection__clear {
+        margin-right: 18px;
+        color: #64748b;
+    }
     .si-rows { display: flex; flex-direction: column; gap: 10px; }
     .si-row {
         display: grid;
@@ -273,29 +309,6 @@
                     </ul>
                 </div>
             </div>
-
-            <div class="si-card">
-                <div class="si-card-header">
-                    <span><i class="fas fa-clock text-success me-2"></i>Recent Stock In</span>
-                    <a href="{{ route('stock_in.history') }}" class="small text-decoration-none fw-semibold">View All</a>
-                </div>
-                <div class="si-card-body">
-                    @forelse ($recentEntries as $entry)
-                        <div class="si-recent-item">
-                            <div>
-                                <div class="si-recent-name">{{ optional($entry->product)->item_name ?? 'Deleted Product' }}</div>
-                                <div class="si-recent-meta">
-                                    {{ $entry->created_at ? $entry->created_at->format('d M Y, h:i A') : '' }}
-                                    &middot; {{ $entry->refTypeLabel() }}
-                                </div>
-                            </div>
-                            <div class="si-recent-qty">+{{ number_format((float) $entry->qty, 3) }}</div>
-                        </div>
-                    @empty
-                        <div class="text-muted small text-center py-3">Abhi koi stock-in entry nahi hui.</div>
-                    @endforelse
-                </div>
-            </div>
         </div>
     </div>
 </div>
@@ -382,6 +395,21 @@
             updatePreview(row);
         }
 
+        function initProductSearch(select) {
+            if (!select || !window.jQuery || !jQuery.fn.select2) return;
+            var $sel = jQuery(select);
+            if ($sel.hasClass('select2-hidden-accessible')) {
+                $sel.select2('destroy');
+            }
+            $sel.select2({
+                placeholder: 'Select product / raw material',
+                allowClear: true,
+                width: '100%'
+            }).off('select2:select select2:clear').on('select2:select select2:clear', function () {
+                this.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        }
+
         function bindRow(row) {
             var select = row.querySelector('.si-product-select');
             var removeBtn = row.querySelector('.js-remove-row');
@@ -393,6 +421,7 @@
                     if (unitSel) unitSel.dataset.selected = '';
                     syncRow(row);
                 });
+                initProductSearch(select);
             }
             if (qtyEl) qtyEl.addEventListener('input', function () { updatePreview(row); });
             if (unitSel) unitSel.addEventListener('change', function () { updatePreview(row); });
@@ -403,7 +432,12 @@
                     if (allRows.length > 1) {
                         row.remove();
                     } else {
-                        if (select) select.value = '';
+                        if (select) {
+                            select.value = '';
+                            if (window.jQuery && jQuery.fn.select2) {
+                                jQuery(select).val('').trigger('change');
+                            }
+                        }
                         if (qtyEl) qtyEl.value = '';
                         if (unitSel) unitSel.dataset.selected = '';
                         syncRow(row);

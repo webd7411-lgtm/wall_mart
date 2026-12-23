@@ -1,5 +1,8 @@
 @php
-    $rows = old('items', isset($deal) ? $deal->items->map(fn($i) => ['product_id' => $i->product_id, 'quantity' => $i->quantity])->toArray() : [['product_id' => '', 'quantity' => 1]]);
+    $rows = old('items', isset($deal) ? $deal->items->map(fn($i) => [
+        'product_id' => \App\Models\ProductVariant::encodeSelection((int) $i->product_id, $i->variant_id ? (int) $i->variant_id : null),
+        'quantity' => $i->quantity,
+    ])->toArray() : [['product_id' => '', 'quantity' => 1]]);
     if (empty($rows)) {
         $rows = [['product_id' => '', 'quantity' => 1]];
     }
@@ -65,9 +68,22 @@
                             <select name="items[{{ $idx }}][product_id]" class="form-select form-select-sm product-select" required>
                                 <option value="">-- Select Product --</option>
                                 @foreach($products as $p)
-                                    <option value="{{ $p->id }}" data-price="{{ $productPrice($p) }}" {{ (string)($row['product_id'] ?? '') === (string)$p->id ? 'selected' : '' }}>
-                                        {{ $p->item_name }}{{ $p->item_code ? ' (' . $p->item_code . ')' : '' }}
-                                    </option>
+                                    @php $pVars = $p->activeVariants ?? collect(); @endphp
+                                    @if($pVars->count() > 0)
+                                        @foreach($pVars as $v)
+                                            @php
+                                                $optVal = \App\Models\ProductVariant::encodeSelection($p->id, $v->id);
+                                                $vPrice = (float) ($v->sale_price > 0 ? $v->sale_price : $productPrice($p));
+                                            @endphp
+                                            <option value="{{ $optVal }}" data-price="{{ $vPrice }}" {{ (string)($row['product_id'] ?? '') === $optVal ? 'selected' : '' }}>
+                                                {{ $p->item_name }} — {{ $v->name }}{{ $p->item_code ? ' (' . $p->item_code . ')' : '' }}
+                                            </option>
+                                        @endforeach
+                                    @else
+                                        <option value="{{ $p->id }}" data-price="{{ $productPrice($p) }}" {{ (string)($row['product_id'] ?? '') === (string)$p->id ? 'selected' : '' }}>
+                                            {{ $p->item_name }}{{ $p->item_code ? ' (' . $p->item_code . ')' : '' }}
+                                        </option>
+                                    @endif
                                 @endforeach
                             </select>
                         </td>

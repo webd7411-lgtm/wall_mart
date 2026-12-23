@@ -718,18 +718,39 @@ class RestaurantReportController extends Controller
     private function salesByProducts($from, $to, $branch): array
     {
         $hasVariantData = Schema::hasColumn('sale_items', 'variant_data');
+        $hasVariantId = Schema::hasColumn('sale_items', 'variant_id');
 
-        $query = $this->saleItemsBase($from, $to, $branch)
-            ->selectRaw("COALESCE(products.item_code, 'MANUAL') as code,
+        $query = $this->saleItemsBase($from, $to, $branch);
+        if ($hasVariantId) {
+            $query->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id');
+        }
+        $query->selectRaw("COALESCE(products.item_code, 'MANUAL') as code,
                 COALESCE(products.item_name, sale_items.product_name, 'Manual Item') as product,
+                sale_items.product_name as raw_item_name,
+                sale_items.color as color_raw,
                 COALESCE(sale_items.qty, 0) as qty,
                 COALESCE(sale_items.total + sale_items.discount_amount, 0) as gross,
                 COALESCE(sale_items.discount_amount, 0) as discount,
-                COALESCE(sale_items.total, 0) as net" . ($hasVariantData ? ', sale_items.variant_data as variant_data' : ''));
+                COALESCE(sale_items.total, 0) as net"
+                . ($hasVariantData ? ', sale_items.variant_data as variant_data' : '')
+                . ($hasVariantId ? ', product_variants.name as db_variant_name' : ''));
 
         $grouped = [];
         foreach ($query->get() as $row) {
-            $variantLabel = $this->extractVariantLabel($hasVariantData ? ($row->variant_data ?? null) : null);
+            $variantLabel = $hasVariantId ? trim((string) ($row->db_variant_name ?? '')) : '';
+            if ($variantLabel === '' && $hasVariantData && ! empty($row->variant_data)) {
+                $variantLabel = $this->extractVariantLabel($row->variant_data);
+            }
+            if ($variantLabel === '' && ! empty($row->color_raw)) {
+                $variantLabel = $this->extractVariantLabel($row->color_raw);
+            }
+            if ($variantLabel === '' && ! empty($row->raw_item_name) && strcasecmp(trim($row->raw_item_name), trim($row->product)) !== 0) {
+                if (preg_match('/^' . preg_quote(trim($row->product), '/') . '\s*(?:\(([^)]+)\)|[—\-]\s*(.+))$/i', trim($row->raw_item_name), $m)) {
+                    $variantLabel = trim($m[1] !== '' ? $m[1] : ($m[2] ?? ''));
+                } else {
+                    $variantLabel = trim((string) $row->raw_item_name);
+                }
+            }
             $key = strtolower((string) $row->code) . '|' . strtolower((string) $row->product) . '|' . strtolower($variantLabel);
 
             if (! isset($grouped[$key])) {
@@ -756,7 +777,7 @@ class RestaurantReportController extends Controller
     }
 
     /**
-     * Extract only the variant/size label from sale_items.variant_data.
+     * Extract only the variant/size label from sale_items.variant_data or sale_items.color.
      * Flavour is intentionally excluded from grouping so quantities stay combined by size.
      */
     private function extractVariantLabel($variantData): string
@@ -766,12 +787,22 @@ class RestaurantReportController extends Controller
         }
 
         $parsed = is_string($variantData) ? json_decode($variantData, true) : $variantData;
+        if (! is_array($parsed) && is_string($variantData)) {
+            $b64 = base64_decode($variantData, true);
+            if ($b64 !== false) {
+                $parsed = json_decode($b64, true);
+            }
+        }
         if (is_string($parsed)) {
             $parsed = json_decode($parsed, true);
         }
 
         if (is_array($parsed)) {
-            return trim((string) ($parsed['size'] ?? $parsed['name'] ?? ''));
+            $size = trim((string) ($parsed['size'] ?? ''));
+            if ($size !== '' && $size !== '-') {
+                return $size;
+            }
+            return trim((string) ($parsed['name'] ?? ''));
         }
 
         return is_string($variantData) ? trim($variantData) : '';
@@ -782,10 +813,14 @@ class RestaurantReportController extends Controller
         return $this->rows(
             $this->saleItemsBase($from, $to, $branch)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id')
                 ->selectRaw("DATE(sales.created_at) as date,
                     COALESCE(sales.invoice_no, CONCAT('SALE-', sales.id)) as invoice,
                     COALESCE(customers.customer_name, sales.walkin_name, 'Walk-in') as customer,
-                    COALESCE(products.item_name, sale_items.product_name, 'Manual Item') as product,
+                    CASE
+                        WHEN product_variants.name IS NOT NULL THEN CONCAT(COALESCE(products.item_name, 'Item'), ' — ', product_variants.name)
+                        ELSE COALESCE(products.item_name, sale_items.product_name, 'Manual Item')
+                    END as product,
                     sale_items.qty as qty,
                     sale_items.price as price,
                     sale_items.discount_amount as discount,
@@ -941,14 +976,29 @@ class RestaurantReportController extends Controller
     {
         return DB::table('shop_stocks')
             ->join('products', 'products.id', '=', 'shop_stocks.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_stocks.variant_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
             ->where('shop_stocks.branch_id', $branch)
-            ->whereNull('products.deleted_at');
+            ->whereNull('products.deleted_at')
+            ->where(function ($q) {
+                $q->where(function ($sub) {
+                    $sub->whereNotNull('shop_stocks.variant_id')
+                        ->where('product_variants.is_active', 1);
+                })->orWhere(function ($sub) {
+                    $sub->whereNull('shop_stocks.variant_id')
+                        ->whereNotExists(function ($ex) {
+                            $ex->select(DB::raw(1))
+                                ->from('product_variants as pv')
+                                ->whereColumn('pv.product_id', 'shop_stocks.product_id')
+                                ->where('pv.is_active', 1);
+                        });
+                });
+            });
     }
 
     private function stockValueExpr(): string
     {
-        return '(shop_stocks.quantity * COALESCE(products.purchase_price_per_piece, 0))';
+        return '(shop_stocks.quantity * COALESCE(NULLIF(product_variants.purchase_price, 0), products.purchase_price_per_piece, 0))';
     }
 
     private function inventoryByDepartments(int $branch): array
@@ -995,7 +1045,17 @@ class RestaurantReportController extends Controller
 
     private function stockPosition($from, $to, int $branch, string $mode): array
     {
-        $stock = DB::table('shop_stocks')->where('branch_id', $branch)->pluck('quantity', 'product_id');
+        $stockRows = $this->shopStockBase($branch)
+            ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
+            ->selectRaw("shop_stocks.product_id, shop_stocks.variant_id, shop_stocks.quantity,
+                COALESCE(products.item_code,'-') as code,
+                CASE
+                    WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name)
+                    ELSE products.item_name
+                END as product,
+                COALESCE(pd.name,'-') as department,
+                COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit")
+            ->get();
 
         $signed = "CASE WHEN type IN ('out','assembly_out') THEN -ABS(qty) WHEN type IN ('in','assembly_in') THEN ABS(qty) WHEN type = 'adjustment' THEN qty ELSE 0 END";
         $mq = DB::table('stock_movements')
@@ -1008,35 +1068,23 @@ class RestaurantReportController extends Controller
             $mq->where('created_at', '>', $to.' 23:59:59');
         }
 
-        $deltas = $mq->groupBy('product_id')
-            ->selectRaw("product_id, COALESCE(SUM($signed),0) as delta")
-            ->pluck('delta', 'product_id');
-
-        $productIds = collect($stock->keys())->merge($deltas->keys())->map(fn ($v) => (int) $v)->unique()->values();
-        if ($productIds->isEmpty()) {
-            return [];
+        $deltas = [];
+        foreach ($mq->groupBy('product_id', 'variant_id')->selectRaw("product_id, variant_id, COALESCE(SUM($signed),0) as delta")->get() as $d) {
+            $key = ((int) $d->product_id) . ':' . ($d->variant_id ? (int) $d->variant_id : '');
+            $deltas[$key] = (float) $d->delta;
         }
 
-        $products = DB::table('products')
-            ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
-            ->leftJoin('units', 'units.id', '=', 'products.unit_id')
-            ->whereIn('products.id', $productIds)
-            ->whereNull('products.deleted_at')
-            ->selectRaw("products.id, COALESCE(products.item_code,'-') as code, products.item_name as product,
-                COALESCE(pd.name,'-') as department, COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit")
-            ->get()
-            ->keyBy('id');
-
         $rows = [];
-        foreach ($products as $id => $p) {
-            $current = (float) ($stock[$id] ?? 0);
-            $delta = (float) ($deltas[$id] ?? 0);
+        foreach ($stockRows as $sr) {
+            $key = ((int) $sr->product_id) . ':' . ($sr->variant_id ? (int) $sr->variant_id : '');
+            $current = (float) $sr->quantity;
+            $delta = (float) ($deltas[$key] ?? 0);
             $rows[] = [
-                'code'       => $p->code,
-                'product'    => $p->product,
-                'department' => $p->department,
-                'unit'       => $p->unit,
-                'qty'        => $mode === 'opening' ? ($current - $delta) : ($current - $delta),
+                'code'       => $sr->code,
+                'product'    => $sr->product,
+                'department' => $sr->department,
+                'unit'       => $sr->unit,
+                'qty'        => $current - $delta,
             ];
         }
         usort($rows, fn ($a, $b) => strcasecmp($a['product'], $b['product']));
@@ -1070,18 +1118,20 @@ class RestaurantReportController extends Controller
         return $this->rows(
             DB::table('stock_movements')
                 ->join('products', 'products.id', '=', 'stock_movements.product_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
                 ->leftJoin('units', 'units.id', '=', 'products.unit_id')
                 ->where('stock_movements.branch_id', $branch)
                 ->where('stock_movements.location_type', 'shop')
                 ->where('stock_movements.type', 'in')
                 ->where('stock_movements.ref_type', 'SALE_RETURN')
                 ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
+                ->selectRaw("COALESCE(products.item_code,'-') as code,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
                     COALESCE(SUM(ABS(stock_movements.qty)),0) as qty,
-                    COALESCE(SUM(ABS(stock_movements.qty) * COALESCE(products.purchase_price_per_piece,0)),0) as value,
+                    COALESCE(SUM(ABS(stock_movements.qty) * COALESCE(NULLIF(product_variants.purchase_price,0), products.purchase_price_per_piece,0)),0) as value,
                     MAX(DATE(stock_movements.created_at)) as last_date")
-                ->groupBy('products.id', 'products.item_code', 'products.item_name', 'products.unit_label', 'units.name')
+                ->groupBy('products.id', 'products.item_code', 'products.item_name', 'product_variants.name', 'products.unit_label', 'units.name')
                 ->orderByDesc('qty')
         );
     }
@@ -1091,12 +1141,14 @@ class RestaurantReportController extends Controller
         return $this->rows(
             DB::table('stock_movements')
                 ->join('products', 'products.id', '=', 'stock_movements.product_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
                 ->where('stock_movements.branch_id', $branch)
                 ->where('stock_movements.location_type', 'shop')
                 ->where('stock_movements.type', 'adjustment')
                 ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
                 ->selectRaw("DATE(stock_movements.created_at) as date,
-                    COALESCE(products.item_code,'-') as code, products.item_name as product,
+                    COALESCE(products.item_code,'-') as code,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     stock_movements.qty as qty,
                     COALESCE(stock_movements.ref_type,'ADJUSTMENT') as ref_type,
                     COALESCE(stock_movements.note,'-') as note")
@@ -1109,12 +1161,14 @@ class RestaurantReportController extends Controller
         return $this->rows(
             DB::table('stock_movements')
                 ->join('products', 'products.id', '=', 'stock_movements.product_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
                 ->where('stock_movements.branch_id', $branch)
                 ->where('stock_movements.location_type', 'shop')
                 ->whereIn('stock_movements.ref_type', ['WASTE', 'SHOP_WASTE'])
                 ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
                 ->selectRaw("DATE(stock_movements.created_at) as date,
-                    COALESCE(products.item_code,'-') as code, products.item_name as product,
+                    COALESCE(products.item_code,'-') as code,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     ABS(stock_movements.qty) as qty,
                     COALESCE(stock_movements.note,'-') as note")
                 ->orderByDesc('stock_movements.id')
@@ -1144,7 +1198,8 @@ class RestaurantReportController extends Controller
             $this->shopStockBase($branch)
                 ->whereNotNull('shop_stocks.expiry_date')
                 ->whereDate('shop_stocks.expiry_date', '<', now()->toDateString())
-                ->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
+                ->selectRaw("COALESCE(products.item_code,'-') as code,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     shop_stocks.expiry_date as expiry, shop_stocks.quantity as qty")
                 ->orderBy('shop_stocks.expiry_date')
         );
@@ -1160,7 +1215,8 @@ class RestaurantReportController extends Controller
                 ->whereNotNull('shop_stocks.expiry_date')
                 ->whereDate('shop_stocks.expiry_date', '>=', $today)
                 ->whereDate('shop_stocks.expiry_date', '<=', $limit)
-                ->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
+                ->selectRaw("COALESCE(products.item_code,'-') as code,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     shop_stocks.expiry_date as expiry,
                     DATEDIFF(shop_stocks.expiry_date, CURDATE()) as days_left,
                     shop_stocks.quantity as qty")
@@ -1570,6 +1626,7 @@ class RestaurantReportController extends Controller
         return $this->rows(
             DB::table('shop_transfers')
                 ->leftJoin('products', 'products.id', '=', 'shop_transfers.product_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_transfers.variant_id')
                 ->leftJoin('branches as fb', 'fb.id', '=', 'shop_transfers.branch_id')
                 ->leftJoin('branches as tb', 'tb.id', '=', 'shop_transfers.to_branch_id')
                 ->where(function ($q) use ($branch) {
@@ -1578,7 +1635,7 @@ class RestaurantReportController extends Controller
                 })
                 ->whereBetween('shop_transfers.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
                 ->selectRaw("DATE(shop_transfers.created_at) as date,
-                    COALESCE(products.item_name,'-') as product,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(COALESCE(products.item_name,'-'), ' — ', product_variants.name) ELSE COALESCE(products.item_name,'-') END as product,
                     COALESCE(fb.name,'-') as from_shop,
                     COALESCE(tb.name,'-') as to_shop,
                     shop_transfers.quantity as qty,
@@ -1692,6 +1749,7 @@ class RestaurantReportController extends Controller
     {
         $query = DB::table('stock_movements')
             ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
             ->where('stock_movements.branch_id', $branch)
             ->where('stock_movements.location_type', 'shop')
@@ -1704,7 +1762,7 @@ class RestaurantReportController extends Controller
         return $this->rows(
             $query->selectRaw("DATE_FORMAT(stock_movements.created_at, '%Y-%m-%d %H:%i') as datetime,
                     COALESCE(products.item_code, '-') as code,
-                    products.item_name as product,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
                     UPPER(COALESCE(stock_movements.type, 'in')) as type,
                     COALESCE(stock_movements.ref_type, '-') as ref_type,

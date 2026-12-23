@@ -3,7 +3,13 @@
         $pNames = 'N/A';
         if ($sale->items && $sale->items->count() > 0) {
             $pNames = $sale->items
-                ->map(fn($item) => optional($item->product)->item_name ?? '?')
+                ->map(function ($item) {
+                    $snap = trim((string) ($item->product_name ?? ''));
+                    if ($snap !== '') {
+                        return $snap;
+                    }
+                    return optional($item->product)->item_name ?? '?';
+                })
                 ->implode(', ');
         } elseif ($sale->product) {
             $pNames = $sale->product;

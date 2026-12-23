@@ -32,16 +32,10 @@ class AllModulesPermissionsSeeder extends Seeder
             'purchase.returns',
             'vendors',
             'vendor.payments',
-            'vendor.bilties',
-            'inward.gatepass',
             'sales',
             'sales.returns',
             'customers',
             'customer.payments',
-            'bookings',
-            'checkbook',
-            'zones',
-            'sales.officers',
             'chart.of.accounts',
             'expense.voucher',
             'receipts.voucher',
@@ -51,6 +45,9 @@ class AllModulesPermissionsSeeder extends Seeder
             'restaurant.tables',
             'restaurant.riders',
             'restaurant.deliveries',
+            'restaurant.waiters',
+            'product.departments',
+            'product.deals',
             'users',
             'roles',
             'permissions',
@@ -71,8 +68,11 @@ class AllModulesPermissionsSeeder extends Seeder
         $specificPermissions = [
             'dashboard.view',
             'home.view',
-            'purchase_pos.create',
             'sales.view_own',
+            'sales.discount',
+            'sales.cancel',
+            'sales.day_close',
+            'sales.return_approve',
             'customer.payments.reminder',
             'customer.ledger.view',
             'payments.pos_split',
@@ -82,28 +82,40 @@ class AllModulesPermissionsSeeder extends Seeder
             'restaurant.deliveries.status_update',
             'restaurant.kds.view',
             'restaurant.pos.view',
-            // Branches (view, edit, delete - NO branches.create to prevent creating more branches)
-            'branches.view',
-            'branches.edit',
-            'branches.delete',
+            'restaurant.online_orders.view',
+            'restaurant.online_orders.edit',
+            'restaurant.reports.view',
             // Reports (Read-only View)
-            'executive.report.view',
             'item.stock.report.view',
             'purchase.report.view',
             'sale.report.view',
             'vendor.ledger.view',
             'inventory.onhand.view',
             'profit.loss.report.view',
-            'recovery.report.view',
-            'payable.report.view',
-            'parties.balance.report.view',
-            'aging.report.view',
-            'balance.sheet.report.view'
         ];
 
         foreach ($specificPermissions as $perm) {
             Permission::firstOrCreate(['name' => $perm]);
         }
+
+        // Remove obsolete / unused permissions from deleted or non-existent modules
+        $obsoletePermissions = [
+            'bookings.view', 'bookings.create', 'bookings.edit', 'bookings.delete',
+            'inward.gatepass.view', 'inward.gatepass.create', 'inward.gatepass.edit', 'inward.gatepass.delete',
+            'sales.officers.view', 'sales.officers.create', 'sales.officers.edit', 'sales.officers.delete',
+            'branches.view', 'branches.create', 'branches.edit', 'branches.delete',
+            'vendor.bilties.view', 'vendor.bilties.create', 'vendor.bilties.edit', 'vendor.bilties.delete',
+            'checkbook.view', 'checkbook.create', 'checkbook.edit', 'checkbook.delete',
+            'zones.view', 'zones.create', 'zones.edit', 'zones.delete',
+            'purchase_pos.create',
+            'executive.report.view',
+            'recovery.report.view',
+            'payable.report.view',
+            'parties.balance.report.view',
+            'aging.report.view',
+            'balance.sheet.report.view',
+        ];
+        Permission::whereIn('name', $obsoletePermissions)->delete();
 
         // Grant all new permissions to Super Admin just in case (though Gate::before handles it)
         $superAdmin = Role::where('name', 'Super Admin')->first();

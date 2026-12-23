@@ -424,7 +424,7 @@ $(document).ready(function() {
             totalValue += parseFloat(row.stock_value) || 0;
 
             let historyBtn = `
-                <button type="button" class="btn btn-outline-primary btn-sm view-history-btn" data-id="${row.id}" data-name="${row.item_name}" data-initial="${row.initial_stock}" style="padding:2px 7px; font-size:.75rem;">
+                <button type="button" class="btn btn-outline-primary btn-sm view-history-btn" data-id="${row.id}" data-variant-id="${row.variant_id || ''}" data-name="${row.item_name}" data-initial="${row.initial_stock}" style="padding:2px 7px; font-size:.75rem;">
                     <i class="fas fa-history"></i>
                 </button>
             `;
@@ -505,6 +505,7 @@ $(document).ready(function() {
     // View Product History Timeline Modal
     $(document).on('click', '.view-history-btn', function () {
         let productId = $(this).data('id');
+        let variantId = $(this).attr('data-variant-id');
         let productName = $(this).data('name');
         let initialStock = $(this).data('initial');
 
@@ -515,6 +516,7 @@ $(document).ready(function() {
 
         let url = "/report/item-stock-history/" + productId;
         let params = [];
+        if (variantId !== undefined) params.push('variant_id=' + encodeURIComponent(variantId));
         if (productName) params.push('variant_name=' + encodeURIComponent(productName));
         if (initialStock !== undefined && initialStock !== null && initialStock !== '') {
             params.push('initial_stock=' + encodeURIComponent(initialStock));

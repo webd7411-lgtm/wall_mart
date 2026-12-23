@@ -15,8 +15,23 @@
                     <select name="product_id" id="transferProduct" class="form-select form-select-sm" required>
                         <option value="">Select product</option>
                         @foreach($products as $p)
-                            @php $bu = $unitConv->baseUnitLabel($p); @endphp
-                            <option value="{{ $p->id }}" data-base-unit="{{ $bu }}" data-units="{{ $unitConv->unitsJsonForProduct($p) }}">{{ $p->item_code }} - {{ $p->item_name }} (Stock: {{ number_format((float)($stocks[$p->id] ?? 0), 2) }} {{ $bu }})</option>
+                            @php
+                                $bu = $unitConv->baseUnitLabel($p);
+                                $pUnits = [['label' => $bu, 'factor' => 1, 'is_base' => true]];
+                                if (!empty($p->sub_unit_label) && (float)($p->sub_unit_conversion ?? 0) > 0 && strtolower(trim($p->sub_unit_label)) !== strtolower(trim($bu))) {
+                                    $pUnits[] = ['label' => trim($p->sub_unit_label), 'factor' => (float)$p->sub_unit_conversion, 'is_base' => false];
+                                }
+                                $pVars = $p->activeVariants ?? collect();
+                            @endphp
+                            @if($pVars->count() > 0)
+                                @foreach($pVars as $v)
+                                    @php $vStock = (float)($v->shopStocks->sum('quantity') ?? 0); @endphp
+                                    <option value="{{ \App\Models\ProductVariant::encodeSelection($p->id, $v->id) }}" data-base-unit="{{ $bu }}" data-units="{{ json_encode($pUnits) }}">{{ $p->item_code }} - {{ $p->item_name }} — {{ $v->name }} (Stock: {{ number_format($vStock, 2) }} {{ $bu }})</option>
+                                @endforeach
+                            @else
+                                @php $dStock = (float)($p->shopStocks->whereNull('variant_id')->sum('quantity') ?? 0); @endphp
+                                <option value="{{ $p->id }}" data-base-unit="{{ $bu }}" data-units="{{ json_encode($pUnits) }}">{{ $p->item_code }} - {{ $p->item_name }} (Stock: {{ number_format($dStock, 2) }} {{ $bu }})</option>
+                            @endif
                         @endforeach
                     </select>
                 </div>
@@ -61,6 +76,12 @@ document.getElementById('transferProduct')?.addEventListener('change', function 
         o.textContent = u.is_base ? u.label + ' (Base)' : u.label;
         sel.appendChild(o);
     });
+});
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.jQuery && jQuery.fn.select2) {
+        jQuery('#transferProduct').select2({ width: '100%', placeholder: 'Select product' })
+            .on('select2:select select2:clear', function () { this.dispatchEvent(new Event('change')); });
+    }
 });
 </script>
 @endsection

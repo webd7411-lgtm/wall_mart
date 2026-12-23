@@ -11,7 +11,10 @@ class CategoryController extends Controller
     public function index()
     {
         // $userId = Auth::id();
-      $category = Category::get();
+        $category = Category::orderByRaw('sort_order IS NULL ASC')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('name', 'asc')
+            ->get();
       return  view("admin_panel.category.index",compact('category'));
 
 
@@ -22,6 +25,7 @@ class CategoryController extends Controller
         // Validation
         $validator = Validator::make($request->all(), [
             'name' => 'required|unique:categories,name,' . $request->edit_id . ',id',
+            'sort_order' => 'nullable|integer|min:0|max:9999',
         ]);
 
         if ($validator->fails()) {
@@ -46,6 +50,7 @@ class CategoryController extends Controller
         if ($request->filled('edit_id')) {
             $category = Category::findOrFail($request->edit_id);
             $category->name = $request->name;
+            $category->sort_order = $request->filled('sort_order') ? (int) $request->sort_order : null;
             $category->save();
 
             return response()->json([
@@ -61,6 +66,7 @@ class CategoryController extends Controller
          */
         $category = new Category();
         $category->name = $request->name;
+        $category->sort_order = $request->filled('sort_order') ? (int) $request->sort_order : null;
         $category->save();
 
         /**

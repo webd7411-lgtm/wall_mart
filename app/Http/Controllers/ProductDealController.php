@@ -12,11 +12,13 @@ class ProductDealController extends Controller
     public function index()
     {
         $branchId = BranchHelper::getActiveBranchId();
-        $deals = ProductDeal::with('items.product')
+        $deals = ProductDeal::with(['items.product', 'items.variant'])
             ->where('branch_id', $branchId)
             ->orderByDesc('id')
             ->get();
-        $products = Product::orderBy('item_name')->get(['id', 'item_name', 'item_code', 'sale_price_per_piece', 'sale_price_per_box']);
+        $products = Product::with('activeVariants')
+            ->orderBy('item_name')
+            ->get(['id', 'item_name', 'item_code', 'sale_price_per_piece', 'sale_price_per_box']);
 
         return view('admin_panel.product.deals.index', compact('deals', 'products'));
     }
@@ -24,8 +26,10 @@ class ProductDealController extends Controller
     public function edit($id)
     {
         $branchId = BranchHelper::getActiveBranchId();
-        $deal = ProductDeal::with('items.product')->where('branch_id', $branchId)->findOrFail($id);
-        $products = Product::orderBy('item_name')->get(['id', 'item_name', 'item_code', 'sale_price_per_piece', 'sale_price_per_box']);
+        $deal = ProductDeal::with(['items.product', 'items.variant'])->where('branch_id', $branchId)->findOrFail($id);
+        $products = Product::with('activeVariants')
+            ->orderBy('item_name')
+            ->get(['id', 'item_name', 'item_code', 'sale_price_per_piece', 'sale_price_per_box']);
 
         return view('admin_panel.product.deals.edit', compact('deal', 'products'));
     }
@@ -116,7 +120,7 @@ class ProductDealController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'is_active' => 'nullable|boolean',
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_id' => 'required|string|max:64',
             'items.*.quantity' => 'nullable|numeric|min:0.01',
         ], [
             'items.required' => 'Add at least one product to the deal.',
@@ -128,18 +132,28 @@ class ProductDealController extends Controller
     {
         $merged = [];
         foreach ($items as $item) {
-            $productId = (int) $item['product_id'];
+            $parsed = \App\Models\ProductVariant::parseSelection($item['product_id'] ?? '');
+            $productId = $parsed['product_id'];
+            $variantId = $parsed['variant_id'];
+            if ($productId <= 0) {
+                continue;
+            }
             $qty = (float) ($item['quantity'] ?? 1);
             if ($qty <= 0) {
                 $qty = 1;
             }
-            $merged[$productId] = ($merged[$productId] ?? 0) + $qty;
+            $key = \App\Models\ProductVariant::encodeSelection($productId, $variantId);
+            if (! isset($merged[$key])) {
+                $merged[$key] = ['product_id' => $productId, 'variant_id' => $variantId, 'quantity' => 0.0];
+            }
+            $merged[$key]['quantity'] += $qty;
         }
 
-        foreach ($merged as $productId => $qty) {
+        foreach ($merged as $entry) {
             $deal->items()->create([
-                'product_id' => $productId,
-                'quantity' => $qty,
+                'product_id' => $entry['product_id'],
+                'variant_id' => $entry['variant_id'],
+                'quantity' => $entry['quantity'],
             ]);
         }
     }
