@@ -22,8 +22,12 @@ class RestaurantTillController extends Controller
             ->where(function ($q) {
                 $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
             })
-            ->where('created_at', '>=', $shift->opened_at)
-            ->sum('cash');
+            ->where(function ($q) {
+                $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
+            })
+            ->where('updated_at', '>=', $shift->opened_at)
+            ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(cash, 0) - COALESCE(`change`, 0))), 0) as net_cash')
+            ->value('net_cash');
 
         $cashPayouts = (float) \Illuminate\Support\Facades\DB::table('pay_outs')
             ->where('branch_id', $branchId)
@@ -33,6 +37,7 @@ class RestaurantTillController extends Controller
 
         $cashRefunds = (float) \Illuminate\Support\Facades\DB::table('sale_returns')
             ->where('branch_id', $branchId)
+            ->whereIn('status', ['approved', 'posted', 'completed'])
             ->where('created_at', '>=', $shift->opened_at)
             ->sum('paid');
 

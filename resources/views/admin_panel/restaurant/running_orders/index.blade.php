@@ -615,6 +615,10 @@
                         <label class="form-label small fw-bold text-muted">Extra Discount (if any)</label>
                         <input type="number" step="any" min="0" class="form-control" id="csDiscount" placeholder="0.00" oninput="calculateCsChange()">
                     </div>
+                    <div class="mb-2 d-none" id="csDiscountPwdWrap">
+                        <label class="form-label small fw-bold text-danger"><i class="fas fa-lock me-1"></i>Admin Password (for Discount)</label>
+                        <input type="password" class="form-control form-control-sm" id="csDiscountPassword" placeholder="Enter admin password if discount is locked" autocomplete="off">
+                    </div>
                 </div>
                 <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
@@ -843,6 +847,8 @@
         $('#csTotalPayable').text('Rs. ' + currentPayable.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
         $('#csCashReceived').val(currentPayable);
         $('#csDiscount').val('');
+        $('#csDiscountPassword').val('');
+        $('#csDiscountPwdWrap').addClass('d-none');
         $('#csChangeReturn').val('0.00');
         $('#completeSettleModal').modal('show');
         setTimeout(() => {
@@ -852,6 +858,7 @@
 
     function calculateCsChange() {
         let disc = parseFloat($('#csDiscount').val()) || 0;
+        $('#csDiscountPwdWrap').toggleClass('d-none', disc <= 0);
         let adjustedPayable = Math.max(0, currentPayable - disc);
         $('#csTotalPayable').text('Rs. ' + adjustedPayable.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
 
@@ -866,6 +873,7 @@
         let accountId = $('#csAccountSelect').val();
         let cashReceived = parseFloat($('#csCashReceived').val()) || 0;
         let discount = parseFloat($('#csDiscount').val()) || 0;
+        let discountPassword = $('#csDiscountPassword').val() || '';
 
         if (!accountId) {
             Swal.fire('Select Account', 'Please choose receiving payment account.', 'warning');
@@ -878,7 +886,8 @@
             _token: '{{ csrf_token() }}',
             account_id: accountId,
             cash_received: cashReceived,
-            discount: discount
+            discount: discount,
+            discount_password: discountPassword
         }, function(res) {
             $('#completeSettleModal').modal('hide');
             $('#btnSubmitCs').prop('disabled', false).html('<i class="fas fa-check-double me-1"></i> Confirm & Print Receipt');

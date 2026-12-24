@@ -258,6 +258,11 @@
 
         <div class="kot-header">
             <div class="restaurant-title">{{ $branchName }}</div>
+            @if(($kotMode ?? 'normal') === 'addon')
+                <div style="background:#000; color:#fff; font-weight:800; font-size:11px; padding:3px 6px; margin-top:4px; letter-spacing:0.5px;">*** ADD-ON KOT (NEW ITEMS ONLY) ***</div>
+            @elseif(($kotMode ?? 'normal') === 'reprint')
+                <div style="border:1.5px dashed #000; font-weight:800; font-size:11px; padding:2px 6px; margin-top:4px;">*** DUPLICATE / REPRINT KOT ***</div>
+            @endif
             <div class="kot-badge">KOT - {{ $deptName }}</div>
         </div>
 
@@ -323,10 +328,9 @@
                                 $decoded = base64_decode($item->color, true);
                                 $vData = $decoded !== false ? json_decode($decoded, true) : json_decode($item->color, true);
                                 if (is_array($vData)) {
-                                    if (!empty($vData['name'])) {
-                                        $displayName = $vData['name'];
-                                    } elseif (!empty($vData['size']) && $vData['size'] !== '-') {
-                                        $displayName .= ' (' . $vData['size'] . ')';
+                                    $vLabel = trim((string) ($vData['size'] ?? $vData['name'] ?? ''));
+                                    if ($vLabel !== '' && $vLabel !== '-' && stripos($displayName, $vLabel) === false) {
+                                        $displayName .= ' — ' . $vLabel;
                                     }
                                 }
                             }

@@ -241,7 +241,7 @@ class RestaurantController extends Controller
             ->where(function ($q) {
                 $q->whereNull('end_date')->orWhereDate('end_date', '>=', today());
             })
-            ->with(['items.product'])
+            ->with(['items.product', 'items.variant'])
             ->orderBy('name')
             ->get()
             ->map(function ($deal) {
@@ -252,11 +252,15 @@ class RestaurantController extends Controller
                     if (! $p) {
                         continue;
                     }
-                    $regularUnit = (float) ($p->sale_price_per_piece > 0 ? $p->sale_price_per_piece : ($p->wholesale_price ?? 0));
+                    $v = $it->variant;
+                    $regularUnit = ($v && (float) $v->sale_price > 0)
+                        ? (float) $v->sale_price
+                        : (float) ($p->sale_price_per_piece > 0 ? $p->sale_price_per_piece : ($p->wholesale_price ?? 0));
                     $qty = max(1, (int) $it->quantity);
                     $origTotal += $regularUnit * $qty;
                     $rows[] = [
                         'product' => $p,
+                        'variant' => $v,
                         'qty' => $qty,
                         'regular_unit' => $regularUnit,
                         'regular_line' => $regularUnit * $qty,
@@ -293,9 +297,11 @@ class RestaurantController extends Controller
                     'original_total' => round($origTotal, 2),
                     'savings' => round(max(0, $origTotal - $dealPrice), 2),
                     'items' => array_map(function ($r) {
+                        $itemName = $r['product']->item_name . (! empty($r['variant']) ? ' — ' . $r['variant']->name : '');
                         return [
                             'product_id' => $r['product']->id,
-                            'name' => $r['product']->item_name,
+                            'variant_id' => ! empty($r['variant']) ? $r['variant']->id : null,
+                            'name' => $itemName,
                             'image' => $r['product']->image ? asset('uploads/products/' . $r['product']->image) : null,
                             'qty' => $r['qty'],
                             'price' => $r['unit_price'],
@@ -669,25 +675,84 @@ class RestaurantController extends Controller
 
         DB::beginTransaction();
         try {
-            // Apply optional extra discount
+            // Apply optional extra discount (enforce POS discount lock + cap to bill amount)
             $discount = (float)($sale->total_extradiscount ?? 0);
-            if ($request->filled('discount') && (float)$request->discount > 0) {
-                $discount = (float)$request->discount;
+            if ($request->filled('discount') && (float)$request->discount > 0 && abs((float)$request->discount - $discount) > 0.001) {
+                $activeBranchId = $sale->branch_id ?? BranchHelper::getActiveBranchId();
+                $posDiscountLocked = (bool) \App\Models\SystemSetting::get('restaurant_pos_discount_locked', true, $activeBranchId);
+                $user = auth()->user();
+                $canBypassLock = $user && ($user->email === 'admin@admin.com' || (method_exists($user, 'hasRole') && $user->hasRole(['Super Admin', 'Admin'])));
+
+                if ($posDiscountLocked && ! $canBypassLock) {
+                    $pwd = (string) $request->input('discount_password', '');
+                    if ($pwd === '') {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Discount is locked. Admin password is required.',
+                        ], 403);
+                    }
+                    $admins = \App\Models\User::where('email', 'admin@admin.com')
+                        ->orWhereHas('roles', fn ($q) => $q->whereIn('name', ['Super Admin', 'Admin']))
+                        ->get();
+                    $verified = false;
+                    foreach ($admins as $adm) {
+                        if (\Illuminate\Support\Facades\Hash::check($pwd, $adm->password)) {
+                            $verified = true;
+                            break;
+                        }
+                    }
+                    if (! $verified) {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Invalid admin password for discount.',
+                        ], 403);
+                    }
+                }
+
+                $discount = min((float)$request->discount, max(0, (float)$sale->total_bill_amount));
                 $sale->total_extradiscount = $discount;
             }
-            if ((int) ($sale->is_complementary ?? 0) === 1) {
+
+            $isComplementary = (int) ($sale->is_complementary ?? 0) === 1;
+            if ($isComplementary) {
                 $sale->total_net = 0;
             } else {
                 $sale->total_net = max(0, (float)$sale->total_bill_amount - $discount + (float)($sale->delivery_charges ?? 0) + (float)($sale->service_charge ?? 0));
             }
 
-            $totalNet = (float)($sale->total_net ?: $sale->total_bill_amount);
-            $cashReceived = $request->filled('cash_received') ? (float)$request->cash_received : $totalNet;
+            $totalNet = $isComplementary ? 0.0 : (float) $sale->total_net;
+            $cashReceived = $isComplementary ? 0.0 : ($request->filled('cash_received') ? (float)$request->cash_received : $totalNet);
             $payAmount = min($cashReceived, $totalNet);
             $change = max(0, $cashReceived - $totalNet);
 
-            $sale->cash = $payAmount;
-            $sale->change = $change;
+            // Detect whether selected payment account is Card/Bank/Online or Cash
+            $isNonCash = false;
+            $accountId = $request->account_id;
+            if ($request->filled('payment_method') && strtolower((string)$request->payment_method) !== 'cash') {
+                $isNonCash = true;
+            } elseif ($accountId) {
+                $acc = \App\Models\Account::with('head')->find($accountId);
+                $accLabel = strtolower(($acc->title ?? '') . ' ' . ($acc->head->name ?? ''));
+                if ($accLabel !== '' && ! str_contains($accLabel, 'cash')) {
+                    $isNonCash = true;
+                }
+            }
+
+            if ($isComplementary || $totalNet <= 0) {
+                $sale->cash = 0;
+                $sale->card = 0;
+                $sale->change = 0;
+            } elseif ($isNonCash) {
+                $sale->cash = 0;
+                $sale->card = $payAmount;
+                $sale->change = 0;
+            } else {
+                $sale->cash = $cashReceived;
+                $sale->card = 0;
+                $sale->change = $change;
+            }
             $sale->sale_status = 'posted';
             $sale->order_status = 'completed';
             $sale->is_booking = 0;
@@ -728,12 +793,8 @@ class RestaurantController extends Controller
                 }
             }
 
-            // Deduct stock from warehouse
-            try {
-                app(\App\Http\Controllers\SaleController::class)->handleStockImpact($sale, 'out');
-            } catch (\Exception $e) {
-                \Log::warning('Stock impact error on complete: ' . $e->getMessage());
-            }
+            // Deduct stock. If stock deduction fails, abort the whole completion (outer catch rolls back).
+            app(\App\Http\Controllers\SaleController::class)->handleStockImpact($sale, 'out');
 
             // Ledger updates
             try {
@@ -742,7 +803,7 @@ class RestaurantController extends Controller
 
                 $balanceService = app(\App\Services\BalanceService::class);
                 $cust = $sale->customer_relation ?? \App\Models\Customer::find($sale->customer_id);
-                if ($cust) {
+                if ($cust && $totalNet > 0) {
                     $balanceService->createSaleVoucher(
                         $cust,
                         $totalNet,
@@ -1028,6 +1089,9 @@ class RestaurantController extends Controller
         $completedSales = Sale::whereBetween('created_at', [$window['start'], $window['end']])
             ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
             ->where('sale_status', 'posted')
+            ->where(function ($q) {
+                $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
+            })
             ->get(['id', 'total_net', 'cash', 'card', 'change']);
 
         $totalSalesAmount = (float) $completedSales->sum('total_net');
@@ -1042,6 +1106,7 @@ class RestaurantController extends Controller
         $returnsCount = 0;
         if (\Illuminate\Support\Facades\Schema::hasTable('sale_returns')) {
             $srQuery = DB::table('sale_returns')
+                ->whereIn('status', ['approved', 'posted', 'completed'])
                 ->whereBetween('created_at', [$window['start'], $window['end']]);
             if ($branchId && in_array('branch_id', \Illuminate\Support\Facades\Schema::getColumnListing('sale_returns'))) {
                 $srQuery->where('branch_id', $branchId);

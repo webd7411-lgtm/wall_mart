@@ -180,8 +180,38 @@
     </div>
 
     <div class="rprod-card">
+        @php $curTab = $activeTab ?? 'menu'; @endphp
+        <div class="px-3 pt-3 pb-2 border-bottom bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <ul class="nav nav-pills gap-2" style="margin:0;">
+                <li class="nav-item">
+                    <a class="nav-link py-1 px-3 fw-semibold {{ $curTab === 'menu' ? 'active' : 'text-dark bg-light border' }}"
+                        style="border-radius:10px; font-size:0.84rem;"
+                        href="{{ route('product', ['tab' => 'menu']) }}">
+                        <i class="fas fa-utensils me-1"></i> Menu Items
+                        <span class="badge {{ $curTab === 'menu' ? 'bg-white text-primary' : 'bg-secondary text-white' }} ms-1">{{ $menuItemsCount }}</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link py-1 px-3 fw-semibold {{ $curTab === 'raw' ? 'active' : 'text-dark bg-light border' }}"
+                        style="border-radius:10px; font-size:0.84rem; {{ $curTab === 'raw' ? 'background:#059669; border-color:#059669;' : '' }}"
+                        href="{{ route('product', ['tab' => 'raw']) }}">
+                        <i class="fas fa-seedling me-1"></i> Raw Materials
+                        <span class="badge {{ $curTab === 'raw' ? 'bg-white text-success' : 'bg-secondary text-white' }} ms-1">{{ $rawMaterialsCount }}</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link py-1 px-3 fw-semibold {{ $curTab === 'all' ? 'active' : 'text-dark bg-light border' }}"
+                        style="border-radius:10px; font-size:0.84rem;"
+                        href="{{ route('product', ['tab' => 'all']) }}">
+                        <i class="fas fa-boxes me-1"></i> All
+                        <span class="badge {{ $curTab === 'all' ? 'bg-white text-primary' : 'bg-secondary text-white' }} ms-1">{{ $totalProducts }}</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
         <div class="rprod-filter">
             <form method="GET" action="{{ route('product') }}">
+                <input type="hidden" name="tab" value="{{ $curTab }}">
                 <div class="rprod-filter-grid">
                     <div>
                         <label class="rprod-flabel">Search</label>
@@ -230,7 +260,7 @@
                         <button type="submit" class="btn btn-primary btn-sm" style="border-radius:9px; font-weight:600; padding:8px 12px;">
                             <i class="fas fa-search"></i>
                         </button>
-                        <a href="{{ route('product') }}" class="btn btn-outline-secondary btn-sm" style="border-radius:9px; font-weight:600; padding:8px 12px;">
+                        <a href="{{ route('product', ['tab' => $curTab]) }}" class="btn btn-outline-secondary btn-sm" style="border-radius:9px; font-weight:600; padding:8px 12px;">
                             Clear
                         </a>
                     </div>

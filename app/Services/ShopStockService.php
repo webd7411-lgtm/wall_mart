@@ -247,7 +247,13 @@ class ShopStockService
 
             $stock->quantity = $newStock;
             if ($movementType === 'in' && $expiryDate) {
-                $stock->expiry_date = $expiryDate;
+                // Keep the nearest expiry date on the stock row while any stock is present.
+                // When stock is exhausted (<= 0) the next batch becomes the current batch.
+                // Per-batch expiry history is stored in stock_movements.expiry_date.
+                $existingExpiry = $stock->expiry_date ? $stock->expiry_date->format('Y-m-d') : null;
+                if ($current <= 0.0001 || empty($existingExpiry) || $expiryDate < $existingExpiry) {
+                    $stock->expiry_date = $expiryDate;
+                }
             }
             $stock->save();
 

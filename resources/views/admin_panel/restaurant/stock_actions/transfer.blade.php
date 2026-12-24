@@ -10,6 +10,7 @@
     <div class="row g-3">
         <div class="col-lg-4"><div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">New Transfer</div><div class="card-body">
 @php $unitConv = $unitService ?? app(\App\Services\UnitConversionService::class); @endphp
+@if($branches->count() > 0)
             <form method="POST" action="{{ route('restaurant.stock_transfers.store') }}">@csrf
                 <div class="mb-2"><label class="form-label small fw-bold">Product *</label>
                     <select name="product_id" id="transferProduct" class="form-select form-select-sm" required>
@@ -48,6 +49,9 @@
                 <div class="mb-3"><label class="form-label small fw-bold">Remarks</label><input name="remarks" class="form-control form-control-sm"></div>
                 <button class="btn btn-sm btn-info w-100 text-white">Transfer Stock</button>
             </form>
+@else
+            <div class="text-muted small py-3 text-center">No other shop is available for stock transfer in restaurant mode.</div>
+@endif
         </div></div></div>
         <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
             <table class="table table-sm table-hover mb-0"><thead class="table-light"><tr><th>Date</th><th>Product</th><th>From</th><th>To</th><th class="text-end">Qty</th><th>Remarks</th></tr></thead><tbody>

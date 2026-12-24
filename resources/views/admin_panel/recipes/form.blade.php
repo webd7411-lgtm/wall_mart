@@ -90,16 +90,19 @@
     .rcf-rows { display: flex; flex-direction: column; gap: 10px; }
     .rc-row {
         display: grid;
-        grid-template-columns: minmax(0, 2fr) minmax(100px, 0.8fr) minmax(95px, 0.75fr) minmax(72px, 0.55fr) 42px;
-        gap: 10px;
+        grid-template-columns: minmax(0, 1.7fr) minmax(130px, 1.1fr) minmax(82px, 0.7fr) minmax(82px, 0.65fr) minmax(76px, 0.6fr) 40px;
+        gap: 8px;
         align-items: start;
-        padding: 12px;
+        padding: 10px;
         border: 1px solid #e2e8f0;
         border-radius: 12px;
         background: #f8fafc;
     }
-    @media (max-width: 768px) {
-        .rc-row { grid-template-columns: 1fr 1fr; }
+    .rc-row.has-variants {
+        grid-template-columns: minmax(0, 1.5fr) minmax(105px, 0.9fr) minmax(125px, 1fr) minmax(76px, 0.65fr) minmax(76px, 0.6fr) minmax(72px, 0.55fr) 38px;
+    }
+    @media (max-width: 992px) {
+        .rc-row, .rc-row.has-variants { grid-template-columns: 1fr 1fr; }
         .rc-material { grid-column: 1 / -1; }
     }
     .rc-label {
@@ -229,12 +232,12 @@
             <div class="rcf-card-body">
                 <form method="GET" action="{{ route('recipes.create') }}" class="d-flex flex-column flex-md-row gap-2 align-items-md-end">
                     <div style="flex:1;">
-                        <label class="rcf-label" for="select_recipe_product">Recipe-Based Menu Item</label>
+                        <label class="rcf-label" for="select_recipe_product">Menu Item (Recipe / Packaging)</label>
                         <select name="product_id" id="select_recipe_product" class="rcf-input" required>
                             <option value="">Select menu item...</option>
                             @foreach ($recipeProducts as $rp)
                                 <option value="{{ $rp->id }}" {{ $selectedProduct && $selectedProduct->id == $rp->id ? 'selected' : '' }}>
-                                    {{ $rp->item_name }}{{ $rp->department ? ' - ' . $rp->department->name : '' }}{{ $rp->recipe ? ' (Recipe exists)' : '' }}
+                                    {{ $rp->item_name }}{{ $rp->department ? ' - ' . $rp->department->name : '' }} [{{ $rp->product_type === \App\Models\Product::TYPE_MENU_RECIPE ? 'Recipe' : 'Direct' }}]{{ $rp->recipe ? ' (Assigned)' : '' }}
                                 </option>
                             @endforeach
                         </select>

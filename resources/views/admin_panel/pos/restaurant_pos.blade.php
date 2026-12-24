@@ -2574,7 +2574,7 @@
                         <div class="row g-1 mb-1 align-items-center">
                             <div class="col-7">
                                 <select class="form-select form-select-sm" id="posRiderSelect" style="font-size: 0.75rem; height: 28px; padding: 2px 22px 2px 8px; border: 1.5px solid #94a3b8 !important; border-radius: 4px; background-color: #ffffff; color: #1e293b; font-weight: 500; cursor: pointer;" onchange="onRiderSelectChange()">
-                                    <option value="">Choose Rider (Optional)</option>
+                                    <option value="">Choose Rider *</option>
                                     @foreach($riders as $rd)
                                         <option value="{{ $rd->id }}" data-name="{{ $rd->name }}" data-phone="{{ $rd->phone }}">
                                             {{ $rd->name }} ({{ ucfirst(str_replace('_', ' ', $rd->duty_status)) }})
@@ -4400,6 +4400,10 @@
                     .text(fname ? (fextra > 0 ? `${fname} (+Rs. ${fextra.toLocaleString()})` : fname) : 'No Flavour Selected')
                     .toggleClass('bg-secondary', !fname)
                     .toggleClass('bg-success', !!fname);
+                $('#variantsModalList .modal-variant-price').each(function() {
+                    let baseP = parseFloat($(this).data('base-price')) || 0;
+                    $(this).text('Rs. ' + (baseP + fextra).toLocaleString());
+                });
             });
         }
 
@@ -4421,9 +4425,9 @@
                         ${hotkey ? `<span class="badge bg-dark me-2" style="font-family:monospace; font-size:11px;">[${hotkey}]</span>` : ''}
                         ${desc}
                     </td>
-                    <td class="text-end fw-bold text-success">Rs. ${price.toLocaleString()}</td>
+                    <td class="text-end fw-bold text-success modal-variant-price" data-base-price="${price}">Rs. ${price.toLocaleString()}</td>
                     <td class="text-center">
-                        <div class="d-flex align-items-center justify-content-center mx-auto" style="width: 100px; gap: 4px;" onclick="event.stopPropagation();">
+                        <div class="d-flex align-items-center justify-content-center mx-auto" style="width: 100px; gap: 4px;">
                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 fw-bold modal-qty-minus" style="line-height:1.2;">&minus;</button>
                             <input type="number" class="form-control form-control-sm text-center fw-bold modal-qty-val" value="${currentModalQty}" min="1" style="width: 44px; padding: 2px 4px;">
                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 fw-bold modal-qty-plus" style="line-height:1.2;">&plus;</button>
@@ -5391,7 +5395,23 @@
             return;
         }
 
-        // Validation for Delivery Mode: ONLY Phone number is mandatory; Name and Address are optional
+        // Dine-In: Waiter is mandatory (no sale and no KOT without waiter)
+        if (currentOrderMode === 'dine_in') {
+            let wId = $('#posWaiterSelect').val();
+            if (!wId) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Waiter Select Karein!',
+                    text: 'Dine-In order ke lie Waiter select karna lazmi he. Waiter ke bagair sale aur KOT nahi niklegi.',
+                    confirmButtonText: 'Theek He',
+                    confirmButtonColor: '#2563eb'
+                });
+                $('#posWaiterSelect').focus();
+                return;
+            }
+        }
+
+        // Validation for Delivery Mode: Phone and Rider are mandatory; Name and Address are optional
         if (currentOrderMode === 'delivery' || actionType === 'delivery_dispatch') {
             let dPhone = ($('#posCustomerPhone').val() || '').trim();
 
@@ -5407,20 +5427,18 @@
                 return;
             }
 
-            // Rider selection mandatory for Dispatch
-            if (actionType === 'delivery_dispatch') {
-                let rId = $('#posRiderSelect').val();
-                if (!rId) {
-                    Swal.fire({
-                        icon: 'warning',
-                        title: 'Rider Select Karein!',
-                        text: 'Delivery dispatch karne ke lie Rider select karna lazmi he. Meharbani farma kar Rider select karein.',
-                        confirmButtonText: 'Theek He',
-                        confirmButtonColor: '#2563eb'
-                    });
-                    $('#posRiderSelect').focus();
-                    return;
-                }
+            // Rider selection mandatory for every delivery action (sale and KOT)
+            let rId = $('#posRiderSelect').val();
+            if (!rId || rId === '__add_new__') {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Rider Select Karein!',
+                    text: 'Delivery order ke lie Rider select karna lazmi he. Rider ke bagair sale aur KOT nahi niklegi.',
+                    confirmButtonText: 'Theek He',
+                    confirmButtonColor: '#2563eb'
+                });
+                $('#posRiderSelect').focus();
+                return;
             }
         }
 

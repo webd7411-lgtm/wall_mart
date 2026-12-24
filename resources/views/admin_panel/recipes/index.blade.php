@@ -234,6 +234,12 @@
                                                 {{ optional($item->rawMaterial)->item_name ?? 'Deleted Material' }}
                                                 {{ number_format((float) $item->quantity, 3) }}
                                                 {{ optional($item->rawMaterial)->unit_label ?? '' }}
+                                                @if ($item->variant)
+                                                    <span class="badge bg-info text-dark ms-1" style="font-size:0.65rem;">{{ $item->variant->name }}</span>
+                                                @endif
+                                                @if ($item->order_types && $item->order_types !== \App\Models\RecipeItem::ORDER_TYPE_ALL)
+                                                    <span class="badge bg-warning text-dark ms-1" style="font-size:0.65rem;">{{ $item->orderTypeLabel() }}</span>
+                                                @endif
                                             </span>
                                         @endforeach
                                     </div>

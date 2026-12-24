@@ -167,7 +167,7 @@ class EnforceRestaurantBranchRestriction
         'report.product_sale_customer_wise',
         'report.product_sale_customer_wise.*',
 
-        // Restaurant Inventory Reports (shop stock based) & Warehouse Management
+        // Restaurant Inventory Reports (shop stock based) only
         'reports.onhand',
         'report.item_stock',
         'report.item_stock.*',
@@ -177,13 +177,6 @@ class EnforceRestaurantBranchRestriction
         'unit.*',
         'store.Unit',
         'delete.Unit',
-        'warehouse.*',
-        'warehouses.*',
-        'warehouse_stocks.*',
-        'warehouse_stock.*',
-        'get.products.by.warehouse',
-        'stock_transfers.*',
-        'stock_adjustments.*',
 
         // Suppliers / Vendors & Vendor Ledger
         'vendors.*',
@@ -280,15 +273,6 @@ class EnforceRestaurantBranchRestriction
         'stock-movements',
         'unit',
         'units',
-        'warehouse',
-        'warehouses',
-        'warehouse_stocks',
-        'warehouse-stock',
-        'warehouse-stock-quantity',
-        'get-products-by-warehouse',
-        'stock_transfers',
-        'stock-adjustments',
-        'stock_adjustments',
         'purchase',
         'purchase-pos',
         'add/purchase',

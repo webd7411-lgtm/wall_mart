@@ -22,7 +22,56 @@ class PurchaseController extends Controller
 {
     /** Keep stocks table in sync for a (branch,warehouse,product) */
     /** Keep warehouse_stocks (or shop_stocks for restaurant) in sync */
-    private function upsertStocks(int $productId, float $qtyPiecesDelta, int $branchId, int $warehouseId, ?int $supplierId = null, ?string $billNo = null, ?int $refId = null): void
+    /**
+     * Resolve the product variant id from a purchase item color value
+     * (JSON or base64 JSON: {variant_id} or {size/name}).
+     */
+    private function resolveVariantIdFromColor(int $productId, ?string $rawColor): ?int
+    {
+        if (empty($rawColor)) {
+            return null;
+        }
+
+        $data = json_decode($rawColor, true);
+        if (! is_array($data)) {
+            $decoded = base64_decode($rawColor, true);
+            $data = $decoded !== false ? json_decode($decoded, true) : null;
+        }
+        if (! is_array($data)) {
+            return null;
+        }
+
+        if (! empty($data['variant_id'])) {
+            return (int) $data['variant_id'];
+        }
+
+        $names = [];
+        foreach (['size', 'name'] as $key) {
+            if (! empty($data[$key]) && $data[$key] !== '-') {
+                $names[] = strtolower(trim((string) $data[$key]));
+            }
+        }
+        if (empty($names)) {
+            return null;
+        }
+
+        $variants = \App\Models\ProductVariant::where('product_id', $productId)
+            ->where('is_active', true)
+            ->get(['id', 'name']);
+
+        foreach ($variants as $variant) {
+            $vName = strtolower(trim((string) $variant->name));
+            foreach ($names as $candidate) {
+                if ($vName === $candidate || str_ends_with($vName, ' ' . $candidate)) {
+                    return (int) $variant->id;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function upsertStocks(int $productId, float $qtyPiecesDelta, int $branchId, int $warehouseId, ?int $supplierId = null, ?string $billNo = null, ?int $refId = null, ?int $variantId = null): void
     {
         if (\App\Helpers\BranchHelper::isRestaurantBranch()) {
             if (abs($qtyPiecesDelta) < 0.0001) {
@@ -39,7 +88,9 @@ class PurchaseController extends Controller
                     $refId,
                     'Purchase Stock In',
                     $supplierId,
-                    $billNo
+                    $billNo,
+                    null,
+                    $variantId
                 );
             } else {
                 $shopStock->deductStock(
@@ -51,7 +102,9 @@ class PurchaseController extends Controller
                     'Purchase Rollback / Edit / Delete',
                     true,
                     $supplierId,
-                    $billNo
+                    $billNo,
+                    null,
+                    $variantId
                 );
             }
 
@@ -597,7 +650,8 @@ class PurchaseController extends Controller
                     $warehouseId,
                     $purchase->vendor_id,
                     $purchase->invoice_no,
-                    $purchase->id
+                    $purchase->id,
+                    $this->resolveVariantIdFromColor((int) $item->product_id, $item->color)
                 );
             }
 
@@ -1365,8 +1419,11 @@ class PurchaseController extends Controller
                 : (int) ($validated['branch_id'] ?? $purchase->branch_id ?? 1);
             $warehouseId = (int) ($validated['warehouse_id'] ?? $purchase->warehouse_id);
 
-            // Map old totals per product for Stock Delta Logic
-            $oldMap = $purchase->items->groupBy('product_id')->map(fn ($g) => (float) $g->sum('qty'));
+            // Map old totals per product + variant for Stock Delta Logic
+            $oldMap = $purchase->items->groupBy(function ($it) {
+                $v = $this->resolveVariantIdFromColor((int) $it->product_id, $it->color);
+                return $it->product_id . ':' . ($v ?? '');
+            })->map(fn ($g) => (float) $g->sum('qty'));
 
             // Delete old items
             $purchase->items()->delete();
@@ -1419,6 +1476,9 @@ class PurchaseController extends Controller
                 $lineTotal = $grossTotal - $discAmount;
                 // ------------------------------------------
 
+                $itemColor = $request->color[$i] ?? null;
+                $variantId = $this->resolveVariantIdFromColor($pid, $itemColor);
+
                 PurchaseItem::create([
                     'purchase_id' => $purchase->id,
                     'product_id' => $pid,
@@ -1427,7 +1487,7 @@ class PurchaseController extends Controller
                     'item_discount' => $discAmount, // Store calculated amount
                     'qty' => $qty,
                     'line_total' => $lineTotal,
-                    'color' => $request->color[$i] ?? null,
+                    'color' => $itemColor,
 
                     // Snapshots
                     'size_mode' => $sizeModes[$i] ?? null,
@@ -1440,7 +1500,8 @@ class PurchaseController extends Controller
                 ]);
 
                 $subtotal += $lineTotal;
-                $newMap[$pid] = ($newMap[$pid] ?? 0) + $qty;
+                $newKey = $pid . ':' . ($variantId ?? '');
+                $newMap[$newKey] = ($newMap[$newKey] ?? 0) + $qty;
             }
 
             // header update
@@ -1483,9 +1544,12 @@ class PurchaseController extends Controller
                 $movs = [];
                 $now = now();
                 $all = $oldMap->keys()->merge($newMap->keys())->unique();
-                foreach ($all as $pid) {
-                    $oldQ = (float) ($oldMap[$pid] ?? 0);
-                    $newQ = (float) ($newMap[$pid] ?? 0);
+                foreach ($all as $mapKey) {
+                    $parts = explode(':', (string) $mapKey, 2);
+                    $pid = (int) $parts[0];
+                    $varId = isset($parts[1]) && $parts[1] !== '' ? (int) $parts[1] : null;
+                    $oldQ = (float) ($oldMap[$mapKey] ?? 0);
+                    $newQ = (float) ($newMap[$mapKey] ?? 0);
                     $delta = $newQ - $oldQ;
                     if ($delta == 0) {
                         continue;
@@ -1514,7 +1578,8 @@ class PurchaseController extends Controller
                         $warehouseId,
                         $purchase->vendor_id,
                         $purchase->invoice_no,
-                        $purchase->id
+                        $purchase->id,
+                        $varId
                     );
                 }
                 if (! $isRestaurant && ! empty($movs)) {
@@ -1606,7 +1671,8 @@ class PurchaseController extends Controller
                         $warehouseId,
                         $purchase->vendor_id,
                         $purchase->invoice_no,
-                        $purchase->id
+                        $purchase->id,
+                        $this->resolveVariantIdFromColor($pid, $it->color)
                     );
                 }
 

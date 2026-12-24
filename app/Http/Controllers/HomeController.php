@@ -263,7 +263,25 @@ class HomeController extends Controller
 
             // ===== LOW STOCK PRODUCTS =====
             $lowStockProducts = collect();
-            if (!$isRestaurantBranch && Auth::user()->can('products.view')) {
+            if ($isRestaurantBranch && Auth::user()->can('products.view')) {
+                // Restaurant uses shop_stocks: alert when stock is below product alert_quantity.
+                $lowStockProducts = DB::table('shop_stocks')
+                    ->join('products', 'products.id', '=', 'shop_stocks.product_id')
+                    ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_stocks.variant_id')
+                    ->where('shop_stocks.branch_id', $branchId)
+                    ->where('products.is_active', 1)
+                    ->whereNotNull('products.alert_quantity')
+                    ->whereRaw('shop_stocks.quantity < products.alert_quantity')
+                    ->select(
+                        'products.item_name',
+                        'product_variants.name as variant_name',
+                        'shop_stocks.quantity',
+                        'products.alert_quantity'
+                    )
+                    ->orderBy('shop_stocks.quantity')
+                    ->limit(15)
+                    ->get();
+            } elseif (!$isRestaurantBranch && Auth::user()->can('products.view')) {
                 $lowStockProducts = \App\Models\Product::withSum('warehouseStocks', 'total_pieces')
                     ->whereNotNull('alert_carton_quantity')
                     ->where('is_active', 1)
@@ -442,6 +460,16 @@ class HomeController extends Controller
                     ->join('products', 'products.id', '=', 'warehouse_stocks.product_id')
                     ->when($branchId, fn($q) => $q->where('products.branch_id', $branchId))
                     ->selectRaw('COALESCE(SUM(warehouse_stocks.total_pieces * (CASE WHEN products.size_mode = "by_size" THEN COALESCE(products.pieces_per_m2, 0) * COALESCE(products.purchase_price_per_m2, 0) ELSE COALESCE(products.purchase_price_per_piece, 0) END)), 0) as total')
+                    ->value('total') ?? 0;
+            }
+
+            if ($isRestaurantBranch) {
+                // Restaurant stock value from shop_stocks. Variant purchase price wins over product price.
+                $totalStockValue = DB::table('shop_stocks')
+                    ->join('products', 'products.id', '=', 'shop_stocks.product_id')
+                    ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_stocks.variant_id')
+                    ->where('shop_stocks.branch_id', $branchId)
+                    ->selectRaw('COALESCE(SUM(GREATEST(shop_stocks.quantity, 0) * (CASE WHEN COALESCE(product_variants.purchase_price, 0) > 0 THEN product_variants.purchase_price ELSE COALESCE(products.purchase_price_per_piece, 0) END)), 0) as total')
                     ->value('total') ?? 0;
             }
 

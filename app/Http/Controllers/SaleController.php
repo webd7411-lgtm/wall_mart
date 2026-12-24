@@ -1255,17 +1255,92 @@ class SaleController extends Controller
             abort(404, 'Order not found');
         }
         $this->checkSaleViewPermission($sale);
-        $items = $this->_getSaleItems($sale);
+        $hadPrevKot = ! empty($sale->kot_printed_at);
+        $rawSaleItems = $sale->items()->with('product')->get();
+        $deltaItems = [];
+        $fullItems = [];
 
-        // Mark items as printed
-        foreach ($sale->items as $item) {
-            $item->kot_printed_qty = $item->qty ?: $item->total_pieces;
+        foreach ($rawSaleItems as $item) {
+            $currentQty = (float) ($item->total_pieces > 0 ? $item->total_pieces : ($item->qty ?: 1));
+            $prevPrinted = (float) ($item->kot_printed_qty ?? 0);
+            $newQty = max(0, round($currentQty - $prevPrinted, 3));
+
+            $dealItems = $item->deal_items;
+            if (is_string($dealItems)) {
+                $dealItems = json_decode($dealItems, true);
+            }
+
+            if (is_array($dealItems) && count($dealItems) > 0) {
+                $dealLabel = $item->product_name ?: 'Deal';
+                $dealNote = trim(($item->item_notes ? $item->item_notes . ' | ' : '') . 'Deal: ' . $dealLabel);
+                $ratio = ($currentQty > 0 && $newQty > 0) ? ($newQty / $currentQty) : 0;
+
+                foreach ($dealItems as $comp) {
+                    $cFullQty = (float) ($comp['qty'] ?? 1);
+                    $cNewQty = $ratio > 0 ? round($cFullQty * $ratio, 3) : 0;
+                    $entry = [
+                        'product_id' => (int) ($comp['product_id'] ?? 0),
+                        'item_name'  => (string) ($comp['name'] ?? 'Item'),
+                        'size_val'   => '',
+                        'qty'        => $cFullQty,
+                        'total_pieces' => $cFullQty,
+                        'item_notes' => $dealNote,
+                    ];
+                    $fullItems[] = $entry;
+                    if ($cNewQty > 0) {
+                        $deltaEntry = $entry;
+                        $deltaEntry['qty'] = $cNewQty;
+                        $deltaEntry['total_pieces'] = $cNewQty;
+                        $deltaItems[] = $deltaEntry;
+                    }
+                }
+            } else {
+                $displayName = trim((string) ($item->product_name ?? ''));
+                if ($displayName === '') {
+                    $displayName = optional($item->product)->item_name ?? 'Item';
+                }
+                $entry = [
+                    'product_id' => $item->product_id,
+                    'item_name'  => $displayName,
+                    'size_val'   => '',
+                    'qty'        => $currentQty,
+                    'total_pieces' => $currentQty,
+                    'item_notes' => $item->item_notes ?? '',
+                ];
+                $fullItems[] = $entry;
+                if ($newQty > 0) {
+                    $deltaEntry = $entry;
+                    $deltaEntry['qty'] = $newQty;
+                    $deltaEntry['total_pieces'] = $newQty;
+                    $deltaItems[] = $deltaEntry;
+                }
+            }
+
+            // Mark item as printed up to current quantity
+            $item->kot_printed_qty = $currentQty;
             $item->save();
         }
+
         $sale->kot_printed_at = now();
         $sale->save();
 
-        return view('admin_panel.sale.kot_thermal', ['sale' => $sale, 'saleItems' => $items]);
+        // On re-print: if newly added items exist, print ONLY the new delta items; otherwise show full duplicate reprint.
+        $kotMode = 'normal';
+        if ($hadPrevKot && count($deltaItems) > 0) {
+            $kotMode = 'addon';
+            $itemsToPrint = $deltaItems;
+        } elseif ($hadPrevKot) {
+            $kotMode = 'reprint';
+            $itemsToPrint = $fullItems;
+        } else {
+            $itemsToPrint = $fullItems;
+        }
+
+        return view('admin_panel.sale.kot_thermal', [
+            'sale' => $sale,
+            'saleItems' => $itemsToPrint,
+            'kotMode' => $kotMode,
+        ]);
     }
 
     public function salereceipt($id)
@@ -1332,6 +1407,30 @@ class SaleController extends Controller
 
     private function processSale(Request $request, Sale $sale)
     {
+        // Dine-In: Waiter is mandatory (no sale and no KOT without waiter)
+        if ($request->input('order_type') === 'dine_in') {
+            $waiterValid = $request->filled('waiter_id') && \App\Models\Waiter::whereKey($request->waiter_id)->exists();
+            if (! $waiterValid) {
+                $msg = 'Dine-In order ke lie Waiter select karna lazmi hai. Waiter ke bagair sale aur KOT nahi nikal sakti.';
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json(['ok' => false, 'success' => false, 'message' => $msg], 422);
+                }
+                return redirect()->back()->withInput()->with('error', $msg);
+            }
+        }
+
+        // Delivery: Rider is mandatory (no sale and no KOT without rider)
+        if ($request->input('order_type') === 'delivery') {
+            $riderValid = $request->filled('rider_id') && \App\Models\Rider::whereKey($request->rider_id)->exists();
+            if (! $riderValid) {
+                $msg = 'Delivery order ke lie Rider select karna lazmi hai. Rider ke bagair delivery ki sale aur KOT nahi nikal sakti.';
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json(['ok' => false, 'success' => false, 'message' => $msg], 422);
+                }
+                return redirect()->back()->withInput()->with('error', $msg);
+            }
+        }
+
         $isWalkin = $request->input('is_walkin') == '1';
 
         $rules = [
@@ -1835,21 +1934,29 @@ class SaleController extends Controller
             // Update Sale Totals
             $sale->total_bill_amount = $total_bill;
             $sale->total_extradiscount = $request->total_extra_cost ?? 0;
-            if ((int) ($sale->is_complementary ?? 0) === 1) {
+            $isComplementary = (int) ($sale->is_complementary ?? 0) === 1;
+            if ($isComplementary) {
                 $sale->total_net = 0;
             } else {
                 $sale->total_net = max(0, ($total_bill + $deliveryCharges + (float) $sale->service_charge) - $sale->total_extradiscount);
             }
             $sale->total_items = $total_items;
-            if ($sale->waiter_id) {
+            if ($sale->waiter_id && ! $isComplementary) {
                 $waiter = \App\Models\Waiter::find($sale->waiter_id);
-                $sale->waiter_commission = $waiter ? round(($total_bill * (float) $waiter->commission_rate) / 100, 2) : 0;
+                $commissionableAmount = max(0, $total_bill - (float) $sale->total_extradiscount);
+                $sale->waiter_commission = $waiter ? round(($commissionableAmount * (float) $waiter->commission_rate) / 100, 2) : 0;
             } else {
                 $sale->waiter_commission = 0;
             }
 
-            $sale->cash = $request->cash ?? 0;
-            $sale->change = max(0, $sale->cash - $sale->total_net);
+            if ($isComplementary) {
+                $sale->cash = 0;
+                $sale->card = 0;
+                $sale->change = 0;
+            } else {
+                $sale->cash = $request->cash ?? 0;
+                $sale->change = max(0, $sale->cash - $sale->total_net);
+            }
 
             $sale->save();
 

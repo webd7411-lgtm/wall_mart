@@ -14,30 +14,44 @@
 
     <div class="bg-white border rounded-3 p-3 mb-3">
         <form method="GET" action="{{ route('restaurant.reports.show', $reportKey) }}" class="row g-2 align-items-end">
-            @php $hasProductFilter = !empty($filterProducts) && count($filterProducts) > 0; @endphp
-            <div class="col-6 {{ $hasProductFilter ? 'col-md-2' : 'col-md-3' }}">
-                <label class="form-label mb-1 small fw-semibold">From Date</label>
-                <input type="date" name="from" value="{{ $from }}" class="form-control form-control-sm">
-            </div>
-            <div class="col-6 {{ $hasProductFilter ? 'col-md-2' : 'col-md-3' }}">
-                <label class="form-label mb-1 small fw-semibold">To Date</label>
-                <input type="date" name="to" value="{{ $to }}" class="form-control form-control-sm">
-            </div>
-            @if($hasProductFilter)
-                <div class="col-12 col-md-3">
-                    <label class="form-label mb-1 small fw-semibold">Product</label>
-                    <select name="product_id" class="form-select form-select-sm">
-                        <option value="">All Products</option>
-                        @foreach($filterProducts as $fp)
-                            <option value="{{ $fp->id }}" {{ (string) ($selectedProductId ?? '') === (string) $fp->id ? 'selected' : '' }}>
-                                {{ $fp->item_code ? $fp->item_code . ' - ' : '' }}{{ $fp->item_name }}
-                            </option>
-                        @endforeach
-                    </select>
+            @if($hasDateFilter)
+                <div class="col-6 col-md-2">
+                    <label class="form-label mb-1 small fw-semibold">From Date</label>
+                    <input type="date" name="from" value="{{ $from }}" class="form-control form-control-sm">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label mb-1 small fw-semibold">To Date</label>
+                    <input type="date" name="to" value="{{ $to }}" class="form-control form-control-sm">
                 </div>
             @endif
-            <div class="col-12 {{ $hasProductFilter ? 'col-md-5' : 'col-md-6' }} d-flex gap-2 flex-wrap">
+            @foreach($filterFields as $field)
+                @php
+                    $isSearch = ($field['key'] ?? '') === 'q';
+                    $fieldValue = (string) ($field['value'] ?? '');
+                @endphp
+                <div class="{{ $isSearch ? 'col-12 col-md-3' : 'col-6 col-md-2' }}">
+                    <label class="form-label mb-1 small fw-semibold">{{ $field['label'] }}</label>
+                    @if(($field['type'] ?? '') === 'select')
+                        <select name="{{ $field['key'] }}" class="form-select form-select-sm">
+                            <option value="">{{ $field['placeholder'] ?? 'All' }}</option>
+                            @foreach(($field['options'] ?? []) as $optValue => $optLabel)
+                                <option value="{{ $optValue }}" {{ $fieldValue === (string) $optValue ? 'selected' : '' }}>{{ $optLabel }}</option>
+                            @endforeach
+                        </select>
+                    @elseif(($field['type'] ?? '') === 'number')
+                        <input type="number" name="{{ $field['key'] }}" value="{{ $fieldValue }}"
+                               min="{{ $field['min'] ?? 1 }}" max="{{ $field['max'] ?? 365 }}"
+                               class="form-control form-control-sm" placeholder="{{ $field['placeholder'] ?? '' }}">
+                    @else
+                        <input type="text" name="{{ $field['key'] }}" value="{{ $fieldValue }}"
+                               class="form-control form-control-sm" placeholder="{{ $field['placeholder'] ?? 'Search...' }}">
+                    @endif
+                </div>
+            @endforeach
+
+            <div class="col-12 col-md d-flex gap-2 flex-wrap">
                 <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter me-1"></i> Apply</button>
+                <a href="{{ route('restaurant.reports.show', $reportKey) }}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-rotate-left me-1"></i> Reset</a>
                 <button type="button" id="rptExportCsv" class="btn btn-sm btn-success"><i class="fas fa-file-csv me-1"></i> Export CSV</button>
                 <button type="button" id="rptPrint" class="btn btn-sm btn-outline-dark"><i class="fas fa-print me-1"></i> Print</button>
             </div>
@@ -77,7 +91,7 @@
                     @empty
                         <tr>
                             <td colspan="{{ count($columns) }}" class="text-center text-muted py-4">
-                                <i class="fas fa-inbox me-1"></i> No records found for the selected period.
+                                <i class="fas fa-inbox me-1"></i> No records found for the selected filters.
                             </td>
                         </tr>
                     @endforelse
@@ -100,7 +114,7 @@
             </table>
         </div>
         <div class="px-3 py-2 border-top small text-muted">
-            Showing {{ count($rows) }} row(s) | Period: {{ $from }} to {{ $to }}
+            Showing {{ count($rows) }} row(s)@if($hasDateFilter) | Period: {{ $from }} to {{ $to }}@endif
         </div>
     </div>
 </div>

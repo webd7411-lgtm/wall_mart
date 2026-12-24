@@ -730,6 +730,24 @@ class ProductController extends Controller
                 $q->withoutBranch()->where('shop_stocks.branch_id', $branchId);
             }], 'quantity');
 
+        $activeTab = $request->get('tab', 'menu');
+        if (! in_array($activeTab, ['menu', 'raw', 'all'], true)) {
+            $activeTab = 'menu';
+        }
+        if ($request->filled('product_type')) {
+            if ($request->product_type === Product::TYPE_RAW_MATERIAL) {
+                $activeTab = 'raw';
+            } elseif ($activeTab === 'raw') {
+                $activeTab = 'menu';
+            }
+        }
+
+        if ($activeTab === 'raw') {
+            $query->where('product_type', Product::TYPE_RAW_MATERIAL);
+        } elseif ($activeTab === 'menu') {
+            $query->menuItems();
+        }
+
         if ($request->filled('search')) {
             $s = trim($request->search);
             $query->where(function ($q) use ($s) {
@@ -788,6 +806,7 @@ class ProductController extends Controller
 
         return view('admin_panel.product.restaurant_index', compact(
             'products',
+            'activeTab',
             'flavoursByProduct',
             'departments',
             'categories',

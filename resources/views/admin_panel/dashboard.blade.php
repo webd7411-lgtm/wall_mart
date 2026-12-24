@@ -858,6 +858,50 @@
                 </a>
             </div>
         </div>
+
+        <div class="db-section-label"><i class="fas fa-boxes-stacked text-purple"></i> Stock Overview</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+            <div class="kpi-card" style="--kpi-color: var(--purple); --kpi-icon-bg: #faf5ff;">
+                <div class="kpi-top">
+                    <span class="kpi-label">Stock Inventory Value</span>
+                    <div class="kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+                </div>
+                <div class="kpi-value">Rs {{ number_format($totalStockValue, 0) }}</div>
+                <a href="{{ route('reports.onhand') }}" style="font-size:0.7rem; color:var(--purple); font-weight:700; text-decoration:none;">View On-Hand Stock →</a>
+            </div>
+            <div class="kpi-card" style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
+                <div class="kpi-top">
+                    <span class="kpi-label">Low Stock Items</span>
+                    <div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                </div>
+                <div class="kpi-value">{{ isset($lowStockProducts) ? $lowStockProducts->count() : 0 }}</div>
+                <a href="{{ route('product') }}?status=active" style="font-size:0.7rem; color:var(--red); font-weight:700; text-decoration:none;">Manage Inventory →</a>
+            </div>
+        </div>
+
+        @if(isset($lowStockProducts) && $lowStockProducts->count() > 0)
+            <div class="db-section-label"><i class="fas fa-triangle-exclamation text-danger"></i> Low Stock Alarm</div>
+            <div class="panel" style="margin-bottom: 2rem;">
+                <div class="panel-hd">
+                    <span class="panel-title" style="color: var(--red);"><i class="fas fa-triangle-exclamation"></i> Low Stock Alert Products</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light"><tr><th>Product</th><th>Variant</th><th class="text-end">Stock</th><th class="text-end">Alert Qty</th></tr></thead>
+                        <tbody>
+                        @foreach($lowStockProducts as $ls)
+                            <tr>
+                                <td>{{ $ls->item_name }}</td>
+                                <td>{{ $ls->variant_name ?? '-' }}</td>
+                                <td class="text-end text-danger fw-bold">{{ rtrim(rtrim(number_format((float) $ls->quantity, 3, '.', ''), '0'), '.') }}</td>
+                                <td class="text-end">{{ rtrim(rtrim(number_format((float) $ls->alert_quantity, 3, '.', ''), '0'), '.') }}</td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
     @endif
 
     {{-- =============================================

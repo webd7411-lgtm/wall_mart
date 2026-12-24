@@ -47,6 +47,7 @@ class SaleReturnController extends Controller
         $sale->loadMissing(['items.product.brand']);
 
         $pastReturns = SaleReturn::where('sale_id', $sale->id)
+            ->whereNotIn('status', ['rejected', 'cancelled'])
             ->with('items')
             ->get();
 
@@ -249,6 +250,24 @@ class SaleReturnController extends Controller
             $subtotal = 0;
             $totalItemDiscount = 0;
 
+            // Server-side over-return protection when returning against an existing sale
+            $maxReturnableByKey = null;
+            if (! empty($sale)) {
+                $this->prepareReturnableSaleItems($sale);
+                $maxReturnableByKey = [];
+                foreach ($sale->items as $sItem) {
+                    $sIsDeal = ! empty($sItem->deal_id) || (! empty($sItem->deal_items) && empty($sItem->product_id));
+                    if ($sIsDeal) {
+                        $sKey = 'DEAL_' . ((int) ($sItem->deal_id ?? 0));
+                    } elseif ($sItem->is_manual) {
+                        $sKey = 'MANUAL_' . strtolower(trim((string) $sItem->product_name));
+                    } else {
+                        $sKey = ((int) $sItem->product_id) . '_' . ((string) ($sItem->color ?? ''));
+                    }
+                    $maxReturnableByKey[$sKey] = ($maxReturnableByKey[$sKey] ?? 0.0) + (float) ($sItem->max_returnable ?? 0);
+                }
+            }
+
             // Process Each Return Item
             foreach ($request->product_id as $idx => $productId) {
                 $qty = (float) $request->qty[$idx]; // Total pieces
@@ -259,8 +278,18 @@ class SaleReturnController extends Controller
 
                 // Product Deal return: keep one return line with deal name, expand products for stock restore
                 $dealId = (int) ($request->deal_id[$idx] ?? 0);
+                if ($maxReturnableByKey !== null) {
+                    $reqKey = $dealId > 0
+                        ? ('DEAL_' . $dealId)
+                        : (((int) $productId) . '_' . ((string) ($request->color[$idx] ?? '')));
+                    $allowedQty = (float) ($maxReturnableByKey[$reqKey] ?? 0);
+                    if ($qty > ($allowedQty + 0.0001)) {
+                        throw new \Exception("Return quantity ({$qty}) exceeds remaining returnable quantity ({$allowedQty}).");
+                    }
+                    $maxReturnableByKey[$reqKey] = max(0.0, $allowedQty - $qty);
+                }
                 if ($dealId > 0) {
-                    $deal = ProductDeal::with('items.product')->find($dealId);
+                    $deal = ProductDeal::with(['items.product', 'items.variant'])->find($dealId);
                     if (! $deal) {
                         continue;
                     }
@@ -269,9 +298,14 @@ class SaleReturnController extends Controller
                         if (! $di->product_id) {
                             continue;
                         }
+                        $compName = $di->product->item_name ?? 'Item';
+                        if ($di->variant) {
+                            $compName .= ' — ' . $di->variant->name;
+                        }
                         $components[] = [
                             'product_id' => (int) $di->product_id,
-                            'name' => $di->product->item_name ?? 'Item',
+                            'variant_id' => $di->variant_id ? (int) $di->variant_id : null,
+                            'name' => $compName,
                             'qty' => max(1, (int) $di->quantity) * $qty,
                         ];
                     }

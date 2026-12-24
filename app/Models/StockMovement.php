@@ -22,6 +22,7 @@ class StockMovement extends Model
         'ADJUSTMENT' => 'Stock Adjustment',
         'SHOP_TRANSFER_OUT' => 'Transfer Out',
         'SHOP_TRANSFER_IN' => 'Transfer In',
+        'SHOP_PURCHASE_ROLLBACK' => 'Purchase Rollback',
         'SALE_DIRECT' => 'Sale Deduction',
         'SALE_RECIPE' => 'Recipe Consumption',
         'SALE_RETURN' => 'Sale Return Restore',

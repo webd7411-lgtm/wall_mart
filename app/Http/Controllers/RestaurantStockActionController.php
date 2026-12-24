@@ -126,7 +126,10 @@ class RestaurantStockActionController extends Controller
         $products = $this->products($branchId);
         $unitService = app(UnitConversionService::class);
         $stocks = ShopStock::withoutBranch()->where('branch_id', $branchId)->pluck('quantity', 'product_id');
-        $branches = Branch::where('id', '!=', $branchId)->orderBy('name')->get();
+        // Restaurant mode has only one shop: no other branch can be a transfer destination.
+        $branches = BranchHelper::isRestaurantBranch()
+            ? collect()
+            : Branch::where('id', '!=', $branchId)->orderBy('name')->get();
         $transfers = ShopTransfer::with(['product', 'fromBranch', 'toBranch'])
             ->where('branch_id', $branchId)->orWhere('to_branch_id', $branchId)
             ->latest('id')->limit(50)->get();
@@ -145,6 +148,12 @@ class RestaurantStockActionController extends Controller
         ]);
         if ((int) $data['to_branch_id'] === $branchId) {
             return back()->withErrors(['to_branch_id' => 'Destination shop must be different.'])->withInput();
+        }
+        if (BranchHelper::isRestaurantBranch()) {
+            return back()->withErrors(['to_branch_id' => 'Stock transfer is not available in restaurant mode.'])->withInput();
+        }
+        if (! Branch::where('id', (int) $data['to_branch_id'])->where('id', '!=', $branchId)->exists()) {
+            return back()->withErrors(['to_branch_id' => 'Selected destination shop is not valid.'])->withInput();
         }
         $parsed = \App\Models\ProductVariant::parseSelection($data['product_id']);
         $product = Product::with('unit')->where('branch_id', $branchId)->findOrFail($parsed['product_id']);
@@ -174,21 +183,34 @@ class RestaurantStockActionController extends Controller
         $fullRemarks = trim($remarksText . ($cn !== '' ? ' ' . $cn : '')) ?: null;
 
         $service = app(ShopStockService::class);
-        DB::transaction(function () use ($branchId, $data, $product, $destProduct, $service, $qty, $fullRemarks, $cn, $variantId, $destVariantId) {
-            $transfer = ShopTransfer::create([
-                'branch_id' => $branchId,
-                'to_branch_id' => (int) $data['to_branch_id'],
-                'product_id' => $product->id,
-                'variant_id' => $variantId,
-                'to_product_id' => $destProduct->id,
-                'quantity' => $qty,
-                'remarks' => $fullRemarks,
-                'created_by' => auth()->id(),
-            ]);
-            $suffix = $cn !== '' ? ' ' . $cn : '';
-            $service->deductStock($branchId, (int) $product->id, $qty, 'SHOP_TRANSFER_OUT', (int) $transfer->id, 'Transfer to ' . ($transfer->toBranch->name ?? 'Shop') . $suffix, true, null, null, null, $variantId);
-            $service->addStock((int) $data['to_branch_id'], (int) $destProduct->id, $qty, 'SHOP_TRANSFER_IN', (int) $transfer->id, 'Transfer from ' . ($transfer->fromBranch->name ?? 'Shop') . $suffix, null, null, null, $destVariantId);
-        });
+
+        // Do not allow a transfer that makes the source stock negative.
+        $available = $service->getStock($branchId, (int) $product->id, $variantId);
+        if ($available + 0.0001 < $qty) {
+            return back()->withErrors([
+                'quantity' => 'Not enough stock to transfer. Available: ' . rtrim(rtrim(number_format($available, 3, '.', ''), '0'), '.') . ', Required: ' . rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.'),
+            ])->withInput();
+        }
+
+        try {
+            DB::transaction(function () use ($branchId, $data, $product, $destProduct, $service, $qty, $fullRemarks, $cn, $variantId, $destVariantId) {
+                $transfer = ShopTransfer::create([
+                    'branch_id' => $branchId,
+                    'to_branch_id' => (int) $data['to_branch_id'],
+                    'product_id' => $product->id,
+                    'variant_id' => $variantId,
+                    'to_product_id' => $destProduct->id,
+                    'quantity' => $qty,
+                    'remarks' => $fullRemarks,
+                    'created_by' => auth()->id(),
+                ]);
+                $suffix = $cn !== '' ? ' ' . $cn : '';
+                $service->deductStock($branchId, (int) $product->id, $qty, 'SHOP_TRANSFER_OUT', (int) $transfer->id, 'Transfer to ' . ($transfer->toBranch->name ?? 'Shop') . $suffix, false, null, null, null, $variantId);
+                $service->addStock((int) $data['to_branch_id'], (int) $destProduct->id, $qty, 'SHOP_TRANSFER_IN', (int) $transfer->id, 'Transfer from ' . ($transfer->fromBranch->name ?? 'Shop') . $suffix, null, null, null, $destVariantId);
+            });
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['quantity' => $e->getMessage()])->withInput();
+        }
         return back()->with('success', 'Stock transferred successfully.');
     }
 }

@@ -20,8 +20,12 @@ class RecipeController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Product::with(['department', 'category_relation', 'recipe.items.rawMaterial'])
-            ->where('product_type', Product::TYPE_MENU_RECIPE);
+        $query = Product::with(['department', 'category_relation', 'recipe.items.rawMaterial', 'recipe.items.variant'])
+            ->menuItems();
+
+        if ($request->filled('product_type')) {
+            $query->where('product_type', $request->product_type);
+        }
 
         if ($request->filled('search')) {
             $s = trim($request->search);
@@ -46,8 +50,8 @@ class RecipeController extends Controller
         $products = $query->orderBy('item_name')->get();
         $departments = ProductDepartment::orderBy('name')->get();
 
-        $totalMenuItems = Product::where('product_type', Product::TYPE_MENU_RECIPE)->count();
-        $assignedCount = Product::where('product_type', Product::TYPE_MENU_RECIPE)->whereHas('recipe')->count();
+        $totalMenuItems = Product::menuItems()->count();
+        $assignedCount = Product::menuItems()->whereHas('recipe')->count();
         $unassignedCount = max(0, $totalMenuItems - $assignedCount);
         $rawMaterialsCount = Product::where('product_type', Product::TYPE_RAW_MATERIAL)->count();
 
@@ -66,8 +70,8 @@ class RecipeController extends Controller
      */
     public function create(Request $request)
     {
-        $recipeProducts = Product::with('department')
-            ->where('product_type', Product::TYPE_MENU_RECIPE)
+        $recipeProducts = Product::with(['department', 'activeVariants'])
+            ->menuItems()
             ->orderBy('item_name')
             ->get();
 
@@ -77,7 +81,7 @@ class RecipeController extends Controller
         if ($request->filled('product_id')) {
             $selectedProduct = $recipeProducts->firstWhere('id', (int) $request->product_id);
             if ($selectedProduct) {
-                $recipe = ProductRecipe::with(['items.rawMaterial', 'items.recipe'])
+                $recipe = ProductRecipe::with(['items.rawMaterial', 'items.variant', 'items.recipe'])
                     ->where('product_id', $selectedProduct->id)
                     ->first();
             }
@@ -85,6 +89,10 @@ class RecipeController extends Controller
 
         $rawMaterials = $this->rawMaterials();
         $unitService = app(UnitConversionService::class);
+        $orderTypeLabels = RecipeItem::orderTypeLabels();
+        $productVariantsMap = $recipeProducts->mapWithKeys(function ($p) {
+            return [$p->id => ($p->activeVariants ?? collect())->map(fn ($v) => ['id' => $v->id, 'name' => $v->name])->values()->all()];
+        })->all();
 
         $oldItems = old('items');
         if (!is_array($oldItems) || count($oldItems) === 0) {
@@ -94,12 +102,14 @@ class RecipeController extends Controller
 
                     return [
                         'raw_material_id' => $item->raw_material_id,
+                        'variant_id'      => $item->variant_id ?? '',
+                        'order_types'     => $item->order_types ?: RecipeItem::ORDER_TYPE_ALL,
                         'quantity'        => $item->input_quantity ?? $item->quantity,
                         'unit'            => $item->unit_label ?: $baseLabel,
                     ];
                 })->all();
             } else {
-                $oldItems = [['raw_material_id' => '', 'quantity' => '', 'unit' => '']];
+                $oldItems = [['raw_material_id' => '', 'variant_id' => '', 'order_types' => RecipeItem::ORDER_TYPE_ALL, 'quantity' => '', 'unit' => '']];
             }
         }
 
@@ -109,7 +119,9 @@ class RecipeController extends Controller
             'recipe',
             'rawMaterials',
             'oldItems',
-            'unitService'
+            'unitService',
+            'orderTypeLabels',
+            'productVariantsMap'
         ));
     }
 
@@ -118,19 +130,23 @@ class RecipeController extends Controller
      */
     public function edit($id)
     {
-        $recipe = ProductRecipe::with(['product.department', 'items.rawMaterial'])->findOrFail($id);
+        $recipe = ProductRecipe::with(['product.department', 'product.activeVariants', 'items.rawMaterial', 'items.variant'])->findOrFail($id);
         if (!$recipe->product) {
             return redirect()->route('recipes.index')->with('error', 'Recipe ka menu product nahi mila.');
         }
 
-        $recipeProducts = Product::with('department')
-            ->where('product_type', Product::TYPE_MENU_RECIPE)
+        $recipeProducts = Product::with(['department', 'activeVariants'])
+            ->menuItems()
             ->orderBy('item_name')
             ->get();
 
         $selectedProduct = $recipe->product;
         $rawMaterials = $this->rawMaterials();
         $unitService = app(UnitConversionService::class);
+        $orderTypeLabels = RecipeItem::orderTypeLabels();
+        $productVariantsMap = $recipeProducts->mapWithKeys(function ($p) {
+            return [$p->id => ($p->activeVariants ?? collect())->map(fn ($v) => ['id' => $v->id, 'name' => $v->name])->values()->all()];
+        })->all();
 
         $oldItems = old('items');
         if (!is_array($oldItems) || count($oldItems) === 0) {
@@ -139,13 +155,15 @@ class RecipeController extends Controller
 
                 return [
                     'raw_material_id' => $item->raw_material_id,
+                    'variant_id'      => $item->variant_id ?? '',
+                    'order_types'     => $item->order_types ?: RecipeItem::ORDER_TYPE_ALL,
                     'quantity'        => $item->input_quantity ?? $item->quantity,
                     'unit'            => $item->unit_label ?: $baseLabel,
                 ];
             })->all();
 
             if (count($oldItems) === 0) {
-                $oldItems = [['raw_material_id' => '', 'quantity' => '', 'unit' => '']];
+                $oldItems = [['raw_material_id' => '', 'variant_id' => '', 'order_types' => RecipeItem::ORDER_TYPE_ALL, 'quantity' => '', 'unit' => '']];
             }
         }
 
@@ -155,7 +173,9 @@ class RecipeController extends Controller
             'recipe',
             'rawMaterials',
             'oldItems',
-            'unitService'
+            'unitService',
+            'orderTypeLabels',
+            'productVariantsMap'
         ));
     }
 
@@ -183,10 +203,12 @@ class RecipeController extends Controller
                 'is_active' => $request->boolean('is_active', true) ? 1 : 0,
             ]);
 
-            foreach ($quantities as $rawMaterialId => $itemData) {
+            foreach ($quantities as $itemData) {
                 RecipeItem::create([
                     'product_recipe_id' => $recipe->id,
-                    'raw_material_id'   => $rawMaterialId,
+                    'raw_material_id'   => $itemData['raw_material_id'],
+                    'variant_id'        => $itemData['variant_id'],
+                    'order_types'       => $itemData['order_types'],
                     'quantity'          => $itemData['base_qty'],
                     'input_quantity'    => $itemData['input_qty'],
                     'unit_label'        => $itemData['unit'],
@@ -240,10 +262,12 @@ class RecipeController extends Controller
 
             $recipe->items()->delete();
 
-            foreach ($quantities as $rawMaterialId => $itemData) {
+            foreach ($quantities as $itemData) {
                 RecipeItem::create([
                     'product_recipe_id' => $recipe->id,
-                    'raw_material_id'   => $rawMaterialId,
+                    'raw_material_id'   => $itemData['raw_material_id'],
+                    'variant_id'        => $itemData['variant_id'],
+                    'order_types'       => $itemData['order_types'],
                     'quantity'          => $itemData['base_qty'],
                     'input_quantity'    => $itemData['input_qty'],
                     'unit_label'        => $itemData['unit'],
@@ -298,7 +322,9 @@ class RecipeController extends Controller
                 'required',
                 Rule::exists('products', 'id')
                     ->where('branch_id', $branchId)
-                    ->where('product_type', Product::TYPE_MENU_RECIPE)
+                    ->where(function ($q) {
+                        $q->whereNull('product_type')->orWhere('product_type', '!=', Product::TYPE_RAW_MATERIAL);
+                    })
                     ->whereNull('deleted_at'),
                 Rule::unique('product_recipes', 'product_id')
                     ->where('branch_id', $branchId)
@@ -314,8 +340,10 @@ class RecipeController extends Controller
                     ->where('product_type', Product::TYPE_RAW_MATERIAL)
                     ->whereNull('deleted_at'),
             ],
-            'items.*.quantity' => 'required|numeric|gt:0',
-            'items.*.unit'     => 'nullable|string|max:50',
+            'items.*.variant_id'  => 'nullable|integer|exists:product_variants,id',
+            'items.*.order_types' => ['nullable', 'string', Rule::in(array_keys(RecipeItem::orderTypeLabels()))],
+            'items.*.quantity'    => 'required|numeric|gt:0',
+            'items.*.unit'        => 'nullable|string|max:50',
         ], [
             'product_id.required' => 'Menu product select karein.',
             'product_id.unique' => 'Is menu product ki recipe pehle se maujood hai. Usay edit karein.',
@@ -336,11 +364,24 @@ class RecipeController extends Controller
             ->get()
             ->keyBy('id');
 
+        $productId = (int) $request->input('product_id', 0);
+        $validVariantIds = $productId > 0
+            ? \App\Models\ProductVariant::where('product_id', $productId)->pluck('id')->flip()->all()
+            : [];
+        $validOrderTypes = array_keys(RecipeItem::orderTypeLabels());
+
         $quantities = [];
         foreach ($rawItems as $item) {
             $rawMaterialId = (int) ($item['raw_material_id'] ?? 0);
             $qty = (float) ($item['quantity'] ?? 0);
             $selectedUnit = isset($item['unit']) ? trim((string) $item['unit']) : null;
+            $variantId = ! empty($item['variant_id']) && isset($validVariantIds[(int) $item['variant_id']])
+                ? (int) $item['variant_id']
+                : null;
+            $orderTypes = isset($item['order_types']) && in_array($item['order_types'], $validOrderTypes, true)
+                ? $item['order_types']
+                : RecipeItem::ORDER_TYPE_ALL;
+            $orderTypesDb = ($orderTypes === RecipeItem::ORDER_TYPE_ALL) ? null : $orderTypes;
             $material = $materials->get($rawMaterialId);
 
             if ($rawMaterialId > 0 && $qty > 0 && $material) {
@@ -350,19 +391,21 @@ class RecipeController extends Controller
                 }
 
                 $baseLabel = $unitService->baseUnitLabel($material);
-                if (! isset($quantities[$rawMaterialId])) {
-                    $quantities[$rawMaterialId] = [
-                        'base_qty'  => $baseQty,
-                        'input_qty' => round($qty, 3),
-                        'unit'      => $selectedUnit ?: $baseLabel,
+                $mergeKey = $rawMaterialId . ':' . ($variantId ?? 'all') . ':' . ($orderTypesDb ?? 'all');
+                if (! isset($quantities[$mergeKey])) {
+                    $quantities[$mergeKey] = [
+                        'raw_material_id' => $rawMaterialId,
+                        'variant_id'      => $variantId,
+                        'order_types'     => $orderTypesDb,
+                        'base_qty'        => $baseQty,
+                        'input_qty'       => round($qty, 3),
+                        'unit'            => $selectedUnit ?: $baseLabel,
                     ];
                 } else {
-                    $mergedBase = round($quantities[$rawMaterialId]['base_qty'] + $baseQty, 3);
-                    $quantities[$rawMaterialId] = [
-                        'base_qty'  => $mergedBase,
-                        'input_qty' => $mergedBase,
-                        'unit'      => $baseLabel,
-                    ];
+                    $mergedBase = round($quantities[$mergeKey]['base_qty'] + $baseQty, 3);
+                    $quantities[$mergeKey]['base_qty'] = $mergedBase;
+                    $quantities[$mergeKey]['input_qty'] = $mergedBase;
+                    $quantities[$mergeKey]['unit'] = $baseLabel;
                 }
             }
         }

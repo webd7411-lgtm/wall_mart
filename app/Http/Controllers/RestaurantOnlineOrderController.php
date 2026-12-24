@@ -171,6 +171,12 @@ class RestaurantOnlineOrderController extends Controller
         ]);
 
         $order = EcommerceOrder::findOrFail($id);
+        if ($order->order_status === 'delivered' && $request->status !== 'delivered') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Delivered / settled order ka status change ya cancel nahi ho sakta.',
+            ], 422);
+        }
         $order->order_status = $request->status;
 
         // Auto update payment if marked delivered

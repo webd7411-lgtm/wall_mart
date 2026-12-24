@@ -88,28 +88,490 @@ class RestaurantReportController extends Controller
             }
         }
 
-        $filterProducts = $report === 'product-history'
-            ? DB::table('products')
-                ->where('branch_id', $branch)
-                ->whereNull('deleted_at')
-                ->orderBy('item_name')
-                ->select('id', 'item_code', 'item_name')
-                ->get()
-            : collect();
+        $filterFields  = $this->buildFilterFields($report, $request, $branch);
+        $hasDateFilter = ! in_array($report, $this->noDateReports(), true);
 
         return view('admin_panel.reporting.restaurant_report', [
-            'reportKey'         => $report,
-            'title'             => $def['title'],
-            'desc'              => $def['desc'] ?? '',
-            'group'             => $def['group'],
-            'columns'           => $columns,
-            'rows'              => $rows,
-            'totals'            => $totals,
-            'from'              => $from,
-            'to'                => $to,
-            'filterProducts'    => $filterProducts,
-            'selectedProductId' => $request->input('product_id'),
+            'reportKey'     => $report,
+            'title'         => $def['title'],
+            'desc'          => $def['desc'] ?? '',
+            'group'         => $def['group'],
+            'columns'       => $columns,
+            'rows'          => $rows,
+            'totals'        => $totals,
+            'from'          => $from,
+            'to'            => $to,
+            'filterFields'  => $filterFields,
+            'hasDateFilter' => $hasDateFilter,
         ]);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Filters                                                            */
+    /* ------------------------------------------------------------------ */
+
+    private function noDateReports(): array
+    {
+        return [
+            'inventory-departments',
+            'inventory-categories',
+            'inventory-shops',
+            'expired-products',
+            'expiring-products',
+            'shifts',
+        ];
+    }
+
+    private function reportFilters(): array
+    {
+        $salesDefault = ['q', 'customer_id', 'cashier_id', 'order_type'];
+        $salesItems   = ['q', 'product_id', 'department_id', 'category_id', 'supplier_id', 'order_type', 'cashier_id', 'customer_id'];
+        $inventory    = ['q', 'department_id', 'category_id'];
+        $purchases    = ['q', 'supplier_id', 'department_id', 'category_id', 'product_id'];
+
+        return [
+            /* Sales Reports */
+            'sales-customers'         => $salesDefault,
+            'sales-employees'         => ['q', 'cashier_id', 'customer_id', 'order_type'],
+            'sales-days'              => ['q', 'order_type', 'cashier_id', 'customer_id'],
+            'sales-order-types'       => ['q', 'order_type', 'cashier_id', 'customer_id'],
+            'sales-products'          => $salesItems,
+            'sales-product-details'   => $salesItems,
+            'sales-customer-orders'   => ['q', 'customer_id', 'order_type', 'cashier_id'],
+            'sales-departments'       => ['q', 'department_id', 'category_id', 'supplier_id', 'product_id', 'order_type'],
+            'sales-categories'        => ['q', 'category_id', 'department_id', 'supplier_id', 'product_id', 'order_type'],
+            'sales-suppliers'         => ['q', 'supplier_id', 'department_id', 'category_id', 'product_id', 'order_type'],
+            'sales-shops'             => $salesDefault,
+            'sales-details'           => $salesItems,
+            'most-selling'            => ['q', 'product_id', 'department_id', 'category_id', 'supplier_id', 'order_type'],
+            'rider-report'            => ['q', 'rider_id', 'order_type', 'status'],
+            'refunds'                 => ['q', 'status', 'customer_id'],
+            'waiter-report'           => ['q', 'waiter_id', 'order_type'],
+            'order-deals'             => ['q', 'order_type', 'waiter_id', 'cashier_id', 'customer_id'],
+            'commission-sales'        => ['q', 'waiter_id', 'order_type', 'cashier_id'],
+            'services'                => ['q', 'order_type', 'customer_id', 'waiter_id', 'cashier_id'],
+            'complementary-orders'    => ['q', 'customer_id', 'waiter_id', 'order_type'],
+            'employee-clocking'       => ['q', 'shift_id'],
+            'shifts'                  => ['q', 'status'],
+            'history'                 => ['q', 'customer_id', 'cashier_id', 'order_type', 'status'],
+
+            /* Inventory Reports */
+            'inventory-departments'   => $inventory,
+            'inventory-categories'    => ['q', 'category_id', 'department_id'],
+            'inventory-shops'         => $inventory,
+            'stock-previous'          => $inventory,
+            'stock-present'           => $inventory,
+            'recipes-consumed'        => $inventory,
+            'stock-returns'           => $inventory,
+            'stock-adjustments'       => array_merge($inventory, ['ref_type']),
+            'waste'                   => $inventory,
+            'newly-added-products'    => $inventory,
+            'expired-products'        => $inventory,
+            'expiring-products'       => array_merge($inventory, ['expiry_days']),
+            'stock-transfers'         => ['q', 'product_id'],
+            'product-history'         => ['q', 'product_id', 'department_id', 'category_id', 'movement_type', 'ref_type'],
+
+            /* Purchase & Stock-In Reports */
+            'purchases-suppliers'         => ['q', 'supplier_id', 'department_id', 'category_id'],
+            'purchases-supplier-detail'   => $purchases,
+            'purchases-departments'       => $purchases,
+            'purchases-categories'        => $purchases,
+            'purchases-locations'         => $purchases,
+            'purchases-subcategories'     => array_merge($purchases, ['subcategory_id']),
+            'product-purchase-detail'     => $purchases,
+            'payment-supplier'            => ['q', 'supplier_id', 'method'],
+
+            /* Finance Reports */
+            'profit-loss'             => [],
+            'bank-payments'           => ['q', 'source', 'method'],
+            'cash-float'              => ['q', 'type'],
+            'till-summary'            => ['status'],
+            'expense-payout'          => ['q', 'source', 'method'],
+            'payout'                  => ['q', 'method'],
+        ];
+    }
+
+    private function buildFilterFields(string $report, Request $request, int $branch): array
+    {
+        $keys = $this->reportFilters()[$report] ?? [];
+        $fields = [];
+
+        foreach ($keys as $key) {
+            $field = $this->buildFilterField($key, $report, $request, $branch);
+            if ($field !== null) {
+                $fields[] = $field;
+            }
+        }
+
+        return $fields;
+    }
+
+    private function buildFilterField(string $key, string $report, Request $request, int $branch): ?array
+    {
+        $raw = $request->input($key, '');
+        $value = is_array($raw) ? '' : trim((string) $raw);
+
+        switch ($key) {
+            case 'q':
+                return [
+                    'key' => 'q', 'label' => 'Search', 'type' => 'text',
+                    'value' => $value, 'placeholder' => 'Search invoice, customer, product...',
+                ];
+
+            case 'customer_id':
+                $options = DB::table('customers')
+                    ->where(function ($q) use ($branch) {
+                        $q->where('branch_id', $branch)->orWhereNull('branch_id');
+                    })
+                    ->orderBy('customer_name')
+                    ->get(['id', 'customer_name'])
+                    ->mapWithKeys(fn ($c) => [(string) $c->id => $c->customer_name])
+                    ->all();
+                return $this->selectField($key, 'Customer', $value, $options, 'All Customers');
+
+            case 'cashier_id':
+                $options = DB::table('users')
+                    ->where(function ($q) use ($branch) {
+                        $q->where('branch_id', $branch)->orWhereNull('branch_id');
+                    })
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->all();
+                return $this->selectField($key, 'Cashier / Employee', $value, $options, 'All Employees');
+
+            case 'order_type':
+                $options = DB::table('sales')
+                    ->where('branch_id', $branch)
+                    ->whereNotNull('order_type')
+                    ->where('order_type', '!=', '')
+                    ->distinct()
+                    ->pluck('order_type')
+                    ->mapWithKeys(fn ($t) => [(string) $t => ucwords(str_replace('_', ' ', (string) $t))])
+                    ->all();
+                return $this->selectField($key, 'Order Type', $value, $options, 'All Order Types');
+
+            case 'status':
+                $options = $this->statusOptions($report, $branch);
+                $label = $report === 'refunds' ? 'Return Status' : ($report === 'shifts' ? 'Shift Status' : ($report === 'till-summary' ? 'Till Status' : 'Order Status'));
+                return $this->selectField($key, $label, $value, $options, 'All Statuses');
+
+            case 'product_id':
+                $options = DB::table('products')
+                    ->where('branch_id', $branch)
+                    ->whereNull('deleted_at')
+                    ->orderBy('item_name')
+                    ->get(['id', 'item_code', 'item_name'])
+                    ->mapWithKeys(fn ($p) => [
+                        (string) $p->id => ($p->item_code ? $p->item_code . ' - ' : '') . $p->item_name,
+                    ])
+                    ->all();
+                return $this->selectField($key, 'Product', $value, $options, 'All Products');
+
+            case 'department_id':
+                $options = DB::table('product_departments')
+                    ->where('branch_id', $branch)
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->all();
+                return $this->selectField($key, 'Department', $value, $options, 'All Departments');
+
+            case 'category_id':
+                $options = DB::table('categories')
+                    ->where(function ($q) use ($branch) {
+                        $q->where('branch_id', $branch)
+                            ->orWhereNull('branch_id')
+                            ->orWhereIn('id', function ($sub) use ($branch) {
+                                $sub->select('category_id')->from('products')
+                                    ->where('branch_id', $branch)->whereNotNull('category_id');
+                            });
+                    })
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->unique()
+                    ->all();
+                return $this->selectField($key, 'Category', $value, $options, 'All Categories');
+
+            case 'subcategory_id':
+                $options = DB::table('subcategories')
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->all();
+                return $this->selectField($key, 'SubCategory', $value, $options, 'All SubCategories');
+
+            case 'supplier_id':
+                $options = DB::table('vendors')
+                    ->where(function ($q) use ($branch) {
+                        $q->where('branch_id', $branch)->orWhereNull('branch_id');
+                    })
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->all();
+                return $this->selectField($key, 'Supplier', $value, $options, 'All Suppliers');
+
+            case 'waiter_id':
+                $options = DB::table('waiters')
+                    ->where('branch_id', $branch)
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->all();
+                return $this->selectField($key, 'Waiter', $value, $options, 'All Waiters');
+
+            case 'rider_id':
+                $options = DB::table('riders')
+                    ->where('branch_id', $branch)
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->all();
+                return $this->selectField($key, 'Rider', $value, $options, 'All Riders');
+
+            case 'shift_id':
+                $options = DB::table('restaurant_shifts')
+                    ->where('branch_id', $branch)
+                    ->orderBy('start_time')
+                    ->pluck('name', 'id')
+                    ->mapWithKeys(fn ($name, $id) => [(string) $id => $name])
+                    ->all();
+                return $this->selectField($key, 'Shift', $value, $options, 'All Shifts');
+
+            case 'method':
+                $options = $this->methodOptions($report, $branch);
+                return $this->selectField($key, 'Payment Method', $value, $options, 'All Methods');
+
+            case 'source':
+                $options = $report === 'bank-payments'
+                    ? ['Vendor Payment' => 'Vendor Payment', 'Customer Payment' => 'Customer Payment', 'Pay Out' => 'Pay Out']
+                    : ['Expense Voucher' => 'Expense Voucher', 'Pay Out' => 'Pay Out'];
+                return $this->selectField($key, 'Source', $value, $options, 'All Sources');
+
+            case 'type':
+                return $this->selectField($key, 'Type', $value, ['IN' => 'IN', 'OUT' => 'OUT'], 'All Types');
+
+            case 'movement_type':
+                $options = DB::table('stock_movements')
+                    ->where('branch_id', $branch)
+                    ->where('location_type', 'shop')
+                    ->distinct()
+                    ->pluck('type')
+                    ->filter()
+                    ->mapWithKeys(fn ($t) => [strtolower((string) $t) => strtoupper((string) $t)])
+                    ->all();
+                return $this->selectField($key, 'Movement Type', $value, $options, 'All Movements');
+
+            case 'ref_type':
+                $options = DB::table('stock_movements')
+                    ->where('branch_id', $branch)
+                    ->where('location_type', 'shop')
+                    ->distinct()
+                    ->pluck('ref_type')
+                    ->filter()
+                    ->mapWithKeys(fn ($t) => [(string) $t => (string) $t])
+                    ->all();
+                return $this->selectField($key, 'Reference Type', $value, $options, 'All References');
+
+            case 'expiry_days':
+                $val = $value !== '' ? $value : '30';
+                return [
+                    'key' => 'expiry_days', 'label' => 'Expire Within (Days)', 'type' => 'number',
+                    'value' => $val, 'min' => 1, 'max' => 365, 'placeholder' => '30',
+                ];
+        }
+
+        return null;
+    }
+
+    private function selectField(string $key, string $label, string $value, array $options, string $placeholder): array
+    {
+        return [
+            'key' => $key, 'label' => $label, 'type' => 'select',
+            'value' => $value, 'options' => $options, 'placeholder' => $placeholder,
+        ];
+    }
+
+    private function statusOptions(string $report, int $branch): array
+    {
+        if ($report === 'refunds') {
+            return DB::table('sale_returns')
+                ->where('branch_id', $branch)
+                ->whereNotNull('status')
+                ->where('status', '!=', '')
+                ->distinct()
+                ->pluck('status')
+                ->mapWithKeys(fn ($s) => [strtolower((string) $s) => ucfirst((string) $s)])
+                ->all();
+        }
+        if ($report === 'shifts') {
+            return ['active' => 'Active', 'inactive' => 'Inactive'];
+        }
+        if ($report === 'till-summary') {
+            return ['open' => 'Open', 'closed' => 'Closed'];
+        }
+
+        $orderStatuses = DB::table('sales')->where('branch_id', $branch)->whereNotNull('order_status')->where('order_status', '!=', '')->distinct()->pluck('order_status');
+        $saleStatuses  = DB::table('sales')->where('branch_id', $branch)->whereNotNull('sale_status')->where('sale_status', '!=', '')->distinct()->pluck('sale_status');
+        return $orderStatuses->merge($saleStatuses)
+            ->filter()
+            ->unique()
+            ->mapWithKeys(fn ($s) => [strtolower((string) $s) => ucfirst(str_replace('_', ' ', (string) $s))])
+            ->all();
+    }
+
+    private function methodOptions(string $report, int $branch): array
+    {
+        $methods = collect();
+
+        if ($report === 'payment-supplier') {
+            $methods = DB::table('vendor_payments')->where('branch_id', $branch)->pluck('payment_method');
+        } elseif ($report === 'bank-payments') {
+            $methods = DB::table('vendor_payments')->where('branch_id', $branch)->pluck('payment_method')
+                ->merge(DB::table('customer_payments')->where('branch_id', $branch)->pluck('payment_method'))
+                ->merge(DB::table('pay_outs')->where('branch_id', $branch)->pluck('payment_method'))
+                ->filter(fn ($m) => $m !== null && trim((string) $m) !== '' && strtolower(trim((string) $m)) !== 'cash');
+        } elseif ($report === 'expense-payout') {
+            $methods = DB::table('pay_outs')->where('branch_id', $branch)->pluck('payment_method')
+                ->filter()->push('Voucher');
+        } else {
+            $methods = DB::table('pay_outs')->where('branch_id', $branch)->pluck('payment_method');
+        }
+
+        return $methods->filter(fn ($m) => $m !== null && trim((string) $m) !== '')
+            ->unique(fn ($m) => strtolower(trim((string) $m)))
+            ->mapWithKeys(fn ($m) => [trim((string) $m) => ucfirst(trim((string) $m))])
+            ->all();
+    }
+
+    private function filterValue(Request $request, string $key): ?string
+    {
+        if (! $request) {
+            return null;
+        }
+        $value = $request->input($key);
+        if (is_array($value)) {
+            return null;
+        }
+        $value = trim((string) $value);
+        return $value === '' ? null : $value;
+    }
+
+    private function applyTextFilter($query, Request $request, array $columns): void
+    {
+        $term = $this->filterValue($request, 'q');
+        if ($term === null) {
+            return;
+        }
+        $like = '%' . $term . '%';
+        $query->where(function ($q) use ($columns, $like) {
+            foreach ($columns as $i => $col) {
+                if ($i === 0) {
+                    $q->where($col, 'like', $like);
+                } else {
+                    $q->orWhere($col, 'like', $like);
+                }
+            }
+        });
+    }
+
+    private function applySaleSearch($query, Request $request, bool $includeProduct): void
+    {
+        $term = $this->filterValue($request, 'q');
+        if ($term === null) {
+            return;
+        }
+        $like = '%' . $term . '%';
+        $query->where(function ($q) use ($term, $like, $includeProduct) {
+            $q->where('sales.invoice_no', 'like', $like)
+                ->orWhere('sales.walkin_name', 'like', $like)
+                ->orWhere('sales.waiter_name', 'like', $like)
+                ->orWhere('sales.rider_name', 'like', $like)
+                ->orWhere('sales.rider_phone', 'like', $like)
+                ->orWhere('sales.table_no', 'like', $like)
+                ->orWhere('sales.token_no', 'like', $like)
+                ->orWhereIn('sales.customer_id', function ($sub) use ($like) {
+                    $sub->select('id')->from('customers')->where('customer_name', 'like', $like);
+                })
+                ->orWhereIn('sales.user_id', function ($sub) use ($like) {
+                    $sub->select('id')->from('users')->where('name', 'like', $like);
+                });
+
+            if ($includeProduct) {
+                $q->orWhere('products.item_name', 'like', $like)
+                    ->orWhere('products.item_code', 'like', $like)
+                    ->orWhere('sale_items.product_name', 'like', $like);
+            }
+        });
+    }
+
+    private function applySalesFilters($query, Request $request): void
+    {
+        if (($orderType = $this->filterValue($request, 'order_type')) !== null) {
+            $query->whereRaw("COALESCE(NULLIF(sales.order_type,''), 'takeaway') = ?", [$orderType]);
+        }
+        if (($customerId = $this->filterValue($request, 'customer_id')) !== null) {
+            $query->where('sales.customer_id', (int) $customerId);
+        }
+        if (($cashierId = $this->filterValue($request, 'cashier_id')) !== null) {
+            $query->where('sales.user_id', (int) $cashierId);
+        }
+        if (($waiterId = $this->filterValue($request, 'waiter_id')) !== null) {
+            $waiterName = DB::table('waiters')->where('id', (int) $waiterId)->value('name');
+            $query->where(function ($q) use ($waiterId, $waiterName) {
+                $q->where('sales.waiter_id', (int) $waiterId);
+                if ($waiterName) {
+                    $q->orWhere('sales.waiter_name', $waiterName);
+                }
+            });
+        }
+        if (($riderId = $this->filterValue($request, 'rider_id')) !== null) {
+            $riderName = DB::table('riders')->where('id', (int) $riderId)->value('name');
+            $query->where(function ($q) use ($riderId, $riderName) {
+                $q->where('sales.rider_id', (int) $riderId);
+                if ($riderName) {
+                    $q->orWhere('sales.rider_name', $riderName);
+                }
+            });
+        }
+        if (($status = $this->filterValue($request, 'status')) !== null) {
+            $query->whereRaw("COALESCE(NULLIF(sales.order_status,''), NULLIF(sales.sale_status,''), 'completed') = ?", [$status]);
+        }
+    }
+
+    private function applySaleItemFilters($query, Request $request): void
+    {
+        if (($productId = $this->filterValue($request, 'product_id')) !== null) {
+            $query->where('sale_items.product_id', (int) $productId);
+        }
+        if (($departmentId = $this->filterValue($request, 'department_id')) !== null) {
+            $query->where('products.department_id', (int) $departmentId);
+        }
+        if (($categoryId = $this->filterValue($request, 'category_id')) !== null) {
+            $query->where('products.category_id', (int) $categoryId);
+        }
+        if (($supplierId = $this->filterValue($request, 'supplier_id')) !== null) {
+            $query->where('sale_items.vendor_id', (int) $supplierId);
+        }
+    }
+
+    private function applyProductFilters($query, Request $request): void
+    {
+        if (($productId = $this->filterValue($request, 'product_id')) !== null) {
+            $query->where('products.id', (int) $productId);
+        }
+        if (($departmentId = $this->filterValue($request, 'department_id')) !== null) {
+            $query->where('products.department_id', (int) $departmentId);
+        }
+        if (($categoryId = $this->filterValue($request, 'category_id')) !== null) {
+            $query->where('products.category_id', (int) $categoryId);
+        }
+        if (($subcategoryId = $this->filterValue($request, 'subcategory_id')) !== null) {
+            $query->where('products.sub_category_id', (int) $subcategoryId);
+        }
     }
 
     /* ------------------------------------------------------------------ */
@@ -133,7 +595,7 @@ class RestaurantReportController extends Controller
                     $c('discount', 'Discount', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                     $c('paid', 'Paid', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByCustomers($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByCustomers($from, $to, $branch, $req),
             ],
             'sales-employees' => [
                 'group' => 'Sales Reports', 'title' => 'By Employees', 'icon' => 'fa-user-tie',
@@ -143,7 +605,7 @@ class RestaurantReportController extends Controller
                     $c('qty', 'Qty', 'right', true, true), $c('gross', 'Gross', 'right', true, true),
                     $c('discount', 'Discount', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByEmployees($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByEmployees($from, $to, $branch, $req),
             ],
             'sales-days' => [
                 'group' => 'Sales Reports', 'title' => 'By Days', 'icon' => 'fa-calendar-day',
@@ -154,7 +616,7 @@ class RestaurantReportController extends Controller
                     $c('discount', 'Discount', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                     $c('cash', 'Cash', 'right', true, true), $c('card', 'Card', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByDays($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByDays($from, $to, $branch, $req),
             ],
             'sales-order-types' => [
                 'group' => 'Sales Reports', 'title' => 'By OrderType', 'icon' => 'fa-utensils',
@@ -164,7 +626,7 @@ class RestaurantReportController extends Controller
                     $c('qty', 'Qty', 'right', true, true), $c('gross', 'Gross', 'right', true, true),
                     $c('discount', 'Discount', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByOrderTypes($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByOrderTypes($from, $to, $branch, $req),
             ],
             'sales-products' => [
                 'group' => 'Sales Reports', 'title' => 'By Products', 'icon' => 'fa-box-open',
@@ -174,7 +636,7 @@ class RestaurantReportController extends Controller
                     $c('qty', 'Qty', 'right', true, true), $c('gross', 'Gross', 'right', true, true),
                     $c('discount', 'Discount', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByProducts($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByProducts($from, $to, $branch, $req),
             ],
             'sales-product-details' => [
                 'group' => 'Sales Reports', 'title' => 'By Products Details', 'icon' => 'fa-list',
@@ -185,7 +647,7 @@ class RestaurantReportController extends Controller
                     $c('price', 'Price', 'right', true), $c('discount', 'Discount', 'right', true, true),
                     $c('total', 'Total', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesProductDetails($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesProductDetails($from, $to, $branch, $req),
             ],
             'sales-customer-orders' => [
                 'group' => 'Sales Reports', 'title' => 'By Customer Order Details', 'icon' => 'fa-receipt',
@@ -195,7 +657,7 @@ class RestaurantReportController extends Controller
                     $c('order_type', 'Order Type'), $c('items', 'Items', 'right', true),
                     $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesCustomerOrders($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesCustomerOrders($from, $to, $branch, $req),
             ],
             'sales-departments' => [
                 'group' => 'Sales Reports', 'title' => 'Departments', 'icon' => 'fa-sitemap',
@@ -204,7 +666,7 @@ class RestaurantReportController extends Controller
                     $c('department', 'Department'), $c('qty', 'Qty', 'right', true, true),
                     $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByDepartments($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByDepartments($from, $to, $branch, $req),
             ],
             'sales-categories' => [
                 'group' => 'Sales Reports', 'title' => 'Categories', 'icon' => 'fa-tags',
@@ -213,7 +675,7 @@ class RestaurantReportController extends Controller
                     $c('category', 'Category'), $c('qty', 'Qty', 'right', true, true),
                     $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByCategories($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByCategories($from, $to, $branch, $req),
             ],
             'sales-suppliers' => [
                 'group' => 'Sales Reports', 'title' => 'Suppliers', 'icon' => 'fa-truck',
@@ -222,7 +684,7 @@ class RestaurantReportController extends Controller
                     $c('supplier', 'Supplier'), $c('qty', 'Qty', 'right', true, true),
                     $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesBySuppliers($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesBySuppliers($from, $to, $branch, $req),
             ],
             'sales-shops' => [
                 'group' => 'Sales Reports', 'title' => 'Shops', 'icon' => 'fa-store',
@@ -231,7 +693,7 @@ class RestaurantReportController extends Controller
                     $c('shop', 'Shop'), $c('orders', 'Orders', 'right', true, true),
                     $c('qty', 'Qty', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesByShops($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesByShops($from, $to, $branch, $req),
             ],
             'sales-details' => [
                 'group' => 'Sales Reports', 'title' => 'Sales Details Report', 'icon' => 'fa-file-invoice',
@@ -241,7 +703,7 @@ class RestaurantReportController extends Controller
                     $c('product', 'Product'), $c('order_type', 'Order Type'), $c('cashier', 'Cashier'),
                     $c('qty', 'Qty', 'right', true, true), $c('total', 'Total', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->salesDetails($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->salesDetails($from, $to, $branch, $req),
             ],
             'most-selling' => [
                 'group' => 'Sales Reports', 'title' => 'Most Selling', 'icon' => 'fa-fire',
@@ -250,7 +712,7 @@ class RestaurantReportController extends Controller
                     $c('code', 'Code'), $c('product', 'Product'),
                     $c('qty', 'Qty Sold', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->mostSelling($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->mostSelling($from, $to, $branch, $req),
             ],
             'rider-report' => [
                 'group' => 'Sales Reports', 'title' => 'Rider Report', 'icon' => 'fa-motorcycle',
@@ -260,7 +722,7 @@ class RestaurantReportController extends Controller
                     $c('delivered', 'Delivered', 'right', true, true), $c('amount', 'Amount', 'right', true, true),
                     $c('cash_collected', 'Cash Collected', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->riderReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->riderReport($from, $to, $branch, $req),
             ],
             'refunds' => [
                 'group' => 'Sales Reports', 'title' => 'Refund / Sale Returns', 'icon' => 'fa-rotate-left',
@@ -271,7 +733,7 @@ class RestaurantReportController extends Controller
                     $c('paid', 'Paid', 'right', true, true), $c('balance', 'Balance', 'right', true, true),
                     $c('status', 'Status'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->refunds($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->refunds($from, $to, $branch, $req),
             ],
 
             /* ---------------- INVENTORY REPORTS ---------------- */
@@ -282,7 +744,7 @@ class RestaurantReportController extends Controller
                     $c('department', 'Department'), $c('products', 'Products', 'right', true, true),
                     $c('qty', 'Qty', 'right', true, true), $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->inventoryByDepartments($branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->inventoryByDepartments($branch, $req),
             ],
             'inventory-categories' => [
                 'group' => 'Inventory Reports', 'title' => 'Inventory By Categories', 'icon' => 'fa-tags',
@@ -291,7 +753,7 @@ class RestaurantReportController extends Controller
                     $c('category', 'Category'), $c('products', 'Products', 'right', true, true),
                     $c('qty', 'Qty', 'right', true, true), $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->inventoryByCategories($branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->inventoryByCategories($branch, $req),
             ],
             'inventory-shops' => [
                 'group' => 'Inventory Reports', 'title' => 'Inventory By Shops', 'icon' => 'fa-store',
@@ -300,7 +762,7 @@ class RestaurantReportController extends Controller
                     $c('shop', 'Shop'), $c('products', 'Products', 'right', true, true),
                     $c('qty', 'Qty', 'right', true, true), $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->inventoryByShops($branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->inventoryByShops($branch, $req),
             ],
             'stock-previous' => [
                 'group' => 'Inventory Reports', 'title' => 'Previous Stock Position', 'icon' => 'fa-backward',
@@ -309,7 +771,7 @@ class RestaurantReportController extends Controller
                     $c('code', 'Code'), $c('product', 'Product'), $c('department', 'Department'),
                     $c('unit', 'UOM'), $c('qty', 'Opening Qty', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->stockPosition($from, $to, $branch, 'opening'),
+                'query' => fn ($from, $to, $req, $branch) => $this->stockPosition($from, $to, $branch, 'opening', $req),
             ],
             'stock-present' => [
                 'group' => 'Inventory Reports', 'title' => 'Present Stock Position', 'icon' => 'fa-forward',
@@ -318,7 +780,7 @@ class RestaurantReportController extends Controller
                     $c('code', 'Code'), $c('product', 'Product'), $c('department', 'Department'),
                     $c('unit', 'UOM'), $c('qty', 'Present Qty', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->stockPosition($from, $to, $branch, 'present'),
+                'query' => fn ($from, $to, $req, $branch) => $this->stockPosition($from, $to, $branch, 'present', $req),
             ],
             'recipes-consumed' => [
                 'group' => 'Inventory Reports', 'title' => 'Recipes Consumed', 'icon' => 'fa-blender',
@@ -328,7 +790,7 @@ class RestaurantReportController extends Controller
                     $c('unit', 'UOM'), $c('qty', 'Qty Consumed', 'right', true, true),
                     $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->recipesConsumed($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->recipesConsumed($from, $to, $branch, $req),
             ],
             'stock-returns' => [
                 'group' => 'Inventory Reports', 'title' => 'Stock Return Report', 'icon' => 'fa-undo',
@@ -338,7 +800,7 @@ class RestaurantReportController extends Controller
                     $c('qty', 'Returned Qty', 'right', true, true), $c('value', 'Value', 'right', true, true),
                     $c('last_date', 'Last Return'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->stockReturns($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->stockReturns($from, $to, $branch, $req),
             ],
             'stock-adjustments' => [
                 'group' => 'Inventory Reports', 'title' => 'Stock Adjustment Report', 'icon' => 'fa-sliders',
@@ -347,7 +809,7 @@ class RestaurantReportController extends Controller
                     $c('date', 'Date'), $c('code', 'Code'), $c('product', 'Product'),
                     $c('qty', 'Qty', 'right', true, true), $c('ref_type', 'Type'), $c('note', 'Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->stockAdjustments($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->stockAdjustments($from, $to, $branch, $req),
             ],
             'waste' => [
                 'group' => 'Inventory Reports', 'title' => 'Waste Report', 'icon' => 'fa-trash',
@@ -356,7 +818,7 @@ class RestaurantReportController extends Controller
                     $c('date', 'Date'), $c('code', 'Code'), $c('product', 'Product'),
                     $c('qty', 'Qty', 'right', true, true), $c('note', 'Reason/Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->wasteReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->wasteReport($from, $to, $branch, $req),
             ],
             'newly-added-products' => [
                 'group' => 'Inventory Reports', 'title' => 'Newly Added Products', 'icon' => 'fa-plus-circle',
@@ -365,7 +827,7 @@ class RestaurantReportController extends Controller
                     $c('code', 'Code'), $c('product', 'Product'), $c('type', 'Type'),
                     $c('department', 'Department'), $c('category', 'Category'), $c('created', 'Created'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->newlyAddedProducts($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->newlyAddedProducts($from, $to, $branch, $req),
             ],
             'expired-products' => [
                 'group' => 'Inventory Reports', 'title' => 'Expired Product Report', 'icon' => 'fa-calendar-times',
@@ -374,7 +836,7 @@ class RestaurantReportController extends Controller
                     $c('code', 'Code'), $c('product', 'Product'), $c('expiry', 'Expiry Date'),
                     $c('qty', 'Current Qty', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->expiredProducts($branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->expiredProducts($branch, $req),
             ],
             'expiring-products' => [
                 'group' => 'Inventory Reports', 'title' => 'Product To Be Expire Report', 'icon' => 'fa-hourglass-half',
@@ -383,7 +845,7 @@ class RestaurantReportController extends Controller
                     $c('code', 'Code'), $c('product', 'Product'), $c('expiry', 'Expiry Date'),
                     $c('days_left', 'Days Left', 'right', true), $c('qty', 'Current Qty', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->expiringProducts($branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->expiringProducts($branch, $req),
             ],
 
             /* ---------------- PURCHASE / STOCK-IN REPORTS ---------------- */
@@ -394,7 +856,7 @@ class RestaurantReportController extends Controller
                     $c('supplier', 'Supplier'), $c('entries', 'Entries', 'right', true, true),
                     $c('qty', 'Qty', 'right', true, true), $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->purchasesBySupplier($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->purchasesBySupplier($from, $to, $branch, $req),
             ],
             'purchases-supplier-detail' => [
                 'group' => 'Purchase & Stock-In Reports', 'title' => 'Purchases By Supplier Detail', 'icon' => 'fa-list',
@@ -404,7 +866,7 @@ class RestaurantReportController extends Controller
                     $c('unit', 'UOM'), $c('qty', 'Qty', 'right', true, true),
                     $c('value', 'Value', 'right', true, true), $c('note', 'Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->purchasesSupplierDetail($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->purchasesSupplierDetail($from, $to, $branch, $req),
             ],
             'purchases-departments' => [
                 'group' => 'Purchase & Stock-In Reports', 'title' => 'Purchases By Department', 'icon' => 'fa-sitemap',
@@ -413,7 +875,7 @@ class RestaurantReportController extends Controller
                     $c('department', 'Department'), $c('qty', 'Qty', 'right', true, true),
                     $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->purchasesByDepartment($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->purchasesByDepartment($from, $to, $branch, $req),
             ],
             'purchases-categories' => [
                 'group' => 'Purchase & Stock-In Reports', 'title' => 'Purchases By Category', 'icon' => 'fa-tags',
@@ -422,7 +884,7 @@ class RestaurantReportController extends Controller
                     $c('category', 'Category'), $c('qty', 'Qty', 'right', true, true),
                     $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->purchasesByCategory($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->purchasesByCategory($from, $to, $branch, $req),
             ],
             'purchases-locations' => [
                 'group' => 'Purchase & Stock-In Reports', 'title' => 'Purchases By Location', 'icon' => 'fa-location-dot',
@@ -431,7 +893,7 @@ class RestaurantReportController extends Controller
                     $c('location', 'Location'), $c('qty', 'Qty', 'right', true, true),
                     $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->purchasesByLocation($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->purchasesByLocation($from, $to, $branch, $req),
             ],
             'purchases-subcategories' => [
                 'group' => 'Purchase & Stock-In Reports', 'title' => 'Purchases By SubCategory', 'icon' => 'fa-th-list',
@@ -440,7 +902,7 @@ class RestaurantReportController extends Controller
                     $c('subcategory', 'SubCategory'), $c('qty', 'Qty', 'right', true, true),
                     $c('value', 'Value', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->purchasesBySubcategory($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->purchasesBySubcategory($from, $to, $branch, $req),
             ],
             'product-purchase-detail' => [
                 'group' => 'Purchase & Stock-In Reports', 'title' => 'Product Purchase Detail', 'icon' => 'fa-boxes',
@@ -450,7 +912,7 @@ class RestaurantReportController extends Controller
                     $c('department', 'Department'), $c('qty', 'Qty', 'right', true, true),
                     $c('value', 'Value', 'right', true, true), $c('note', 'Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->productPurchaseDetail($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->productPurchaseDetail($from, $to, $branch, $req),
             ],
             'payment-supplier' => [
                 'group' => 'Purchase & Stock-In Reports', 'title' => 'Payment By Supplier Report', 'icon' => 'fa-money-bill-transfer',
@@ -459,7 +921,7 @@ class RestaurantReportController extends Controller
                     $c('date', 'Date'), $c('supplier', 'Supplier'), $c('method', 'Method'),
                     $c('amount', 'Amount', 'right', true, true), $c('note', 'Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->paymentBySupplier($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->paymentBySupplier($from, $to, $branch, $req),
             ],
 
             /* ---------------- FINANCE / MISC ---------------- */
@@ -467,7 +929,7 @@ class RestaurantReportController extends Controller
                 'group' => 'Finance Reports', 'title' => 'Profit & Loss', 'icon' => 'fa-chart-line',
                 'desc' => 'Restaurant P&L: revenue, COGS (shop stock cost) and expenses.',
                 'columns' => [$c('item', 'Item'), $c('amount', 'Amount', 'right', true)],
-                'query' => fn ($from, $to, $req, $branch) => $this->profitLoss($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->profitLoss($from, $to, $branch, $req),
             ],
             'bank-payments' => [
                 'group' => 'Finance Reports', 'title' => 'Bank Payments Report', 'icon' => 'fa-building-columns',
@@ -476,7 +938,7 @@ class RestaurantReportController extends Controller
                     $c('date', 'Date'), $c('source', 'Source'), $c('party', 'Party'),
                     $c('method', 'Method'), $c('amount', 'Amount', 'right', true, true), $c('note', 'Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->bankPayments($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->bankPayments($from, $to, $branch, $req),
             ],
             'waiter-report' => [
                 'group' => 'Sales Reports', 'title' => 'Waiter Report', 'icon' => 'fa-user-tie',
@@ -486,7 +948,7 @@ class RestaurantReportController extends Controller
                     $c('qty', 'Qty', 'right', true, true), $c('gross', 'Gross', 'right', true, true),
                     $c('net', 'Net Sale', 'right', true, true), $c('commission', 'Commission', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->waiterReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->waiterReport($from, $to, $branch, $req),
             ],
             'order-deals' => [
                 'group' => 'Sales Reports', 'title' => 'By Order Deals', 'icon' => 'fa-tags',
@@ -495,7 +957,7 @@ class RestaurantReportController extends Controller
                     $c('deal', 'Deal'), $c('orders', 'Orders', 'right', true, true),
                     $c('discount', 'Deal Discount', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->orderDealsReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->orderDealsReport($from, $to, $branch, $req),
             ],
             'commission-sales' => [
                 'group' => 'Sales Reports', 'title' => 'Commission On Sales', 'icon' => 'fa-percent',
@@ -505,7 +967,7 @@ class RestaurantReportController extends Controller
                     $c('rate', 'Rate %', 'right', true), $c('sale', 'Sale', 'right', true, true),
                     $c('commission', 'Commission', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->commissionSales($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->commissionSales($from, $to, $branch, $req),
             ],
             'services' => [
                 'group' => 'Sales Reports', 'title' => 'Services', 'icon' => 'fa-concierge-bell',
@@ -515,7 +977,7 @@ class RestaurantReportController extends Controller
                     $c('order_type', 'Order Type'), $c('service', 'Service Charge', 'right', true, true),
                     $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->servicesReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->servicesReport($from, $to, $branch, $req),
             ],
             'complementary-orders' => [
                 'group' => 'Sales Reports', 'title' => 'Complementary Orders', 'icon' => 'fa-gift',
@@ -525,7 +987,7 @@ class RestaurantReportController extends Controller
                     $c('waiter', 'Waiter'), $c('order_type', 'Order Type'),
                     $c('gross', 'Item Value', 'right', true, true), $c('net', 'Net Sale', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->complementaryOrders($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->complementaryOrders($from, $to, $branch, $req),
             ],
             'cash-float' => [
                 'group' => 'Finance Reports', 'title' => 'Cash Float Report', 'icon' => 'fa-coins',
@@ -534,7 +996,7 @@ class RestaurantReportController extends Controller
                     $c('date', 'Date'), $c('type', 'Type'), $c('category', 'Category'),
                     $c('amount', 'Amount', 'right', true, true), $c('note', 'Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->cashFloatReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->cashFloatReport($from, $to, $branch, $req),
             ],
             'till-summary' => [
                 'group' => 'Finance Reports', 'title' => 'Till Summary', 'icon' => 'fa-cash-register',
@@ -544,7 +1006,7 @@ class RestaurantReportController extends Controller
                     $c('opening', 'Opening', 'right', true, true), $c('expected', 'Expected', 'right', true, true),
                     $c('actual', 'Actual', 'right', true, true), $c('difference', 'Difference', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->tillSummary($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->tillSummary($from, $to, $branch, $req),
             ],
             'employee-clocking' => [
                 'group' => 'Sales Reports', 'title' => 'Employee Clocking', 'icon' => 'fa-clock',
@@ -554,7 +1016,7 @@ class RestaurantReportController extends Controller
                     $c('clock_in', 'Clock In'), $c('clock_out', 'Clock Out'),
                     $c('hours', 'Hours', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->employeeClocking($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->employeeClocking($from, $to, $branch, $req),
             ],
             'shifts' => [
                 'group' => 'Sales Reports', 'title' => 'Shifts', 'icon' => 'fa-business-time',
@@ -562,7 +1024,7 @@ class RestaurantReportController extends Controller
                 'columns' => [
                     $c('name', 'Shift'), $c('start_time', 'Start'), $c('end_time', 'End'), $c('status', 'Status'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->shiftsReport($branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->shiftsReport($branch, $req),
             ],
             'stock-transfers' => [
                 'group' => 'Inventory Reports', 'title' => 'Stock Transfer Report', 'icon' => 'fa-right-left',
@@ -571,7 +1033,7 @@ class RestaurantReportController extends Controller
                     $c('date', 'Date'), $c('product', 'Product'), $c('from_shop', 'From'),
                     $c('to_shop', 'To'), $c('qty', 'Qty', 'right', true, true), $c('remarks', 'Remarks'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->stockTransfersReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->stockTransfersReport($from, $to, $branch, $req),
             ],
             'expense-payout' => [
                 'group' => 'Finance Reports', 'title' => 'Expense & Payout', 'icon' => 'fa-wallet',
@@ -581,7 +1043,7 @@ class RestaurantReportController extends Controller
                     $c('category', 'Category'), $c('party', 'Paid To / Party'), $c('method', 'Method'),
                     $c('amount', 'Amount', 'right', true, true), $c('note', 'Note'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->expenseAndPayout($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->expenseAndPayout($from, $to, $branch, $req),
             ],
             'payout' => [
                 'group' => 'Finance Reports', 'title' => 'Payout', 'icon' => 'fa-hand-holding-dollar',
@@ -591,7 +1053,7 @@ class RestaurantReportController extends Controller
                     $c('paid_to', 'Paid To'), $c('method', 'Method'), $c('created_by', 'Recorded By'),
                     $c('amount', 'Amount', 'right', true, true), $c('note', 'Description'),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->payoutReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->payoutReport($from, $to, $branch, $req),
             ],
             'history' => [
                 'group' => 'Sales Reports', 'title' => 'History', 'icon' => 'fa-clock-rotate-left',
@@ -602,7 +1064,7 @@ class RestaurantReportController extends Controller
                     $c('items', 'Items', 'right', true, true), $c('net', 'Net Amount', 'right', true, true),
                     $c('paid', 'Paid', 'right', true, true),
                 ],
-                'query' => fn ($from, $to, $req, $branch) => $this->historyReport($from, $to, $branch),
+                'query' => fn ($from, $to, $req, $branch) => $this->historyReport($from, $to, $branch, $req),
             ],
             'product-history' => [
                 'group' => 'Inventory Reports', 'title' => 'Product History', 'icon' => 'fa-timeline',
@@ -626,9 +1088,9 @@ class RestaurantReportController extends Controller
         return $query->get()->map(fn ($r) => (array) $r)->all();
     }
 
-    private function salesBase($from, $to, int $branch)
+    private function salesBase($from, $to, int $branch, ?Request $req = null, bool $applySearch = true)
     {
-        return DB::table('sales')
+        $query = DB::table('sales')
             ->where('sales.branch_id', $branch)
             ->whereBetween('sales.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
             ->where(function ($q) {
@@ -637,23 +1099,39 @@ class RestaurantReportController extends Controller
             ->where(function ($q) {
                 $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
             });
+
+        if ($req) {
+            $this->applySalesFilters($query, $req);
+            if ($applySearch) {
+                $this->applySaleSearch($query, $req, false);
+            }
+        }
+
+        return $query;
     }
 
-    private function saleItemsBase($from, $to, int $branch)
+    private function saleItemsBase($from, $to, int $branch, ?Request $req = null)
     {
-        return $this->salesBase($from, $to, $branch)
+        $query = $this->salesBase($from, $to, $branch, $req, false)
             ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id')
             ->leftJoin('products', 'products.id', '=', 'sale_items.product_id');
+
+        if ($req) {
+            $this->applySaleItemFilters($query, $req);
+            $this->applySaleSearch($query, $req, true);
+        }
+
+        return $query;
     }
 
     /* ------------------------------------------------------------------ */
     /*  Sales reports                                                      */
     /* ------------------------------------------------------------------ */
 
-    private function salesByCustomers($from, $to, $branch): array
+    private function salesByCustomers($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                 ->selectRaw("COALESCE(customers.customer_name, sales.walkin_name, 'Walk-in') as customer,
                     COUNT(*) as orders,
@@ -667,10 +1145,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesByEmployees($from, $to, $branch): array
+    private function salesByEmployees($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('users', 'users.id', '=', 'sales.user_id')
                 ->selectRaw("COALESCE(users.name, 'Unassigned') as employee,
                     COUNT(*) as orders,
@@ -683,10 +1161,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesByDays($from, $to, $branch): array
+    private function salesByDays($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->selectRaw("DATE(sales.created_at) as day,
                     COUNT(*) as orders,
                     COALESCE(SUM(sales.total_items),0) as qty,
@@ -700,10 +1178,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesByOrderTypes($from, $to, $branch): array
+    private function salesByOrderTypes($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(NULLIF(sales.order_type,''), 'takeaway') as type,
                     COUNT(*) as orders,
                     COALESCE(SUM(sales.total_items),0) as qty,
@@ -715,12 +1193,12 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesByProducts($from, $to, $branch): array
+    private function salesByProducts($from, $to, $branch, ?Request $req = null): array
     {
         $hasVariantData = Schema::hasColumn('sale_items', 'variant_data');
         $hasVariantId = Schema::hasColumn('sale_items', 'variant_id');
 
-        $query = $this->saleItemsBase($from, $to, $branch);
+        $query = $this->saleItemsBase($from, $to, $branch, $req);
         if ($hasVariantId) {
             $query->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id');
         }
@@ -808,10 +1286,10 @@ class RestaurantReportController extends Controller
         return is_string($variantData) ? trim($variantData) : '';
     }
 
-    private function salesProductDetails($from, $to, $branch): array
+    private function salesProductDetails($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->saleItemsBase($from, $to, $branch)
+            $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                 ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id')
                 ->selectRaw("DATE(sales.created_at) as date,
@@ -829,10 +1307,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesCustomerOrders($from, $to, $branch): array
+    private function salesCustomerOrders($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                 ->selectRaw("DATE(sales.created_at) as date,
                     COALESCE(sales.invoice_no, CONCAT('SALE-', sales.id)) as invoice,
@@ -844,10 +1322,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesByDepartments($from, $to, $branch): array
+    private function salesByDepartments($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->saleItemsBase($from, $to, $branch)
+            $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
                 ->selectRaw("COALESCE(pd.name, 'Unassigned') as department,
                     COALESCE(SUM(sale_items.qty),0) as qty,
@@ -857,10 +1335,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesByCategories($from, $to, $branch): array
+    private function salesByCategories($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->saleItemsBase($from, $to, $branch)
+            $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
                 ->selectRaw("COALESCE(categories.name, 'Uncategorized') as category,
                     COALESCE(SUM(sale_items.qty),0) as qty,
@@ -870,10 +1348,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesBySuppliers($from, $to, $branch): array
+    private function salesBySuppliers($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->saleItemsBase($from, $to, $branch)
+            $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('vendors', 'vendors.id', '=', 'sale_items.vendor_id')
                 ->selectRaw("COALESCE(vendors.name, 'Unassigned') as supplier,
                     COALESCE(SUM(sale_items.qty),0) as qty,
@@ -883,10 +1361,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesByShops($from, $to, $branch): array
+    private function salesByShops($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('branches', 'branches.id', '=', 'sales.branch_id')
                 ->selectRaw("COALESCE(branches.name, 'Shop') as shop,
                     COUNT(*) as orders,
@@ -897,16 +1375,20 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function salesDetails($from, $to, $branch): array
+    private function salesDetails($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->saleItemsBase($from, $to, $branch)
+            $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                 ->leftJoin('users', 'users.id', '=', 'sales.user_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id')
                 ->selectRaw("DATE(sales.created_at) as date,
                     COALESCE(sales.invoice_no, CONCAT('SALE-', sales.id)) as invoice,
                     COALESCE(customers.customer_name, sales.walkin_name, 'Walk-in') as customer,
-                    COALESCE(products.item_name, sale_items.product_name, 'Manual Item') as product,
+                    CASE
+                        WHEN product_variants.name IS NOT NULL THEN CONCAT(COALESCE(products.item_name, 'Item'), ' — ', product_variants.name)
+                        ELSE COALESCE(NULLIF(sale_items.product_name, ''), products.item_name, 'Manual Item')
+                    END as product,
                     COALESCE(NULLIF(sales.order_type,''), 'takeaway') as order_type,
                     COALESCE(users.name, 'Unassigned') as cashier,
                     sale_items.qty as qty,
@@ -915,23 +1397,27 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function mostSelling($from, $to, $branch): array
+    private function mostSelling($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->saleItemsBase($from, $to, $branch)
+            $this->saleItemsBase($from, $to, $branch, $req)
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id')
                 ->selectRaw("COALESCE(products.item_code, 'MANUAL') as code,
-                    COALESCE(products.item_name, sale_items.product_name, 'Manual Item') as product,
+                    CASE
+                        WHEN product_variants.name IS NOT NULL THEN CONCAT(COALESCE(products.item_name, 'Item'), ' — ', product_variants.name)
+                        ELSE COALESCE(NULLIF(sale_items.product_name, ''), products.item_name, 'Manual Item')
+                    END as product,
                     COALESCE(SUM(sale_items.qty),0) as qty,
                     COALESCE(SUM(sale_items.total),0) as net")
-                ->groupBy('products.id', 'products.item_code', 'products.item_name', 'sale_items.product_name')
+                ->groupBy('products.id', 'products.item_code', 'products.item_name', 'product_variants.name', 'sale_items.product_name')
                 ->orderByDesc('qty')
         );
     }
 
-    private function riderReport($from, $to, $branch): array
+    private function riderReport($from, $to, $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('riders', 'riders.id', '=', 'sales.rider_id')
                 ->where(function ($q) {
                     $q->whereNotNull('sales.rider_id')
@@ -942,21 +1428,32 @@ class RestaurantReportController extends Controller
                     COUNT(*) as deliveries,
                     COALESCE(SUM(CASE WHEN sales.delivery_status = 'delivered' OR sales.order_status = 'completed' THEN 1 ELSE 0 END),0) as delivered,
                     COALESCE(SUM(sales.total_net),0) as amount,
-                    COALESCE(SUM(sales.cash),0) as cash_collected")
+                    COALESCE(SUM(GREATEST(0, COALESCE(sales.cash, 0) - COALESCE(sales.`change`, 0))),0) as cash_collected")
                 ->groupBy('sales.rider_id', 'sales.rider_name', 'riders.name')
                 ->orderByDesc('amount')
         );
     }
 
-    private function refunds($from, $to, $branch): array
+    private function refunds($from, $to, $branch, ?Request $req = null): array
     {
+        $query = DB::table('sale_returns')
+            ->where('sale_returns.branch_id', $branch)
+            ->whereBetween('sale_returns.return_date', [$from, $to])
+            ->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id')
+            ->leftJoin('customers', 'customers.id', '=', 'sale_returns.customer_id');
+
+        if ($req) {
+            if (($status = $this->filterValue($req, 'status')) !== null) {
+                $query->whereRaw('LOWER(COALESCE(sale_returns.status, \'posted\')) = ?', [strtolower($status)]);
+            }
+            if (($customerId = $this->filterValue($req, 'customer_id')) !== null) {
+                $query->where('sale_returns.customer_id', (int) $customerId);
+            }
+            $this->applyTextFilter($query, $req, ['sale_returns.return_invoice', 'sales.invoice_no', 'customers.customer_name']);
+        }
+
         return $this->rows(
-            DB::table('sale_returns')
-                ->where('sale_returns.branch_id', $branch)
-                ->whereBetween('sale_returns.return_date', [$from, $to])
-                ->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id')
-                ->leftJoin('customers', 'customers.id', '=', 'sale_returns.customer_id')
-                ->selectRaw("sale_returns.return_invoice,
+            $query->selectRaw("sale_returns.return_invoice,
                     sale_returns.return_date as date,
                     COALESCE(sales.invoice_no, '-') as invoice,
                     COALESCE(customers.customer_name, '-') as customer,
@@ -972,9 +1469,9 @@ class RestaurantReportController extends Controller
     /*  Inventory reports                                                  */
     /* ------------------------------------------------------------------ */
 
-    private function shopStockBase(int $branch)
+    private function shopStockBase(int $branch, ?Request $req = null)
     {
-        return DB::table('shop_stocks')
+        $query = DB::table('shop_stocks')
             ->join('products', 'products.id', '=', 'shop_stocks.product_id')
             ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_stocks.variant_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
@@ -994,6 +1491,13 @@ class RestaurantReportController extends Controller
                         });
                 });
             });
+
+        if ($req) {
+            $this->applyProductFilters($query, $req);
+            $this->applyTextFilter($query, $req, ['products.item_name', 'products.item_code', 'product_variants.name']);
+        }
+
+        return $query;
     }
 
     private function stockValueExpr(): string
@@ -1001,10 +1505,10 @@ class RestaurantReportController extends Controller
         return '(shop_stocks.quantity * COALESCE(NULLIF(product_variants.purchase_price, 0), products.purchase_price_per_piece, 0))';
     }
 
-    private function inventoryByDepartments(int $branch): array
+    private function inventoryByDepartments(int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->shopStockBase($branch)
+            $this->shopStockBase($branch, $req)
                 ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
                 ->selectRaw("COALESCE(pd.name, 'Unassigned') as department,
                     COUNT(DISTINCT shop_stocks.product_id) as products,
@@ -1015,10 +1519,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function inventoryByCategories(int $branch): array
+    private function inventoryByCategories(int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->shopStockBase($branch)
+            $this->shopStockBase($branch, $req)
                 ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
                 ->selectRaw("COALESCE(categories.name, 'Uncategorized') as category,
                     COUNT(DISTINCT shop_stocks.product_id) as products,
@@ -1029,10 +1533,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function inventoryByShops(int $branch): array
+    private function inventoryByShops(int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->shopStockBase($branch)
+            $this->shopStockBase($branch, $req)
                 ->leftJoin('branches', 'branches.id', '=', 'shop_stocks.branch_id')
                 ->selectRaw("COALESCE(branches.name, 'Shop') as shop,
                     COUNT(DISTINCT shop_stocks.product_id) as products,
@@ -1043,9 +1547,9 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function stockPosition($from, $to, int $branch, string $mode): array
+    private function stockPosition($from, $to, int $branch, string $mode, ?Request $req = null): array
     {
-        $stockRows = $this->shopStockBase($branch)
+        $stockRows = $this->shopStockBase($branch, $req)
             ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
             ->selectRaw("shop_stocks.product_id, shop_stocks.variant_id, shop_stocks.quantity,
                 COALESCE(products.item_code,'-') as code,
@@ -1092,19 +1596,25 @@ class RestaurantReportController extends Controller
         return $rows;
     }
 
-    private function recipesConsumed($from, $to, int $branch): array
+    private function recipesConsumed($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('stock_movements')
+            ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
+            ->leftJoin('units', 'units.id', '=', 'products.unit_id')
+            ->where('stock_movements.branch_id', $branch)
+            ->where('stock_movements.location_type', 'shop')
+            ->where('stock_movements.type', 'out')
+            ->where('stock_movements.ref_type', 'SALE_RECIPE')
+            ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            $this->applyProductFilters($query, $req);
+            $this->applyTextFilter($query, $req, ['products.item_name', 'products.item_code']);
+        }
+
         return $this->rows(
-            DB::table('stock_movements')
-                ->join('products', 'products.id', '=', 'stock_movements.product_id')
-                ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
-                ->leftJoin('units', 'units.id', '=', 'products.unit_id')
-                ->where('stock_movements.branch_id', $branch)
-                ->where('stock_movements.location_type', 'shop')
-                ->where('stock_movements.type', 'out')
-                ->where('stock_movements.ref_type', 'SALE_RECIPE')
-                ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
+            $query->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
                     COALESCE(pd.name,'-') as department, COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
                     COALESCE(SUM(ABS(stock_movements.qty)),0) as qty,
                     COALESCE(SUM(ABS(stock_movements.qty) * COALESCE(products.purchase_price_per_piece,0)),0) as value")
@@ -1113,19 +1623,25 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function stockReturns($from, $to, int $branch): array
+    private function stockReturns($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('stock_movements')
+            ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
+            ->leftJoin('units', 'units.id', '=', 'products.unit_id')
+            ->where('stock_movements.branch_id', $branch)
+            ->where('stock_movements.location_type', 'shop')
+            ->where('stock_movements.type', 'in')
+            ->where('stock_movements.ref_type', 'SALE_RETURN')
+            ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            $this->applyProductFilters($query, $req);
+            $this->applyTextFilter($query, $req, ['products.item_name', 'products.item_code', 'product_variants.name', 'stock_movements.note']);
+        }
+
         return $this->rows(
-            DB::table('stock_movements')
-                ->join('products', 'products.id', '=', 'stock_movements.product_id')
-                ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
-                ->leftJoin('units', 'units.id', '=', 'products.unit_id')
-                ->where('stock_movements.branch_id', $branch)
-                ->where('stock_movements.location_type', 'shop')
-                ->where('stock_movements.type', 'in')
-                ->where('stock_movements.ref_type', 'SALE_RETURN')
-                ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("COALESCE(products.item_code,'-') as code,
+            $query->selectRaw("COALESCE(products.item_code,'-') as code,
                     CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
                     COALESCE(SUM(ABS(stock_movements.qty)),0) as qty,
@@ -1136,17 +1652,26 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function stockAdjustments($from, $to, int $branch): array
+    private function stockAdjustments($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('stock_movements')
+            ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
+            ->where('stock_movements.branch_id', $branch)
+            ->where('stock_movements.location_type', 'shop')
+            ->where('stock_movements.type', 'adjustment')
+            ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            $this->applyProductFilters($query, $req);
+            if (($refType = $this->filterValue($req, 'ref_type')) !== null) {
+                $query->where('stock_movements.ref_type', $refType);
+            }
+            $this->applyTextFilter($query, $req, ['products.item_name', 'products.item_code', 'product_variants.name', 'stock_movements.note']);
+        }
+
         return $this->rows(
-            DB::table('stock_movements')
-                ->join('products', 'products.id', '=', 'stock_movements.product_id')
-                ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
-                ->where('stock_movements.branch_id', $branch)
-                ->where('stock_movements.location_type', 'shop')
-                ->where('stock_movements.type', 'adjustment')
-                ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("DATE(stock_movements.created_at) as date,
+            $query->selectRaw("DATE(stock_movements.created_at) as date,
                     COALESCE(products.item_code,'-') as code,
                     CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     stock_movements.qty as qty,
@@ -1156,17 +1681,23 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function wasteReport($from, $to, int $branch): array
+    private function wasteReport($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('stock_movements')
+            ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
+            ->where('stock_movements.branch_id', $branch)
+            ->where('stock_movements.location_type', 'shop')
+            ->whereIn('stock_movements.ref_type', ['WASTE', 'SHOP_WASTE'])
+            ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            $this->applyProductFilters($query, $req);
+            $this->applyTextFilter($query, $req, ['products.item_name', 'products.item_code', 'product_variants.name', 'stock_movements.note']);
+        }
+
         return $this->rows(
-            DB::table('stock_movements')
-                ->join('products', 'products.id', '=', 'stock_movements.product_id')
-                ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
-                ->where('stock_movements.branch_id', $branch)
-                ->where('stock_movements.location_type', 'shop')
-                ->whereIn('stock_movements.ref_type', ['WASTE', 'SHOP_WASTE'])
-                ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("DATE(stock_movements.created_at) as date,
+            $query->selectRaw("DATE(stock_movements.created_at) as date,
                     COALESCE(products.item_code,'-') as code,
                     CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     ABS(stock_movements.qty) as qty,
@@ -1175,16 +1706,22 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function newlyAddedProducts($from, $to, int $branch): array
+    private function newlyAddedProducts($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('products')
+            ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
+            ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+            ->where('products.branch_id', $branch)
+            ->whereNull('products.deleted_at')
+            ->whereBetween('products.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            $this->applyProductFilters($query, $req);
+            $this->applyTextFilter($query, $req, ['products.item_name', 'products.item_code', 'products.product_type', 'pd.name', 'categories.name']);
+        }
+
         return $this->rows(
-            DB::table('products')
-                ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
-                ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
-                ->where('products.branch_id', $branch)
-                ->whereNull('products.deleted_at')
-                ->whereBetween('products.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
+            $query->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
                     COALESCE(products.product_type,'-') as type,
                     COALESCE(pd.name,'-') as department, COALESCE(categories.name,'-') as category,
                     DATE(products.created_at) as created")
@@ -1192,10 +1729,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function expiredProducts(int $branch): array
+    private function expiredProducts(int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->shopStockBase($branch)
+            $this->shopStockBase($branch, $req)
                 ->whereNotNull('shop_stocks.expiry_date')
                 ->whereDate('shop_stocks.expiry_date', '<', now()->toDateString())
                 ->selectRaw("COALESCE(products.item_code,'-') as code,
@@ -1205,13 +1742,17 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function expiringProducts(int $branch): array
+    private function expiringProducts(int $branch, ?Request $req = null): array
     {
         $today = now()->toDateString();
-        $limit = now()->addDays(30)->toDateString();
+        $days = 30;
+        if ($req && ($daysInput = $this->filterValue($req, 'expiry_days')) !== null) {
+            $days = max(1, min(365, (int) $daysInput));
+        }
+        $limit = now()->addDays($days)->toDateString();
 
         return $this->rows(
-            $this->shopStockBase($branch)
+            $this->shopStockBase($branch, $req)
                 ->whereNotNull('shop_stocks.expiry_date')
                 ->whereDate('shop_stocks.expiry_date', '>=', $today)
                 ->whereDate('shop_stocks.expiry_date', '<=', $limit)
@@ -1228,10 +1769,11 @@ class RestaurantReportController extends Controller
     /*  Purchase / Stock-In reports                                        */
     /* ------------------------------------------------------------------ */
 
-    private function stockInBase($from, $to, int $branch)
+    private function stockInBase($from, $to, int $branch, ?Request $req = null)
     {
-        return DB::table('stock_movements')
+        $query = DB::table('stock_movements')
             ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
             ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
@@ -1245,105 +1787,136 @@ class RestaurantReportController extends Controller
             ->where('stock_movements.type', 'in')
             ->whereIn('stock_movements.ref_type', ['SHOP_STOCK_IN', 'SHOP_OPENING'])
             ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            $this->applyProductFilters($query, $req);
+            if (($supplierId = $this->filterValue($req, 'supplier_id')) !== null) {
+                $query->whereRaw('COALESCE(stock_movements.supplier_id, products.supplier_id) = ?', [(int) $supplierId]);
+            }
+            $this->applyTextFilter($query, $req, [
+                'products.item_name', 'products.item_code', 'product_variants.name',
+                'vendors.name', 'stock_movements.note',
+            ]);
+        }
+
+        return $query;
     }
 
-    private function purchasesBySupplier($from, $to, int $branch): array
+    private function movementCostExpr(): string
+    {
+        return 'COALESCE(NULLIF(product_variants.purchase_price, 0), products.purchase_price_per_piece, 0)';
+    }
+
+    private function purchasesBySupplier($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->stockInBase($from, $to, $branch)
+            $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(vendors.name, 'Unassigned') as supplier,
                     COUNT(*) as entries,
                     COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * COALESCE(products.purchase_price_per_piece,0)),0) as value")
+                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('vendors.name')
                 ->orderByDesc('value')
         );
     }
 
-    private function purchasesSupplierDetail($from, $to, int $branch): array
+    private function purchasesSupplierDetail($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->stockInBase($from, $to, $branch)
+            $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("DATE(stock_movements.created_at) as date,
                     COALESCE(vendors.name, 'Unassigned') as supplier,
-                    products.item_name as product, COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
+                    COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
                     stock_movements.qty as qty,
-                    (stock_movements.qty * COALESCE(products.purchase_price_per_piece,0)) as value,
+                    (stock_movements.qty * ".$this->movementCostExpr().") as value,
                     COALESCE(stock_movements.note,'-') as note")
                 ->orderByDesc('stock_movements.id')
         );
     }
 
-    private function purchasesByDepartment($from, $to, int $branch): array
+    private function purchasesByDepartment($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->stockInBase($from, $to, $branch)
+            $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(pd.name, 'Unassigned') as department,
                     COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * COALESCE(products.purchase_price_per_piece,0)),0) as value")
+                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('pd.name')
                 ->orderByDesc('value')
         );
     }
 
-    private function purchasesByCategory($from, $to, int $branch): array
+    private function purchasesByCategory($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->stockInBase($from, $to, $branch)
+            $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(categories.name, 'Uncategorized') as category,
                     COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * COALESCE(products.purchase_price_per_piece,0)),0) as value")
+                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('categories.name')
                 ->orderByDesc('value')
         );
     }
 
-    private function purchasesByLocation($from, $to, int $branch): array
+    private function purchasesByLocation($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->stockInBase($from, $to, $branch)
+            $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(branches.name, 'Shop') as location,
                     COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * COALESCE(products.purchase_price_per_piece,0)),0) as value")
+                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('branches.name')
                 ->orderByDesc('value')
         );
     }
 
-    private function purchasesBySubcategory($from, $to, int $branch): array
+    private function purchasesBySubcategory($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->stockInBase($from, $to, $branch)
+            $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(subcategories.name, 'Unassigned') as subcategory,
                     COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * COALESCE(products.purchase_price_per_piece,0)),0) as value")
+                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('subcategories.name')
                 ->orderByDesc('value')
         );
     }
 
-    private function productPurchaseDetail($from, $to, int $branch): array
+    private function productPurchaseDetail($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->stockInBase($from, $to, $branch)
+            $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("DATE(stock_movements.created_at) as date,
-                    COALESCE(products.item_code,'-') as code, products.item_name as product,
+                    COALESCE(products.item_code,'-') as code,
+                    CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     COALESCE(pd.name,'-') as department,
                     stock_movements.qty as qty,
-                    (stock_movements.qty * COALESCE(products.purchase_price_per_piece,0)) as value,
+                    (stock_movements.qty * ".$this->movementCostExpr().") as value,
                     COALESCE(stock_movements.note,'-') as note")
                 ->orderByDesc('stock_movements.id')
         );
     }
 
-    private function paymentBySupplier($from, $to, int $branch): array
+    private function paymentBySupplier($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('vendor_payments')
+            ->leftJoin('vendors', 'vendors.id', '=', 'vendor_payments.vendor_id')
+            ->where('vendor_payments.branch_id', $branch)
+            ->whereBetween('vendor_payments.payment_date', [$from, $to]);
+
+        if ($req) {
+            if (($supplierId = $this->filterValue($req, 'supplier_id')) !== null) {
+                $query->where('vendor_payments.vendor_id', (int) $supplierId);
+            }
+            if (($method = $this->filterValue($req, 'method')) !== null) {
+                $query->whereRaw("LOWER(COALESCE(vendor_payments.payment_method,'cash')) = ?", [strtolower($method)]);
+            }
+            $this->applyTextFilter($query, $req, ['vendors.name', 'vendor_payments.note', 'vendor_payments.payment_method']);
+        }
+
         return $this->rows(
-            DB::table('vendor_payments')
-                ->leftJoin('vendors', 'vendors.id', '=', 'vendor_payments.vendor_id')
-                ->where('vendor_payments.branch_id', $branch)
-                ->whereBetween('vendor_payments.payment_date', [$from, $to])
-                ->selectRaw("vendor_payments.payment_date as date,
+            $query->selectRaw("vendor_payments.payment_date as date,
                     COALESCE(vendors.name, 'Supplier') as supplier,
                     COALESCE(NULLIF(vendor_payments.payment_method,''), 'Cash') as method,
                     COALESCE(vendor_payments.amount,0) as amount,
@@ -1356,12 +1929,13 @@ class RestaurantReportController extends Controller
     /*  Finance / Misc reports                                             */
     /* ------------------------------------------------------------------ */
 
-    private function profitLoss($from, $to, int $branch): array
+    private function profitLoss($from, $to, int $branch, ?Request $req = null): array
     {
-        $revenue = (float) $this->salesBase($from, $to, $branch)->sum('sales.total_net');
+        $revenue = (float) $this->salesBase($from, $to, $branch, $req)->sum('sales.total_net');
 
         $refunds = (float) DB::table('sale_returns')
             ->where('branch_id', $branch)
+            ->whereIn('status', ['approved', 'posted', 'completed'])
             ->whereBetween('return_date', [$from, $to])
             ->sum('net_amount');
 
@@ -1369,6 +1943,7 @@ class RestaurantReportController extends Controller
 
         $cogsOut = (float) DB::table('stock_movements')
             ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
             ->where('stock_movements.branch_id', $branch)
             ->where('stock_movements.location_type', 'shop')
             ->where('stock_movements.type', 'out')
@@ -1383,17 +1958,22 @@ class RestaurantReportController extends Controller
                     });
             })
             ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-            ->selectRaw('COALESCE(SUM(ABS(stock_movements.qty) * COALESCE(products.purchase_price_per_piece,0)),0) as v')
+            ->selectRaw('COALESCE(SUM(ABS(stock_movements.qty) * '.$this->movementCostExpr().'),0) as v')
             ->value('v');
 
         $cogsRestored = (float) DB::table('stock_movements')
             ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_movements.variant_id')
             ->where('stock_movements.branch_id', $branch)
             ->where('stock_movements.location_type', 'shop')
             ->where('stock_movements.type', 'in')
             ->whereIn('stock_movements.ref_type', ['SALE_RETURN', 'SALE_CANCEL'])
+            ->where(function ($q) {
+                $q->whereNull('products.product_type')
+                    ->orWhere('products.product_type', '!=', 'menu_recipe');
+            })
             ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-            ->selectRaw('COALESCE(SUM(ABS(stock_movements.qty) * COALESCE(products.purchase_price_per_piece,0)),0) as v')
+            ->selectRaw('COALESCE(SUM(ABS(stock_movements.qty) * '.$this->movementCostExpr().'),0) as v')
             ->value('v');
 
         $cogs = max(0.0, $cogsOut - $cogsRestored);
@@ -1423,47 +2003,87 @@ class RestaurantReportController extends Controller
         ];
     }
 
-    private function bankPayments($from, $to, int $branch): array
+    private function bankPayments($from, $to, int $branch, ?Request $req = null): array
     {
         $rows = [];
+        $source = $req ? $this->filterValue($req, 'source') : null;
+        $method = $req ? $this->filterValue($req, 'method') : null;
+        $term   = $req ? $this->filterValue($req, 'q') : null;
+        $like   = $term !== null ? '%' . $term . '%' : null;
 
-        $vendor = DB::table('vendor_payments')
-            ->leftJoin('vendors', 'vendors.id', '=', 'vendor_payments.vendor_id')
-            ->where('vendor_payments.branch_id', $branch)
-            ->whereBetween('vendor_payments.payment_date', [$from, $to])
-            ->whereNotNull('vendor_payments.payment_method')
-            ->whereRaw("LOWER(vendor_payments.payment_method) NOT IN ('cash','')")
-            ->selectRaw("vendor_payments.payment_date as date, 'Vendor Payment' as source,
+        if ($source === null || $source === 'Vendor Payment') {
+            $vendor = DB::table('vendor_payments')
+                ->leftJoin('vendors', 'vendors.id', '=', 'vendor_payments.vendor_id')
+                ->where('vendor_payments.branch_id', $branch)
+                ->whereBetween('vendor_payments.payment_date', [$from, $to])
+                ->whereNotNull('vendor_payments.payment_method')
+                ->whereRaw("LOWER(vendor_payments.payment_method) NOT IN ('cash','')");
+            if ($method !== null) {
+                $vendor->whereRaw('LOWER(vendor_payments.payment_method) = ?', [strtolower($method)]);
+            }
+            if ($like !== null) {
+                $vendor->where(function ($q) use ($like) {
+                    $q->where('vendors.name', 'like', $like)
+                        ->orWhere('vendor_payments.note', 'like', $like)
+                        ->orWhere('vendor_payments.payment_method', 'like', $like);
+                });
+            }
+            $vendor = $vendor->selectRaw("vendor_payments.payment_date as date, 'Vendor Payment' as source,
                 COALESCE(vendors.name,'Supplier') as party, vendor_payments.payment_method as method,
                 vendor_payments.amount as amount, COALESCE(vendor_payments.note,'-') as note")
-            ->get();
-        foreach ($vendor as $r) {
-            $rows[] = (array) $r;
+                ->get();
+            foreach ($vendor as $r) {
+                $rows[] = (array) $r;
+            }
         }
 
-        $customer = DB::table('customer_payments')
-            ->leftJoin('customers', 'customers.id', '=', 'customer_payments.customer_id')
-            ->where('customer_payments.branch_id', $branch)
-            ->whereBetween('customer_payments.payment_date', [$from, $to])
-            ->whereNotNull('customer_payments.payment_method')
-            ->whereRaw("LOWER(customer_payments.payment_method) NOT IN ('cash','')")
-            ->selectRaw("customer_payments.payment_date as date, 'Customer Payment' as source,
+        if ($source === null || $source === 'Customer Payment') {
+            $customer = DB::table('customer_payments')
+                ->leftJoin('customers', 'customers.id', '=', 'customer_payments.customer_id')
+                ->where('customer_payments.branch_id', $branch)
+                ->whereBetween('customer_payments.payment_date', [$from, $to])
+                ->whereNotNull('customer_payments.payment_method')
+                ->whereRaw("LOWER(customer_payments.payment_method) NOT IN ('cash','')");
+            if ($method !== null) {
+                $customer->whereRaw('LOWER(customer_payments.payment_method) = ?', [strtolower($method)]);
+            }
+            if ($like !== null) {
+                $customer->where(function ($q) use ($like) {
+                    $q->where('customers.customer_name', 'like', $like)
+                        ->orWhere('customer_payments.note', 'like', $like)
+                        ->orWhere('customer_payments.payment_method', 'like', $like);
+                });
+            }
+            $customer = $customer->selectRaw("customer_payments.payment_date as date, 'Customer Payment' as source,
                 COALESCE(customers.customer_name,'Customer') as party, customer_payments.payment_method as method,
                 customer_payments.amount as amount, COALESCE(customer_payments.note,'-') as note")
-            ->get();
-        foreach ($customer as $r) {
-            $rows[] = (array) $r;
+                ->get();
+            foreach ($customer as $r) {
+                $rows[] = (array) $r;
+            }
         }
 
-        $payout = DB::table('pay_outs')
-            ->where('branch_id', $branch)
-            ->whereBetween('payout_date', [$from, $to])
-            ->whereRaw("LOWER(COALESCE(payment_method,'cash')) NOT IN ('cash','')")
-            ->selectRaw("payout_date as date, 'Pay Out' as source, paid_to as party,
+        if ($source === null || $source === 'Pay Out') {
+            $payout = DB::table('pay_outs')
+                ->where('branch_id', $branch)
+                ->whereBetween('payout_date', [$from, $to])
+                ->whereRaw("LOWER(COALESCE(payment_method,'cash')) NOT IN ('cash','')");
+            if ($method !== null) {
+                $payout->whereRaw("LOWER(COALESCE(payment_method,'')) = ?", [strtolower($method)]);
+            }
+            if ($like !== null) {
+                $payout->where(function ($q) use ($like) {
+                    $q->where('paid_to', 'like', $like)
+                        ->orWhere('description', 'like', $like)
+                        ->orWhere('payment_method', 'like', $like);
+                });
+            }
+            $payout = $payout->selectRaw("payout_date as date, 'Pay Out' as source, paid_to as party,
                 payment_method as method, amount as amount, COALESCE(description,'-') as note")
-            ->get();
-        foreach ($payout as $r) {
-            $rows[] = (array) $r;
+                ->get();
+            foreach ($payout as $r) {
+                $rows[] = (array) $r;
+            }
         }
 
         usort($rows, fn ($a, $b) => strcmp((string) $b['date'], (string) $a['date']));
@@ -1475,10 +2095,10 @@ class RestaurantReportController extends Controller
     /*  Restaurant operations reports                                      */
     /* ------------------------------------------------------------------ */
 
-    private function waiterReport($from, $to, int $branch): array
+    private function waiterReport($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->where(function ($q) {
                     $q->whereNotNull('sales.waiter_id')->orWhereNotNull('sales.waiter_name');
                 })
@@ -1493,10 +2113,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function orderDealsReport($from, $to, int $branch): array
+    private function orderDealsReport($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->join('order_deals', 'order_deals.id', '=', 'sales.order_deal_id')
                 ->selectRaw("order_deals.name as deal,
                     COUNT(*) as orders,
@@ -1507,10 +2127,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function commissionSales($from, $to, int $branch): array
+    private function commissionSales($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('waiters', 'waiters.id', '=', 'sales.waiter_id')
                 ->where(function ($q) {
                     $q->whereNotNull('sales.waiter_id')->orWhere('sales.waiter_commission', '>', 0);
@@ -1525,10 +2145,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function servicesReport($from, $to, int $branch): array
+    private function servicesReport($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                 ->where('sales.service_charge', '>', 0)
                 ->selectRaw("DATE(sales.created_at) as date,
@@ -1541,10 +2161,10 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function complementaryOrders($from, $to, int $branch): array
+    private function complementaryOrders($from, $to, int $branch, ?Request $req = null): array
     {
         return $this->rows(
-            $this->salesBase($from, $to, $branch)
+            $this->salesBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                 ->where('sales.is_complementary', 1)
                 ->selectRaw("DATE(sales.created_at) as date,
@@ -1558,13 +2178,21 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function cashFloatReport($from, $to, int $branch): array
+    private function cashFloatReport($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('drawer_transactions')
+            ->where('drawer_transactions.branch_id', $branch)
+            ->whereBetween('drawer_transactions.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            if (($type = $this->filterValue($req, 'type')) !== null) {
+                $query->whereRaw('UPPER(COALESCE(drawer_transactions.type, \'in\')) = ?', [strtoupper($type)]);
+            }
+            $this->applyTextFilter($query, $req, ['drawer_transactions.category', 'drawer_transactions.description']);
+        }
+
         return $this->rows(
-            DB::table('drawer_transactions')
-                ->where('drawer_transactions.branch_id', $branch)
-                ->whereBetween('drawer_transactions.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("DATE(drawer_transactions.created_at) as date,
+            $query->selectRaw("DATE(drawer_transactions.created_at) as date,
                     UPPER(COALESCE(drawer_transactions.type,'in')) as type,
                     COALESCE(drawer_transactions.category,'cash_float') as category,
                     COALESCE(drawer_transactions.amount,0) as amount,
@@ -1573,13 +2201,22 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function tillSummary($from, $to, int $branch): array
+    private function tillSummary($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('day_closings')
+            ->where('day_closings.branch_id', $branch)
+            ->whereBetween('day_closings.opened_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req && ($status = $this->filterValue($req, 'status')) !== null) {
+            if (strtolower($status) === 'open') {
+                $query->whereNull('day_closings.closed_at');
+            } elseif (strtolower($status) === 'closed') {
+                $query->whereNotNull('day_closings.closed_at');
+            }
+        }
+
         return $this->rows(
-            DB::table('day_closings')
-                ->where('day_closings.branch_id', $branch)
-                ->whereBetween('day_closings.opened_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("COALESCE(day_closings.opened_at,'-') as opened,
+            $query->selectRaw("COALESCE(day_closings.opened_at,'-') as opened,
                     COALESCE(day_closings.closed_at,'OPEN') as closed,
                     COALESCE(day_closings.opening_balance,0) as opening,
                     COALESCE(day_closings.expected_balance,0) as expected,
@@ -1589,14 +2226,22 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function employeeClocking($from, $to, int $branch): array
+    private function employeeClocking($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('restaurant_clockings')
+            ->leftJoin('restaurant_shifts', 'restaurant_shifts.id', '=', 'restaurant_clockings.shift_id')
+            ->where('restaurant_clockings.branch_id', $branch)
+            ->whereBetween('restaurant_clockings.date', [$from, $to]);
+
+        if ($req) {
+            if (($shiftId = $this->filterValue($req, 'shift_id')) !== null) {
+                $query->where('restaurant_clockings.shift_id', (int) $shiftId);
+            }
+            $this->applyTextFilter($query, $req, ['restaurant_clockings.employee_name', 'restaurant_shifts.name', 'restaurant_clockings.date']);
+        }
+
         return $this->rows(
-            DB::table('restaurant_clockings')
-                ->leftJoin('restaurant_shifts', 'restaurant_shifts.id', '=', 'restaurant_clockings.shift_id')
-                ->where('restaurant_clockings.branch_id', $branch)
-                ->whereBetween('restaurant_clockings.date', [$from, $to])
-                ->selectRaw("restaurant_clockings.date as date,
+            $query->selectRaw("restaurant_clockings.date as date,
                     restaurant_clockings.employee_name as employee,
                     COALESCE(restaurant_shifts.name,'-') as shift,
                     COALESCE(restaurant_clockings.clock_in,'-') as clock_in,
@@ -1608,12 +2253,20 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function shiftsReport(int $branch): array
+    private function shiftsReport(int $branch, ?Request $req = null): array
     {
+        $query = DB::table('restaurant_shifts')
+            ->where('restaurant_shifts.branch_id', $branch);
+
+        if ($req) {
+            if (($status = $this->filterValue($req, 'status')) !== null) {
+                $query->where('restaurant_shifts.is_active', strtolower($status) === 'active' ? 1 : 0);
+            }
+            $this->applyTextFilter($query, $req, ['restaurant_shifts.name', 'restaurant_shifts.start_time', 'restaurant_shifts.end_time']);
+        }
+
         return $this->rows(
-            DB::table('restaurant_shifts')
-                ->where('restaurant_shifts.branch_id', $branch)
-                ->selectRaw("restaurant_shifts.name as name,
+            $query->selectRaw("restaurant_shifts.name as name,
                     COALESCE(restaurant_shifts.start_time,'-') as start_time,
                     COALESCE(restaurant_shifts.end_time,'-') as end_time,
                     CASE WHEN restaurant_shifts.is_active = 1 THEN 'Active' ELSE 'Inactive' END as status")
@@ -1621,20 +2274,31 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function stockTransfersReport($from, $to, int $branch): array
+    private function stockTransfersReport($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('shop_transfers')
+            ->leftJoin('products', 'products.id', '=', 'shop_transfers.product_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_transfers.variant_id')
+            ->leftJoin('branches as fb', 'fb.id', '=', 'shop_transfers.branch_id')
+            ->leftJoin('branches as tb', 'tb.id', '=', 'shop_transfers.to_branch_id')
+            ->where(function ($q) use ($branch) {
+                $q->where('shop_transfers.branch_id', $branch)
+                    ->orWhere('shop_transfers.to_branch_id', $branch);
+            })
+            ->whereBetween('shop_transfers.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            if (($productId = $this->filterValue($req, 'product_id')) !== null) {
+                $query->where('shop_transfers.product_id', (int) $productId);
+            }
+            $this->applyTextFilter($query, $req, [
+                'products.item_name', 'products.item_code', 'product_variants.name',
+                'fb.name', 'tb.name', 'shop_transfers.remarks',
+            ]);
+        }
+
         return $this->rows(
-            DB::table('shop_transfers')
-                ->leftJoin('products', 'products.id', '=', 'shop_transfers.product_id')
-                ->leftJoin('product_variants', 'product_variants.id', '=', 'shop_transfers.variant_id')
-                ->leftJoin('branches as fb', 'fb.id', '=', 'shop_transfers.branch_id')
-                ->leftJoin('branches as tb', 'tb.id', '=', 'shop_transfers.to_branch_id')
-                ->where(function ($q) use ($branch) {
-                    $q->where('shop_transfers.branch_id', $branch)
-                        ->orWhere('shop_transfers.to_branch_id', $branch);
-                })
-                ->whereBetween('shop_transfers.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->selectRaw("DATE(shop_transfers.created_at) as date,
+            $query->selectRaw("DATE(shop_transfers.created_at) as date,
                     CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(COALESCE(products.item_name,'-'), ' — ', product_variants.name) ELSE COALESCE(products.item_name,'-') END as product,
                     COALESCE(fb.name,'-') as from_shop,
                     COALESCE(tb.name,'-') as to_shop,
@@ -1644,59 +2308,90 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function expenseAndPayout($from, $to, int $branch): array
+    private function expenseAndPayout($from, $to, int $branch, ?Request $req = null): array
     {
         $catMap = Schema::hasTable('expense_categories')
             ? DB::table('expense_categories')->pluck('name', 'id')->all()
             : [];
 
         $rows = [];
+        $source = $req ? $this->filterValue($req, 'source') : null;
+        $methodFilter = $req ? $this->filterValue($req, 'method') : null;
+        $term   = $req ? $this->filterValue($req, 'q') : null;
 
-        $vouchers = DB::table('expense_vouchers')
-            ->where('branch_id', $branch)
-            ->whereBetween('entry_date', [$from, $to])
-            ->orderByDesc('id')
-            ->get();
+        if ($source === null || $source === 'Expense Voucher') {
+            $vouchers = DB::table('expense_vouchers')
+                ->where('branch_id', $branch)
+                ->whereBetween('entry_date', [$from, $to])
+                ->orderByDesc('id')
+                ->get();
 
-        foreach ($vouchers as $v) {
-            $catName = ucfirst((string) ($v->type ?: 'Expense'));
-            $accIds = json_decode((string) ($v->row_account_id ?? ''), true);
-            if (is_array($accIds) && ! empty($accIds)) {
-                $firstId = $accIds[0] ?? null;
-                if ($firstId !== null && isset($catMap[$firstId])) {
-                    $catName = $catMap[$firstId];
+            foreach ($vouchers as $v) {
+                $catName = ucfirst((string) ($v->type ?: 'Expense'));
+                $accIds = json_decode((string) ($v->row_account_id ?? ''), true);
+                if (is_array($accIds) && ! empty($accIds)) {
+                    $firstId = $accIds[0] ?? null;
+                    if ($firstId !== null && isset($catMap[$firstId])) {
+                        $catName = $catMap[$firstId];
+                    }
                 }
-            }
 
-            $rows[] = [
-                'date'     => $v->entry_date,
-                'source'   => 'Expense Voucher',
-                'ref_no'   => $v->evid ?? ('EV-' . $v->id),
-                'category' => $catName,
-                'party'    => $v->type ?: 'Expense',
-                'method'   => 'Voucher',
-                'amount'   => (float) ($v->total_amount ?? 0),
-                'note'     => $v->remarks ?: '-',
-            ];
+                $row = [
+                    'date'     => $v->entry_date,
+                    'source'   => 'Expense Voucher',
+                    'ref_no'   => $v->evid ?? ('EV-' . $v->id),
+                    'category' => $catName,
+                    'party'    => $v->type ?: 'Expense',
+                    'method'   => 'Voucher',
+                    'amount'   => (float) ($v->total_amount ?? 0),
+                    'note'     => $v->remarks ?: '-',
+                ];
+
+                if ($methodFilter !== null && strtolower($methodFilter) !== 'voucher') {
+                    continue;
+                }
+                if ($term !== null) {
+                    $haystack = strtolower($row['ref_no'] . ' ' . $row['category'] . ' ' . $row['party'] . ' ' . $row['note']);
+                    if (strpos($haystack, strtolower($term)) === false) {
+                        continue;
+                    }
+                }
+
+                $rows[] = $row;
+            }
         }
 
-        $payouts = DB::table('pay_outs')
-            ->where('branch_id', $branch)
-            ->whereBetween('payout_date', [$from, $to])
-            ->orderByDesc('id')
-            ->get();
+        if ($source === null || $source === 'Pay Out') {
+            $payouts = DB::table('pay_outs')
+                ->where('branch_id', $branch)
+                ->whereBetween('payout_date', [$from, $to])
+                ->orderByDesc('id')
+                ->get();
 
-        foreach ($payouts as $p) {
-            $rows[] = [
-                'date'     => $p->payout_date,
-                'source'   => 'Pay Out',
-                'ref_no'   => $p->payout_no ?? ('PO-' . $p->id),
-                'category' => $p->category ?: 'General',
-                'party'    => $p->paid_to ?: '-',
-                'method'   => $p->payment_method ?: 'Cash',
-                'amount'   => (float) ($p->amount ?? 0),
-                'note'     => $p->description ?: '-',
-            ];
+            foreach ($payouts as $p) {
+                $row = [
+                    'date'     => $p->payout_date,
+                    'source'   => 'Pay Out',
+                    'ref_no'   => $p->payout_no ?? ('PO-' . $p->id),
+                    'category' => $p->category ?: 'General',
+                    'party'    => $p->paid_to ?: '-',
+                    'method'   => $p->payment_method ?: 'Cash',
+                    'amount'   => (float) ($p->amount ?? 0),
+                    'note'     => $p->description ?: '-',
+                ];
+
+                if ($methodFilter !== null && strtolower($row['method']) !== strtolower($methodFilter)) {
+                    continue;
+                }
+                if ($term !== null) {
+                    $haystack = strtolower($row['ref_no'] . ' ' . $row['category'] . ' ' . $row['party'] . ' ' . $row['note']);
+                    if (strpos($haystack, strtolower($term)) === false) {
+                        continue;
+                    }
+                }
+
+                $rows[] = $row;
+            }
         }
 
         usort($rows, fn ($a, $b) => strcmp((string) $b['date'], (string) $a['date']));
@@ -1704,14 +2399,25 @@ class RestaurantReportController extends Controller
         return $rows;
     }
 
-    private function payoutReport($from, $to, int $branch): array
+    private function payoutReport($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('pay_outs')
+            ->leftJoin('users', 'users.id', '=', 'pay_outs.created_by')
+            ->where('pay_outs.branch_id', $branch)
+            ->whereBetween('pay_outs.payout_date', [$from, $to]);
+
+        if ($req) {
+            if (($method = $this->filterValue($req, 'method')) !== null) {
+                $query->whereRaw("LOWER(COALESCE(pay_outs.payment_method,'cash')) = ?", [strtolower($method)]);
+            }
+            $this->applyTextFilter($query, $req, [
+                'pay_outs.payout_no', 'pay_outs.category', 'pay_outs.paid_to',
+                'pay_outs.description', 'users.name',
+            ]);
+        }
+
         return $this->rows(
-            DB::table('pay_outs')
-                ->leftJoin('users', 'users.id', '=', 'pay_outs.created_by')
-                ->where('pay_outs.branch_id', $branch)
-                ->whereBetween('pay_outs.payout_date', [$from, $to])
-                ->selectRaw("pay_outs.payout_date as date,
+            $query->selectRaw("pay_outs.payout_date as date,
                     COALESCE(pay_outs.payout_no, CONCAT('PO-', pay_outs.id)) as payout_no,
                     COALESCE(pay_outs.category, 'General') as category,
                     COALESCE(pay_outs.paid_to, '-') as paid_to,
@@ -1724,13 +2430,19 @@ class RestaurantReportController extends Controller
         );
     }
 
-    private function historyReport($from, $to, int $branch): array
+    private function historyReport($from, $to, int $branch, ?Request $req = null): array
     {
+        $query = DB::table('sales')
+            ->where('sales.branch_id', $branch)
+            ->whereBetween('sales.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+
+        if ($req) {
+            $this->applySalesFilters($query, $req);
+            $this->applySaleSearch($query, $req, false);
+        }
+
         return $this->rows(
-            DB::table('sales')
-                ->where('sales.branch_id', $branch)
-                ->whereBetween('sales.created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
+            $query->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                 ->leftJoin('users', 'users.id', '=', 'sales.user_id')
                 ->selectRaw("DATE_FORMAT(sales.created_at, '%Y-%m-%d %H:%i') as datetime,
                     COALESCE(sales.invoice_no, CONCAT('SALE-', sales.id)) as invoice,
@@ -1740,7 +2452,7 @@ class RestaurantReportController extends Controller
                     COALESCE(users.name, 'Unassigned') as cashier,
                     COALESCE(sales.total_items, 0) as items,
                     COALESCE(sales.total_net, 0) as net,
-                    COALESCE(COALESCE(sales.cash, 0) + COALESCE(sales.card, 0), 0) as paid")
+                    COALESCE(GREATEST(0, COALESCE(sales.cash, 0) - COALESCE(sales.`change`, 0)) + COALESCE(sales.card, 0), 0) as paid")
                 ->orderByDesc('sales.id')
         );
     }
@@ -1755,8 +2467,21 @@ class RestaurantReportController extends Controller
             ->where('stock_movements.location_type', 'shop')
             ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
 
-        if ($req->filled('product_id')) {
-            $query->where('stock_movements.product_id', (int) $req->input('product_id'));
+        if ($req) {
+            if ($req->filled('product_id')) {
+                $query->where('stock_movements.product_id', (int) $req->input('product_id'));
+            }
+            $this->applyProductFilters($query, $req);
+            if (($movementType = $this->filterValue($req, 'movement_type')) !== null) {
+                $query->whereRaw('LOWER(COALESCE(stock_movements.type, \'in\')) = ?', [strtolower($movementType)]);
+            }
+            if (($refType = $this->filterValue($req, 'ref_type')) !== null) {
+                $query->where('stock_movements.ref_type', $refType);
+            }
+            $this->applyTextFilter($query, $req, [
+                'products.item_name', 'products.item_code', 'product_variants.name',
+                'stock_movements.note', 'stock_movements.ref_type',
+            ]);
         }
 
         return $this->rows(

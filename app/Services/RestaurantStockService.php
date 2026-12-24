@@ -90,18 +90,19 @@ class RestaurantStockService
                         $variantId
                     );
 
-                    // For recipe-based items, also deduct all linked raw materials (with variant multiplier)
-                    if ($this->isRecipeProduct($product)) {
-                        $this->applyRecipeDelta(
-                            $branchId,
-                            $product,
-                            $recipeQty,
-                            false,
-                            self::REF_RECIPE,
-                            (int) $sale->id,
-                            'Recipe Consumption: ' . $itemName . ' x' . $this->formatQty($recipeQty) . ' - ' . $saleLabel
-                        );
-                    }
+                    // Apply linked recipe / packaging raw materials (filtered by order type & variant)
+                    $this->applyRecipeDelta(
+                        $branchId,
+                        $product,
+                        $qty,
+                        $recipeQty,
+                        $variantId,
+                        $sale->order_type ?? null,
+                        false,
+                        self::REF_RECIPE,
+                        (int) $sale->id,
+                        'Recipe Consumption: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $saleLabel
+                    );
                 }
             }
         });
@@ -130,8 +131,10 @@ class RestaurantStockService
 
     /**
      * Reverse a posted restaurant sale before it is edited/re-posted.
-     * Restores the outstanding consumed quantities and clears sale-level movements
-     * so the updated sale is deducted fresh.
+     * Restores the outstanding consumed quantities as SALE_CANCEL movements.
+     * Movement rows are never deleted, so the stock ledger stays complete.
+     * hasSaleDeduction() then sees the later cancel movement and the updated
+     * sale is deducted fresh.
      */
     public function rollbackForSaleEdit(Sale $sale): void
     {
@@ -145,13 +148,6 @@ class RestaurantStockService
             if ($this->hasSaleDeduction($branchId, (int) $sale->id)) {
                 $this->restoreSaleItems($sale, $branchId, self::REF_CANCEL, 'Sale Edit Rollback');
             }
-
-            StockMovement::query()
-                ->where('branch_id', $branchId)
-                ->where('location_type', ShopStockService::LOCATION_TYPE)
-                ->where('ref_id', (int) $sale->id)
-                ->whereIn('ref_type', [self::REF_DIRECT, self::REF_RECIPE, self::REF_CANCEL])
-                ->delete();
         });
     }
 
@@ -216,18 +212,19 @@ class RestaurantStockService
                         $variantId
                     );
 
-                    // For recipe-based items, also restore linked raw materials
-                    if ($this->isRecipeProduct($product)) {
-                        $this->applyRecipeDelta(
-                            $branchId,
-                            $product,
-                            $recipeQty,
-                            true,
-                            self::REF_RETURN,
-                            (int) $return->id,
-                            $note
-                        );
-                    }
+                    // Restore linked recipe / packaging raw materials (filtered by original order type & variant)
+                    $this->applyRecipeDelta(
+                        $branchId,
+                        $product,
+                        $qty,
+                        $recipeQty,
+                        $variantId,
+                        $sale->order_type ?? null,
+                        true,
+                        self::REF_RETURN,
+                        (int) $return->id,
+                        $note
+                    );
                 }
             }
         });
@@ -439,20 +436,21 @@ class RestaurantStockService
                     $variantId
                 );
 
-                // For recipe-based items, also restore linked raw materials
-                if ($this->isRecipeProduct($product)) {
-                    $ratio = $qty > 0 ? ($qtyToRestore / $qty) : 1.0;
-                    $recipeRestoreQty = round(((float) ($component['recipe_qty'] ?? $qty)) * $ratio, 3);
-                    $this->applyRecipeDelta(
-                        $branchId,
-                        $product,
-                        $recipeRestoreQty,
-                        true,
-                        $refType,
-                        (int) $sale->id,
-                        $note
-                    );
-                }
+                // Restore linked recipe / packaging raw materials (filtered by original order type & variant)
+                $ratio = $qty > 0 ? ($qtyToRestore / $qty) : 1.0;
+                $recipeRestoreQty = round(((float) ($component['recipe_qty'] ?? $qty)) * $ratio, 3);
+                $this->applyRecipeDelta(
+                    $branchId,
+                    $product,
+                    $qtyToRestore,
+                    $recipeRestoreQty,
+                    $variantId,
+                    $sale->order_type ?? null,
+                    true,
+                    $refType,
+                    (int) $sale->id,
+                    $note
+                );
             }
         }
     }
@@ -482,7 +480,10 @@ class RestaurantStockService
     private function applyRecipeDelta(
         int $branchId,
         Product $menuProduct,
-        float $soldQty,
+        float $directQty,
+        float $multipliedQty,
+        ?int $variantId,
+        ?string $orderType,
         bool $restore,
         string $refType,
         int $refId,
@@ -500,7 +501,17 @@ class RestaurantStockService
         }
 
         foreach ($recipe->items as $recipeItem) {
-            $rawQty = round((float) $recipeItem->quantity * $soldQty, 3);
+            if (! $recipeItem->matchesOrderType($orderType)) {
+                continue;
+            }
+            if (! $recipeItem->matchesVariant($variantId)) {
+                continue;
+            }
+
+            // Variant-specific rows (e.g. Large Box for Large Pizza) use exact unit count without multiplier.
+            // Shared rows (variant_id = NULL, e.g. Cheese/Dough) use the variant's recipe multiplier.
+            $effectiveSoldQty = $recipeItem->variant_id ? $directQty : $multipliedQty;
+            $rawQty = round((float) $recipeItem->quantity * $effectiveSoldQty, 3);
             if ($rawQty <= 0) {
                 continue;
             }

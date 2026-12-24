@@ -27,7 +27,10 @@ class ProductDeal extends Model
             if (! $product) {
                 return 0;
             }
-            $price = (float) ($product->sale_price_per_piece > 0 ? $product->sale_price_per_piece : $product->sale_price_per_box);
+            $variant = $item->variant;
+            $price = ($variant && (float) $variant->sale_price > 0)
+                ? (float) $variant->sale_price
+                : (float) ($product->sale_price_per_piece > 0 ? $product->sale_price_per_piece : $product->sale_price_per_box);
             return $price * (float) $item->quantity;
         });
     }
