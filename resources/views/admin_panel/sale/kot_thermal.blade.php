@@ -292,6 +292,16 @@
             @endif
         </div>
 
+        @php
+            $kotWaiterName = trim((string) ($sale->waiter_name ?? ''));
+            if ($kotWaiterName === '' && ! empty($sale->waiter_id)) {
+                $kotWaiterName = (string) (optional(\App\Models\Waiter::find($sale->waiter_id))->name ?? '');
+            }
+            $kotRiderName = trim((string) ($sale->rider_name ?? ''));
+            if ($kotRiderName === '' && ! empty($sale->rider_id)) {
+                $kotRiderName = (string) (optional(\App\Models\Rider::find($sale->rider_id))->name ?? '');
+            }
+        @endphp
         <div class="meta-info">
             <span><b>Order #:</b> {{ $sale->invoice_no }}</span>
             <span><b>Time:</b> {{ now()->format('h:i A') }}</span>
@@ -300,6 +310,12 @@
             <span><b>Date:</b> {{ now()->format('d/m/Y') }}</span>
             <span><b>Server:</b> {{ $sale->user->name ?? 'Cashier' }}</span>
         </div>
+        @if($kotWaiterName !== '' || $kotRiderName !== '')
+        <div class="meta-info">
+            @if($kotWaiterName !== '')<span><b>Waiter:</b> {{ $kotWaiterName }}</span>@endif
+            @if($kotRiderName !== '')<span><b>Rider:</b> {{ $kotRiderName }}</span>@endif
+        </div>
+        @endif
 
         <div class="divider"></div>
 

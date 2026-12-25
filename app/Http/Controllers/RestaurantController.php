@@ -350,26 +350,30 @@ class RestaurantController extends Controller
     {
         $activeBranchId = BranchHelper::getActiveBranchId();
 
+        $waiterNameMap = \App\Models\Waiter::pluck('name', 'id')->all();
+
         $orders = Sale::whereIn('order_status', ['running', 'served', 'on_delivery'])
             ->where('sale_status', 'booked')
             ->when($activeBranchId, function($q) use ($activeBranchId) {
                 $q->where('branch_id', $activeBranchId);
             })
-            ->with(['items.product', 'customer_relation'])
+            ->with(['items.product', 'customer_relation', 'rider'])
             ->orderBy('updated_at', 'desc')
             ->get()
-            ->map(function ($s) {
+            ->map(function ($s) use ($waiterNameMap) {
                 $itemsSummary = $s->items->map(function ($it) {
                     $qty = (int) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty > 0 ? $it->qty : 1));
-                    $name = $it->product_name ?? ($it->product->item_name ?? 'Item');
+                    $name = trim((string) ($it->product_name ?? ''));
+                    if ($name === '') {
+                        $name = $it->product->item_name ?? 'Item';
+                    }
                     if (!empty($it->color)) {
                         $decoded = base64_decode($it->color, true);
                         $vData = $decoded !== false ? json_decode($decoded, true) : json_decode($it->color, true);
                         if (is_array($vData)) {
-                            if (!empty($vData['name'])) {
-                                $name = $vData['name'];
-                            } elseif (!empty($vData['size']) && $vData['size'] !== '-') {
-                                $name .= ' (' . $vData['size'] . ')';
+                            $vLabel = trim((string) ($vData['size'] ?? $vData['name'] ?? ''));
+                            if ($vLabel !== '' && $vLabel !== '-' && stripos($name, $vLabel) === false) {
+                                $name .= ' — ' . $vLabel;
                             }
                         }
                     }
@@ -382,6 +386,15 @@ class RestaurantController extends Controller
                     $orderStatus = 'on_delivery';
                 }
 
+                $waiterName = trim((string) ($s->waiter_name ?? ''));
+                if ($waiterName === '' && $s->waiter_id && isset($waiterNameMap[$s->waiter_id])) {
+                    $waiterName = $waiterNameMap[$s->waiter_id];
+                }
+                $riderName = trim((string) ($s->rider_name ?? ''));
+                if ($riderName === '' && $s->rider) {
+                    $riderName = (string) $s->rider->name;
+                }
+
                 return [
                     'id' => $s->id,
                     'invoice_no' => $s->invoice_no,
@@ -390,8 +403,10 @@ class RestaurantController extends Controller
                     'token_no' => $s->token_no,
                     'customer_name' => $s->walkin_name ?: (optional($s->customer_relation)->customer_name ?: 'Walk-in'),
                     'customer_phone' => optional($s->customer_relation)->phone_number ?: ($s->rider_phone ?: ''),
+                    'waiter_id' => $s->waiter_id,
+                    'waiter_name' => $waiterName !== '' ? $waiterName : null,
                     'rider_id' => $s->rider_id,
-                    'rider_name' => $s->rider_name,
+                    'rider_name' => $riderName !== '' ? $riderName : null,
                     'delivery_address' => $s->delivery_address,
                     'order_status' => $orderStatus,
                     'delivery_status' => $s->delivery_status ?: 'pending',
@@ -451,6 +466,7 @@ class RestaurantController extends Controller
                   ->orWhere('table_no', 'like', "%{$s}%")
                   ->orWhere('token_no', 'like', "%{$s}%")
                   ->orWhere('walkin_name', 'like', "%{$s}%")
+                  ->orWhere('waiter_name', 'like', "%{$s}%")
                   ->orWhere('rider_name', 'like', "%{$s}%")
                   ->orWhereHas('customer_relation', function($cq) use ($s) {
                       $cq->where('customer_name', 'like', "%{$s}%")
@@ -527,16 +543,18 @@ class RestaurantController extends Controller
         $items = $sale->items->map(function ($it) {
             $p = $it->product;
             $qty = (int) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty > 0 ? $it->qty : 1));
-            $displayName = $it->product_name ?? ($p->item_name ?? 'Item');
+            $displayName = trim((string) ($it->product_name ?? ''));
+            if ($displayName === '') {
+                $displayName = $p->item_name ?? 'Item';
+            }
             $variant = '';
             if (!empty($it->color)) {
                 $decoded = base64_decode($it->color, true);
                 $vData = $decoded !== false ? json_decode($decoded, true) : json_decode($it->color, true);
                 if (is_array($vData)) {
-                    if (!empty($vData['name'])) {
-                        $displayName = $vData['name'];
-                    } elseif (!empty($vData['size']) && $vData['size'] !== '-') {
-                        $variant = $vData['size'];
+                    $vLabel = trim((string) ($vData['size'] ?? $vData['name'] ?? ''));
+                    if ($vLabel !== '' && $vLabel !== '-' && stripos($displayName, $vLabel) === false) {
+                        $variant = $vLabel;
                     }
                 }
             }
@@ -557,6 +575,15 @@ class RestaurantController extends Controller
             $orderStatus = 'on_delivery';
         }
 
+        $waiterName = trim((string) ($sale->waiter_name ?? ''));
+        if ($waiterName === '' && $sale->waiter_id) {
+            $waiterName = (string) (optional(\App\Models\Waiter::find($sale->waiter_id))->name ?? '');
+        }
+        $riderName = trim((string) ($sale->rider_name ?? ''));
+        if ($riderName === '' && $sale->rider) {
+            $riderName = (string) $sale->rider->name;
+        }
+
         return response()->json([
             'success' => true,
             'order' => [
@@ -567,8 +594,10 @@ class RestaurantController extends Controller
                 'token_no' => $sale->token_no,
                 'customer_name' => $sale->walkin_name ?: (optional($sale->customer_relation)->customer_name ?: 'Walk-in Customer'),
                 'customer_phone' => optional($sale->customer_relation)->phone_number ?: '',
+                'waiter_id' => $sale->waiter_id,
+                'waiter_name' => $waiterName !== '' ? $waiterName : null,
                 'rider_id' => $sale->rider_id,
-                'rider_name' => $sale->rider_name,
+                'rider_name' => $riderName !== '' ? $riderName : null,
                 'rider_phone' => $sale->rider_phone,
                 'delivery_address' => $sale->delivery_address,
                 'delivery_charges' => (float)$sale->delivery_charges,

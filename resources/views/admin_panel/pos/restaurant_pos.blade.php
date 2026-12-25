@@ -2871,7 +2871,7 @@
                     <span class="input-group-text py-1 px-2 text-muted" style="font-size: 0.72rem;">
                         <i class="fas fa-search text-secondary"></i>
                     </span>
-                    <input type="text" class="form-control form-control-sm border-start-0 ps-1 fw-semibold" id="roSearchInput" placeholder="Search Invoice, Customer, Phone, Table..." style="font-size: 0.74rem; height: 30px;" oninput="onDrawerSearchInput(this.value)" autocomplete="off">
+                    <input type="text" class="form-control form-control-sm border-start-0 ps-1 fw-semibold" id="roSearchInput" placeholder="Search Waiter, Rider, Invoice, Customer, Phone, Table..." style="font-size: 0.74rem; height: 30px;" oninput="onDrawerSearchInput(this.value)" autocomplete="off">
                     <button type="button" class="btn btn-sm btn-light border border-start-0 text-muted px-2 d-none" id="roSearchClearBtn" onclick="clearDrawerSearch()" style="font-size: 0.72rem; height: 30px;" title="Clear Search">
                         <i class="fas fa-times"></i>
                     </button>
@@ -5732,7 +5732,7 @@
             filtered = filtered.filter(o => o.order_type === currentDrawerFilter);
         }
 
-        // 2. Filter by search query (Invoice, Customer, Phone, Table, Token, Rider, Items, Amount)
+        // 2. Filter by search query (Waiter, Rider, Invoice, Customer, Phone, Table, Token, Items, Amount)
         if (drawerSearchQuery) {
             filtered = filtered.filter(o => {
                 let inv = (o.invoice_no || '').toLowerCase();
@@ -5740,6 +5740,7 @@
                 let ph = (o.customer_phone || '').toLowerCase();
                 let tbl = (o.table_no || '').toLowerCase();
                 let tok = (o.token_no ? String(o.token_no) : '').toLowerCase();
+                let wtr = (o.waiter_name || '').toLowerCase();
                 let rdr = (o.rider_name || '').toLowerCase();
                 let itms = (o.items_summary || '').toLowerCase();
                 let tot = (o.total_bill ? String(o.total_bill) : '').toLowerCase();
@@ -5749,6 +5750,7 @@
                        ph.includes(drawerSearchQuery) ||
                        tbl.includes(drawerSearchQuery) ||
                        tok.includes(drawerSearchQuery) ||
+                       wtr.includes(drawerSearchQuery) ||
                        rdr.includes(drawerSearchQuery) ||
                        itms.includes(drawerSearchQuery) ||
                        tot.includes(drawerSearchQuery);
@@ -5806,7 +5808,8 @@
                 `<span class="badge" style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; font-size: 0.68rem;"><i class="fas fa-check"></i> Paid</span>` : 
                 `<span class="badge" style="background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; font-size: 0.68rem;"><i class="fas fa-clock"></i> Unpaid</span>`;
 
-            let riderBadge = o.rider_name ? `<span class="badge bg-light text-dark border" style="font-size:0.68rem;"><i class="fas fa-user-tag text-primary"></i> ${o.rider_name}</span>` : '';
+            let waiterBadge = o.waiter_name ? `<span class="badge" style="background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe; font-size:0.68rem;"><i class="fas fa-concierge-bell me-1"></i>Waiter: ${$('<div>').text(o.waiter_name).html()}</span>` : '';
+            let riderBadge = o.rider_name ? `<span class="badge bg-light text-dark border" style="font-size:0.68rem;"><i class="fas fa-motorcycle text-primary me-1"></i>Rider: ${$('<div>').text(o.rider_name).html()}</span>` : '';
 
             html += `
                 <div class="ro-drawer-card ${cardTypeClass}">
@@ -5840,6 +5843,7 @@
                         <div class="d-flex gap-1 align-items-center flex-wrap">
                             ${statusBadge}
                             ${paymentBadge}
+                            ${waiterBadge}
                             ${riderBadge}
                         </div>
                     </div>
@@ -5956,7 +5960,8 @@
                         <div class="col-md-6 text-md-end">
                             <div class="mb-1">${paymentBadge} <span class="badge bg-secondary text-uppercase">${o.order_status}</span></div>
                             <div class="small text-muted mt-1">Order Time: ${o.created_at} (${o.elapsed})</div>
-                            ${o.rider_name ? `<div class="small text-info mt-1"><i class="fas fa-motorcycle"></i> Rider: <b>${o.rider_name}</b></div>` : ''}
+                            ${o.waiter_name ? `<div class="small text-primary mt-1"><i class="fas fa-concierge-bell"></i> Waiter: <b>${$('<div>').text(o.waiter_name).html()}</b></div>` : ''}
+                            ${o.rider_name ? `<div class="small text-info mt-1"><i class="fas fa-motorcycle"></i> Rider: <b>${$('<div>').text(o.rider_name).html()}</b></div>` : ''}
                             ${o.order_notes ? `<div class="p-2 bg-light rounded text-start small mt-2"><b>Instructions:</b> ${o.order_notes}</div>` : ''}
                         </div>
                     </div>

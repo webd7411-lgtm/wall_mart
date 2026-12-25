@@ -344,9 +344,12 @@
                                     <span class="type-pill type-takeaway"><i class="fas fa-shopping-bag"></i> Token #{{ $o->token_no ?: '1' }}</span>
                                 @else
                                     <span class="type-pill type-delivery"><i class="fas fa-motorcycle"></i> Delivery</span>
-                                    @if($o->rider_name)
-                                        <div class="small text-muted mt-1"><i class="fas fa-user-tag"></i> {{ $o->rider_name }}</div>
-                                    @endif
+                                @endif
+                                @if($o->waiter_name)
+                                    <div class="small text-primary mt-1 fw-semibold"><i class="fas fa-concierge-bell me-1"></i>Waiter: {{ $o->waiter_name }}</div>
+                                @endif
+                                @if($o->rider_name)
+                                    <div class="small text-muted mt-1"><i class="fas fa-motorcycle me-1"></i>Rider: {{ $o->rider_name }}</div>
                                 @endif
                             </td>
                             <td>
@@ -696,7 +699,8 @@
                         <div class="col-md-6 text-md-end">
                             <div class="mb-1">${paymentBadge} <span class="badge bg-secondary text-uppercase">${o.order_status}</span></div>
                             <div class="small text-muted mt-1">Order Time: ${o.created_at} (${o.elapsed})</div>
-                            ${o.rider_name ? `<div class="small text-info mt-1"><i class="fas fa-motorcycle"></i> Rider: <b>${o.rider_name}</b></div>` : ''}
+                            ${o.waiter_name ? `<div class="small text-primary mt-1"><i class="fas fa-concierge-bell"></i> Waiter: <b>${$('<div>').text(o.waiter_name).html()}</b></div>` : ''}
+                            ${o.rider_name ? `<div class="small text-info mt-1"><i class="fas fa-motorcycle"></i> Rider: <b>${$('<div>').text(o.rider_name).html()}</b></div>` : ''}
                             ${o.order_notes ? `<div class="p-2 bg-light rounded text-start small mt-2"><b>Instructions:</b> ${o.order_notes}</div>` : ''}
                         </div>
                     </div>
