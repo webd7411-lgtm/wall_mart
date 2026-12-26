@@ -545,7 +545,7 @@ class HomeController extends Controller
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                     ->count();
 
-                // Unsettled Rider Cash Today
+                // Unsettled Rider Cash Today (net of returned change)
                 $riderUnsettledCash = (float) (DB::table('sales')
                     ->whereDate('created_at', $todayDate)
                     ->where('order_type', 'delivery')
@@ -554,7 +554,8 @@ class HomeController extends Controller
                         $q->whereNull('rider_cash_settled')->orWhere('rider_cash_settled', 0);
                     })
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                    ->sum('cash') ?? 0);
+                    ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(cash, 0) - COALESCE(`change`, 0))), 0) as net_cash')
+                    ->value('net_cash') ?? 0);
 
                 // 3. Riders Stats (single query + cached table check)
                 $hasRiders = \Illuminate\Support\Facades\Cache::remember('schema_has_table_riders', 86400, fn () => \Illuminate\Support\Facades\Schema::hasTable('riders'));
@@ -613,13 +614,13 @@ class HomeController extends Controller
                     $onlineSalesToday = (float) ($onlineRow->today_sales ?? 0);
                 }
 
-                // 6. Cash & Card Breakdown Today
+                // 6. Cash & Card Breakdown Today (net of returned change)
                 $todayPaymentStats = DB::table('sales')
                     ->whereDate('created_at', $todayDate)
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                     ->select(
-                        DB::raw('COALESCE(SUM(cash), 0) as total_cash'),
+                        DB::raw('COALESCE(SUM(GREATEST(0, COALESCE(cash, 0) - COALESCE(`change`, 0))), 0) as total_cash'),
                         DB::raw('COALESCE(SUM(card), 0) as total_card'),
                         DB::raw('COALESCE(SUM(delivery_charges), 0) as total_delivery_charges')
                     )

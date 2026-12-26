@@ -614,7 +614,8 @@ class SaleReturnController extends Controller
                 $return->new_net_amount = max(0, $sale->total_net - $totalReturned);
                 $return->total_returned = $totalReturned;
 
-                $originalDue = max(0, (float)$sale->total_net - ((float)$sale->cash + (float)$sale->card));
+                $originalPaid = max(0, (float) $sale->cash - (float) ($sale->change ?? 0)) + (float) ($sale->card ?? 0);
+                $originalDue = max(0, (float) $sale->total_net - $originalPaid);
                 $return->new_due_amount = max(0, $originalDue - $totalReturned);
             }
         });

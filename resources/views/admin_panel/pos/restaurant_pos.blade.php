@@ -681,7 +681,9 @@
         overflow-x: hidden;
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+        grid-auto-rows: max-content;
         align-content: start;
+        align-items: stretch;
         gap: 10px;
         padding: 6px 2px;
         overscroll-behavior: contain;
@@ -698,7 +700,7 @@
         background: #ffffff;
         border: 1.5px solid #e2e8f0;
         border-radius: 12px;
-        padding: 8px;
+        padding: 8px 8px 10px 8px;
         display: flex;
         flex-direction: column;
         align-items: stretch;
@@ -706,8 +708,9 @@
         cursor: pointer;
         user-select: none;
         transition: all 0.14s ease-in-out;
-        min-height: 185px;
-        height: 100%;
+        min-height: 196px;
+        height: auto;
+        overflow: hidden;
         box-sizing: border-box;
         box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
         position: relative;
@@ -731,7 +734,7 @@
 
     .food-card-thumb {
         width: 100%;
-        height: 112px;
+        height: 104px;
         border-radius: 9px;
         background: #f8fafc;
         display: flex;
@@ -2607,12 +2610,6 @@
                             </div>
                         </div>
 
-                        <!-- Customer Found Banner (Auto-Fill Status) -->
-                        <div id="deliveryCustomerFoundNotice" class="d-none alert alert-success py-1 px-2 mb-1 rounded d-flex align-items-center justify-content-between" style="font-size: 0.7rem; border-left: 3px solid #16a34a; background-color: #ecfdf5;">
-                            <span class="text-truncate text-success fw-bold"><i class="fas fa-check-circle me-1"></i> Auto-filled: <span id="deliveryFoundBadgeName"></span></span>
-                            <span class="badge bg-success" style="font-size: 0.62rem;">Found</span>
-                        </div>
-
                         <!-- Row 3: Delivery Address -->
                         <div class="mb-1">
                             <input type="text" class="form-control form-control-sm" id="posDeliveryAddress" placeholder="Delivery Address (optional)..." style="font-size: 0.75rem; height: 27px; padding: 2px 6px;">
@@ -2835,7 +2832,7 @@
 <!-- =========================================================
      ACTIVE RUNNING ORDERS MODAL (OPENED FROM TOP BUTTON)
      ========================================================= -->
-<div class="modal fade" id="runningOrdersModal" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+<div class="modal fade" id="runningOrdersModal" tabindex="-1" data-bs-focus="false" aria-hidden="true" style="z-index: 1065;">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
             <!-- Header -->
@@ -3085,6 +3082,48 @@
                     </button>
                 </div>
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal" onclick="$('#orderDetailsModal').modal('hide')">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================
+     TRANSFER ITEM MODAL (FOR POS SCREEN)
+     ========================================================= -->
+<div class="modal fade" id="transferItemModal" tabindex="-1" aria-hidden="true" style="z-index: 1075;">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fas fa-exchange-alt"></i>
+                    <h6 class="modal-title fw-bold mb-0">Transfer Item to Another Bill / Table</h6>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <input type="hidden" id="trItemId">
+                <input type="hidden" id="trSourceId">
+                <div class="p-3 rounded-3 bg-light border mb-3">
+                    <div class="small text-muted fw-bold text-uppercase">Item to transfer</div>
+                    <div class="fw-bold text-dark fs-6" id="trItemLabel">-</div>
+                    <div class="small text-muted mt-1">Source Bill: <b id="trSourceLabel">-</b></div>
+                </div>
+                <label class="form-label fw-bold small text-dark">Select Destination Bill / Table</label>
+                <select class="form-select fw-bold" id="trDestSelect">
+                    <option value="">— Select active bill / table —</option>
+                    @foreach($runningOrders as $t)
+                        <option value="{{ $t->id }}">
+                            @if($t->order_type === 'dine_in') Table {{ $t->table_no ?: 'T-1' }} @elseif($t->order_type === 'takeaway') Takeaway Token #{{ $t->token_no ?: '-' }} @else Delivery @endif — #{{ $t->invoice_no }} (Rs. {{ number_format((float) ($t->total_net ?: $t->total_bill_amount)) }})
+                        </option>
+                    @endforeach
+                </select>
+                <small class="text-muted d-block mt-2"><i class="fas fa-info-circle me-1"></i>Item source bill se remove ho kar destination bill mein add ho jayega. Dono bills ke totals update ho jayenge.</small>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm fw-bold px-3" id="btnConfirmTransfer" onclick="submitItemTransfer()">
+                    <i class="fas fa-exchange-alt me-1"></i> Confirm Transfer
+                </button>
             </div>
         </div>
     </div>
@@ -3610,6 +3649,7 @@
             $('#cartHeaderDeliveryControl').removeClass('d-flex').addClass('d-none');
             $('#deliveryDetailsBox').addClass('d-none');
             $('#posCustomerBox').removeClass('d-none');
+            $('#posWaiterSelect').removeClass('d-none');
             $('#cartHeaderOrderModeBadge').text('Dine-In');
             $('#btnGroupStandard').removeClass('d-none').addClass('d-flex');
             $('#btnGroupDelivery').removeClass('d-flex').addClass('d-none');
@@ -3623,6 +3663,7 @@
             $('#cartHeaderDeliveryControl').removeClass('d-flex').addClass('d-none');
             $('#deliveryDetailsBox').addClass('d-none');
             $('#posCustomerBox').removeClass('d-none');
+            $('#posWaiterSelect').removeClass('d-none');
             $('#cartHeaderOrderModeBadge').text('Takeaway');
             $('#btnGroupStandard').removeClass('d-none').addClass('d-flex');
             $('#btnGroupDelivery').removeClass('d-flex').addClass('d-none');
@@ -3636,6 +3677,7 @@
             $('#cartHeaderDeliveryControl').removeClass('d-none').addClass('d-flex');
             $('#deliveryDetailsBox').removeClass('d-none');
             $('#posCustomerBox').addClass('d-none');
+            $('#posWaiterSelect').addClass('d-none').val('');
             $('#cartHeaderOrderModeBadge').text('Delivery');
             $('#btnGroupStandard').removeClass('d-flex').addClass('d-none');
             $('#btnGroupDelivery').removeClass('d-none').addClass('d-flex');
@@ -3705,9 +3747,6 @@
                     if (res.customer_id) {
                         $('#posDeliveryCustomerId').val(res.customer_id);
                     }
-
-                    $('#deliveryFoundBadgeName').text(res.name || 'Saved Customer');
-                    $('#deliveryCustomerFoundNotice').removeClass('d-none');
 
                     // Highlight visual feedback
                     $('#posDeliveryCustomerName, #posDeliveryAddress')
@@ -4771,6 +4810,15 @@
 
     function updateQty(index, delta) {
         if (!cart[index]) return;
+        if (activeSaleId && delta < 0) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Minus Band Hai',
+                text: 'Running order mein item ki quantity minus nahi ki ja sakti. Wapas/refund ke liye Return / Refund use karein.',
+                confirmButtonText: 'Theek He'
+            });
+            return;
+        }
         cart[index].qty += delta;
         if (cart[index].qty <= 0) {
             cart.splice(index, 1);
@@ -4784,6 +4832,17 @@
     function setDirectQty(index, val) {
         if (!cart[index]) return;
         let q = parseInt(val) || 1;
+        if (activeSaleId && typeof cart[index].original_qty === 'number' && q < cart[index].original_qty) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Minus Band Hai',
+                text: 'Running order ki original quantity se kam nahi ki ja sakti. Refund ke liye Return / Refund use karein.',
+                confirmButtonText: 'Theek He'
+            });
+            cart[index].qty = cart[index].original_qty;
+            renderCart();
+            return;
+        }
         if (q <= 0) {
             cart.splice(index, 1);
             renderCart();
@@ -5395,6 +5454,23 @@
             return;
         }
 
+        if (activeSaleId && actionType === 'kot') {
+            let hasNewItems = cart.some(item =>
+                typeof item.original_qty !== 'number' ||
+                item.qty > item.original_qty ||
+                (typeof item.kot_printed_qty === 'number' && item.qty > item.kot_printed_qty)
+            );
+            if (!hasNewItems) {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'KOT Pehle Hi Nikal Chuki Hai',
+                    text: 'Is bill ki KOT pehle print ho chuki hai. Sirf naya item add karne par nayi KOT niklegi.',
+                    confirmButtonText: 'Theek He'
+                });
+                return;
+            }
+        }
+
         // Dine-In: Waiter is mandatory (no sale and no KOT without waiter)
         if (currentOrderMode === 'dine_in') {
             let wId = $('#posWaiterSelect').val();
@@ -5500,7 +5576,7 @@
             is_walkin: isRegistered ? '0' : '1',
             reference: remarks,
             order_notes: remarks,
-            waiter_id: $('#posWaiterSelect').val() || null,
+            waiter_id: currentOrderMode === 'delivery' ? null : ($('#posWaiterSelect').val() || null),
             order_deal_id: $('#posDealSelect').val() || null,
             deal_discount: dealDiscount,
             service_charge: serviceCharge,
@@ -5557,9 +5633,6 @@
                             title: 'Sent to Kitchen!',
                             html: `
                                 <div class="text-muted small mb-2">KOT ticket printed. Order is active.</div>
-                                <button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="openCenteredPrintWindow('${kotUrl}', 520, 750)">
-                                    <i class="fas fa-print me-1"></i> Re-print KOT
-                                </button>
                             `,
                             timer: 1200,
                             showConfirmButton: false
@@ -5862,9 +5935,11 @@
                             </button>
 
                             <!-- Kitchen Slip KOT -->
-                            <button type="button" class="ro-card-btn" onclick="openCenteredPrintWindow('{{ url("sales") }}/${o.id}/kot', 520, 750)" title="Re-print Kitchen KOT">
+                            ${o.has_pending_kot ? `
+                            <button type="button" class="ro-card-btn" onclick="openCenteredPrintWindow('{{ url("sales") }}/${o.id}/kot', 520, 750)" title="Print pending new items KOT">
                                 <i class="fas fa-utensils text-warning"></i> KOT
                             </button>
+                            ` : ''}
 
                             <!-- Bill Slip (Pre-payment) -->
                             <button type="button" class="ro-card-btn" onclick="openCenteredPrintWindow('{{ url("restaurant/orders") }}/${o.id}/bill-slip', 520, 750)" title="Print Bill Slip">
@@ -5905,6 +5980,8 @@
         container.html(html);
     }
 
+    let currentDetailOrder = null;
+
     // 1. ORDER DETAILS MODAL
     function viewOrderDetails(id) {
         $('#odModalTitle').text(`Loading Order #${id}...`);
@@ -5919,9 +5996,15 @@
         $.get(`{{ url('restaurant/orders') }}/${id}/details`, function(res) {
             if (res.success && res.order) {
                 let o = res.order;
+                currentDetailOrder = { id: o.id, invoice_no: o.invoice_no, items: {} };
+                o.items.forEach(it => { currentDetailOrder.items[it.id] = it; });
                 $('#odModalTitle').text(`Order Details - #${o.invoice_no}`);
 
-                $('#btnOdPrintKot').attr('onclick', `openCenteredPrintWindow('{{ url("sales") }}/${o.id}/kot', 520, 750)`);
+                if (o.has_pending_kot) {
+                    $('#btnOdPrintKot').show().attr('onclick', `openCenteredPrintWindow('{{ url("sales") }}/${o.id}/kot', 520, 750)`);
+                } else {
+                    $('#btnOdPrintKot').hide().removeAttr('onclick');
+                }
                 $('#btnOdPrintBill').attr('onclick', `openCenteredPrintWindow('{{ url("restaurant/orders") }}/${o.id}/bill-slip', 520, 750)`);
 
                 let itemsHtml = '';
@@ -5937,6 +6020,11 @@
                             <td class="text-center fw-bold">${it.qty}</td>
                             <td class="text-end">Rs. ${parseFloat(it.price).toFixed(2)}</td>
                             <td class="text-end fw-bold">Rs. ${parseFloat(it.total).toFixed(2)}</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2" style="font-size:0.72rem;" onclick="openTransferModal(${it.id})" title="Transfer this item to another bill/table">
+                                    <i class="fas fa-exchange-alt me-1"></i> Transfer
+                                </button>
+                            </td>
                         </tr>
                     `;
                 });
@@ -5976,6 +6064,7 @@
                                     <th class="text-center">Qty</th>
                                     <th class="text-end">Rate</th>
                                     <th class="text-end">Total</th>
+                                    <th class="text-center">Transfer</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -6020,6 +6109,71 @@
             }
         }).fail(function() {
             $('#odModalBody').html(`<div class="alert alert-danger mb-0">Server connection failed.</div>`);
+        });
+    }
+
+    // 1B. TRANSFER ITEM TO ANOTHER BILL / TABLE
+    function openTransferModal(itemId) {
+        if (!currentDetailOrder) return;
+        let item = currentDetailOrder.items[itemId];
+        if (!item) return;
+
+        $('#trItemId').val(itemId);
+        $('#trSourceId').val(currentDetailOrder.id);
+        $('#trItemLabel').text(item.name + (item.variant ? ' (' + item.variant + ')' : '') + ' — Qty ' + item.qty);
+        $('#trSourceLabel').text('#' + currentDetailOrder.invoice_no);
+        $('#trDestSelect').val('');
+        $('#trDestSelect option').each(function () {
+            let val = String($(this).val() || '');
+            if (val === '') return;
+            let isSource = val === String(currentDetailOrder.id);
+            $(this).prop('disabled', isSource).toggle(!isSource);
+        });
+
+        $('#orderDetailsModal').modal('hide');
+        $('#transferItemModal').modal('show');
+    }
+
+    function submitItemTransfer() {
+        let itemId = $('#trItemId').val();
+        let sourceId = $('#trSourceId').val();
+        let destId = $('#trDestSelect').val();
+
+        if (!destId) {
+            Swal.fire('Select Destination', 'Doosra active bill ya table select karein.', 'warning');
+            return;
+        }
+
+        $('#btnConfirmTransfer').prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Transferring...');
+
+        $.post(`{{ url('restaurant/orders') }}/${sourceId}/transfer-item`, {
+            _token: '{{ csrf_token() }}',
+            item_id: itemId,
+            destination_sale_id: destId
+        }, function(res) {
+            $('#btnConfirmTransfer').prop('disabled', false).html('<i class="fas fa-exchange-alt me-1"></i> Confirm Transfer');
+            if (res.success) {
+                $('#transferItemModal').modal('hide');
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Item Transferred!',
+                    text: res.message,
+                    timer: 1500,
+                    showConfirmButton: false
+                }).then(() => {
+                    if (activeSaleId && String(activeSaleId) === String(sourceId)) {
+                        window.location.reload();
+                    } else {
+                        refreshActiveOrders();
+                    }
+                });
+            } else {
+                Swal.fire('Error', res.message || 'Transfer failed.', 'error');
+            }
+        }).fail(function(xhr) {
+            $('#btnConfirmTransfer').prop('disabled', false).html('<i class="fas fa-exchange-alt me-1"></i> Confirm Transfer');
+            let msg = xhr.responseJSON ? xhr.responseJSON.message : 'Server error occurred.';
+            Swal.fire('Error', msg, 'error');
         });
     }
 
@@ -6205,11 +6359,21 @@
             if (!choice.isDenied) return;
 
             Swal.fire({
+                target: document.getElementById('runningOrdersModal') || document.body,
                 title: `Cancel Order #${invoiceNo}?`,
                 text: 'Order delete nahi hoga — cancelled/void record audit ke liye save rahega. Reason enter karein:',
                 icon: 'warning',
                 input: 'text',
                 inputPlaceholder: 'Reason for cancellation (required)...',
+                didOpen: () => {
+                    $(document).off('focusin.bs.modal');
+                    const inp = Swal.getInput();
+                    if (inp) {
+                        inp.removeAttribute('disabled');
+                        inp.removeAttribute('readonly');
+                        setTimeout(() => inp.focus(), 60);
+                    }
+                },
                 inputValidator: (value) => {
                     if (!value || !value.trim()) {
                         return 'Cancel karne ke liye reason zaroori hai!';
@@ -6266,6 +6430,11 @@
                 let s = res.sale;
                 activeSaleId = s.id;
                 setOrderMode(s.order_type || 'dine_in');
+                if (s.order_type === 'dine_in') {
+                    $('#posWaiterSelect').val(s.waiter_id || '').trigger('change');
+                } else {
+                    $('#posWaiterSelect').val('');
+                }
 
                 if (s.order_type === 'dine_in') {
                     let tNo = s.table_no || 'T-1';
@@ -6357,6 +6526,8 @@
                         name: it.name,
                         price: it.price,
                         qty: it.qty,
+                        original_qty: it.qty,
+                        kot_printed_qty: it.kot_printed_qty || 0,
                         notes: it.item_notes || '',
                         image: it.image || '',
                         variant_data: vData
@@ -6818,7 +6989,32 @@
                         ${pendingHtml}
                     </div>
                 `,
-                confirmButtonText: 'OK'
+                showCancelButton: res.pending_count > 0,
+                confirmButtonText: res.pending_count > 0 ? '<i class="fas fa-check-double me-1"></i> Close Day & Auto-Complete All (Cash)' : 'OK',
+                confirmButtonColor: res.pending_count > 0 ? '#059669' : '#4f46e5',
+                cancelButtonText: 'Close'
+            }).then((result) => {
+                if (result.isConfirmed && res.pending_count > 0) {
+                    Swal.fire({
+                        title: 'Auto-Completing Running Orders...',
+                        allowOutsideClick: false,
+                        didOpen: () => Swal.showLoading()
+                    });
+                    $.post('{{ route("restaurant.pos.day_close_settle") }}', {
+                        _token: '{{ csrf_token() }}'
+                    }).done(function(settleRes) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Day Closed!',
+                            text: settleRes.message || 'Running orders completed in Cash.',
+                            confirmButtonColor: '#059669'
+                        }).then(() => {
+                            window.location.reload();
+                        });
+                    }).fail(function(xhr) {
+                        Swal.fire('Error', xhr.responseJSON?.message || 'Day close settle fail ho gaya.', 'error');
+                    });
+                }
             });
         }).fail(function() {
             Swal.fire('Error', 'Server connection failed.', 'error');

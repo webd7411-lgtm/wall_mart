@@ -23,14 +23,25 @@ class RestaurantTableController extends Controller
         // Branches for dropdown (if admin / all branches mode)
         $branches = Branch::where('status', 1)->get();
 
-        // Query tables
-        $tablesQuery = RestaurantTable::query()->with('branch');
+        // Query tables (base branch scope for accurate counts & floor tabs)
+        $baseQuery = RestaurantTable::query();
 
         if ($activeBranchId) {
-            $tablesQuery->where('branch_id', $activeBranchId);
+            $baseQuery->where('branch_id', $activeBranchId);
         } elseif ($request->filled('branch_id') && $request->branch_id !== 'all') {
-            $tablesQuery->where('branch_id', $request->branch_id);
+            $baseQuery->where('branch_id', $request->branch_id);
         }
+
+        // Compute total tables & per-floor counts BEFORE floor/search filtering
+        $totalTablesCount = (clone $baseQuery)->count();
+        $floorCounts = (clone $baseQuery)
+            ->selectRaw("COALESCE(NULLIF(TRIM(floor_area), ''), 'Main Hall') as floor_name, COUNT(*) as cnt")
+            ->groupBy('floor_name')
+            ->pluck('cnt', 'floor_name');
+        $floors = $floorCounts->keys()->sort()->values();
+
+        // Filtered query for displayed cards
+        $tablesQuery = (clone $baseQuery)->with('branch');
 
         // Floor filter
         if ($request->filled('floor_area') && $request->floor_area !== 'all') {
@@ -48,8 +59,8 @@ class RestaurantTableController extends Controller
             ->orderBy('table_no')
             ->get();
 
-        // Fetch all current running orders to show live occupancy
-        $runningOrders = Sale::where('order_status', 'running')
+        // Fetch all current running/served orders to show live occupancy
+        $runningOrders = Sale::whereIn('order_status', ['running', 'served'])
             ->where('sale_status', 'booked')
             ->when($activeBranchId, function ($q) use ($activeBranchId) {
                 $q->where('branch_id', $activeBranchId);
@@ -64,24 +75,13 @@ class RestaurantTableController extends Controller
             $t->active_order = $order;
         }
 
-        // Get distinct floor areas for filter tabs
-        $floorsQuery = RestaurantTable::query();
-        if ($activeBranchId) {
-            $floorsQuery->where('branch_id', $activeBranchId);
-        }
-        $floors = $floorsQuery->distinct()->pluck('floor_area')->filter()->values();
-
-        // If no tables exist for active restaurant branch, provide option to initialize defaults
-        $totalTablesCount = RestaurantTable::when($activeBranchId, function($q) use ($activeBranchId) {
-            $q->where('branch_id', $activeBranchId);
-        })->count();
-
         return view('admin_panel.restaurant.tables.index', compact(
             'tables',
             'branches',
             'activeBranch',
             'activeBranchId',
             'floors',
+            'floorCounts',
             'totalTablesCount'
         ));
     }
@@ -141,7 +141,7 @@ class RestaurantTableController extends Controller
         $table->capacity   = (int) $request->capacity;
         $table->sort_order = (int) ($request->sort_order ?? 0);
         $table->notes      = $request->notes;
-        $table->is_active  = $request->has('is_active') ? (bool) $request->is_active : true;
+        $table->is_active  = $request->has('is_active') ? $request->boolean('is_active') : true;
 
         if ($request->filled('branch_id')) {
             $table->branch_id = $request->branch_id;
@@ -238,9 +238,9 @@ class RestaurantTableController extends Controller
     {
         $table = RestaurantTable::findOrFail($id);
 
-        // Check if there is an active running order on this table
+        // Check if there is an active running/served order on this table
         $hasActiveOrder = Sale::where('table_no', $table->table_no)
-            ->where('order_status', 'running')
+            ->whereIn('order_status', ['running', 'served'])
             ->where('sale_status', 'booked')
             ->when($table->branch_id, function ($q) use ($table) {
                 $q->where('branch_id', $table->branch_id);
@@ -301,8 +301,8 @@ class RestaurantTableController extends Controller
             ->orderBy('table_no')
             ->get();
 
-        // Fetch running orders for live occupied state
-        $runningOrders = Sale::where('order_status', 'running')
+        // Fetch running/served orders for live occupied state
+        $runningOrders = Sale::whereIn('order_status', ['running', 'served'])
             ->where('sale_status', 'booked')
             ->when($activeBranchId, function ($q) use ($activeBranchId) {
                 $q->where('branch_id', $activeBranchId);

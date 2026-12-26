@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\BranchHelper;
+use App\Models\Account;
+use App\Models\AccountHead;
 use App\Models\PayOut;
+use App\Services\JournalEntryService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PayOutController extends Controller
 {
@@ -23,6 +28,86 @@ class PayOutController extends Controller
         'Bank / Online',
         'POS Drawer',
     ];
+
+    /**
+     * Resolve Cash or Bank account matching payment_method for double-entry posting.
+     */
+    private function resolvePaymentAccount(string $paymentMethod, ?int $branchId = null): ?Account
+    {
+        $isBank = str_contains(strtolower($paymentMethod), 'bank') || str_contains(strtolower($paymentMethod), 'online');
+        $keyword = $isBank ? 'bank' : 'cash';
+
+        $headIds = AccountHead::where('name', 'like', "%{$keyword}%")->pluck('id');
+
+        $account = Account::where('status', 1)
+            ->where(function ($q) use ($headIds, $keyword) {
+                if ($headIds->isNotEmpty()) {
+                    $q->whereIn('head_id', $headIds);
+                }
+                $q->orWhere('title', 'like', "%{$keyword}%");
+            })
+            ->when($branchId, function ($q) use ($branchId) {
+                $q->where(function ($b) use ($branchId) {
+                    $b->where('branch_id', $branchId)->orWhereNull('branch_id');
+                });
+            })
+            ->orderBy('id')
+            ->first();
+
+        if (! $account) {
+            // Fallback to any active Cash/Bank account
+            $account = Account::where('status', 1)
+                ->whereNotIn('account_code', ['AR', 'AP', 'SALES', 'PURCHASE', 'GEN-EXP'])
+                ->orderBy('id')
+                ->first();
+        }
+
+        return $account;
+    }
+
+    /**
+     * Record double-entry journal entries for a Pay Out (Dr General Expense, Cr Cash/Bank).
+     */
+    private function postPayOutJournal(PayOut $payOut): void
+    {
+        $amount = (float) $payOut->amount;
+        if ($amount <= 0) {
+            return;
+        }
+
+        $branchId = $payOut->branch_id ?: BranchHelper::getActiveBranchId();
+        $paymentAccount = $this->resolvePaymentAccount((string) $payOut->payment_method, $branchId);
+        if (! $paymentAccount) {
+            return;
+        }
+
+        $expenseHead = AccountHead::firstOrCreate(
+            ['name' => 'Expense'],
+            ['opening_balance' => 0]
+        );
+
+        $generalExpenseAccount = Account::firstOrCreate(
+            ['account_code' => 'GEN-EXP'],
+            [
+                'head_id' => $expenseHead->id,
+                'title' => 'General Expense',
+                'opening_balance' => 0,
+                'current_balance' => 0,
+                'type' => 'Debit',
+                'status' => 1,
+            ]
+        );
+
+        $date = $payOut->payout_date ? Carbon::parse($payOut->payout_date)->format('Y-m-d') : date('Y-m-d');
+        $desc = "Pay Out #{$payOut->payout_no} ({$payOut->category} — {$payOut->paid_to})";
+
+        $journalService = app(JournalEntryService::class);
+
+        // Dr General Expense
+        $journalService->recordEntry($payOut, $generalExpenseAccount->id, $amount, 0, $desc, $date);
+        // Cr Cash / Bank Account
+        $journalService->recordEntry($payOut, $paymentAccount->id, 0, $amount, $desc, $date);
+    }
 
     public function index(Request $request)
     {
@@ -96,9 +181,12 @@ class PayOutController extends Controller
 
         $validated['created_by'] = auth()->id();
 
-        PayOut::create($validated);
+        DB::transaction(function () use ($validated) {
+            $payOut = PayOut::create($validated);
+            $this->postPayOutJournal($payOut);
+        });
 
-        return redirect()->route('pay_outs.index')->with('success', 'Pay Out recorded successfully.');
+        return redirect()->route('pay_outs.index')->with('success', 'Pay Out recorded & posted to accounts successfully.');
     }
 
     public function update(Request $request, $id)
@@ -115,17 +203,25 @@ class PayOutController extends Controller
             'description' => 'nullable|string|max:1000',
         ]);
 
-        $payOut->update($validated);
+        DB::transaction(function () use ($payOut, $validated) {
+            app(JournalEntryService::class)->reverseEntriesForSource($payOut);
+            $payOut->update($validated);
+            $this->postPayOutJournal($payOut);
+        });
 
-        return redirect()->route('pay_outs.index')->with('success', 'Pay Out updated successfully.');
+        return redirect()->route('pay_outs.index')->with('success', 'Pay Out updated & accounts synced successfully.');
     }
 
     public function destroy($id)
     {
         $payOut = PayOut::findOrFail($id);
-        $payOut->delete();
 
-        return redirect()->route('pay_outs.index')->with('success', 'Pay Out deleted successfully.');
+        DB::transaction(function () use ($payOut) {
+            app(JournalEntryService::class)->reverseEntriesForSource($payOut);
+            $payOut->delete();
+        });
+
+        return redirect()->route('pay_outs.index')->with('success', 'Pay Out deleted & account balance reversed successfully.');
     }
 
     public function print($id)

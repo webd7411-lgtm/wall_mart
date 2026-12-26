@@ -110,6 +110,11 @@
     }
 </style>
 
+@php
+    $purchaseReportStart = request('start_date') ? \Carbon\Carbon::parse(request('start_date'))->format('Y-m-d') : date('Y-m-01');
+    $purchaseReportEnd = request('end_date') ? \Carbon\Carbon::parse(request('end_date'))->format('Y-m-d') : date('Y-m-d');
+@endphp
+
 <div class="sale-report-container">
 
     {{-- DESKTOP FILTER HEADER CARD (d-none d-md-block Standard Pattern) --}}
@@ -130,11 +135,11 @@
                     <div class="d-flex align-items-center me-auto flex-wrap" style="gap: 12px !important;">
                         <div class="d-flex align-items-center gap-1">
                             <label class="sale-filter-label mb-0 ms-1 me-1">Start:</label>
-                            <input type="date" id="start_date_desk" class="form-control form-control-sm fw-bold startDateInput" value="{{ date('Y-m-01') }}" style="height: 32px; width: 130px; font-size: .78rem; border-radius: 6px;">
+                            <input type="date" id="start_date_desk" class="form-control form-control-sm fw-bold startDateInput" value="{{ $purchaseReportStart }}" style="height: 32px; width: 130px; font-size: .78rem; border-radius: 6px;">
                         </div>
                         <div class="d-flex align-items-center gap-1">
                             <label class="sale-filter-label mb-0 ms-1 me-1">End:</label>
-                            <input type="date" id="end_date_desk" class="form-control form-control-sm fw-bold endDateInput" value="{{ date('Y-m-d') }}" style="height: 32px; width: 130px; font-size: .78rem; border-radius: 6px;">
+                            <input type="date" id="end_date_desk" class="form-control form-control-sm fw-bold endDateInput" value="{{ $purchaseReportEnd }}" style="height: 32px; width: 130px; font-size: .78rem; border-radius: 6px;">
                         </div>
 
                         <div class="d-flex align-items-center gap-1">
@@ -193,11 +198,11 @@
                     {{-- Start & End Date --}}
                     <div class="col-6 mb-1">
                         <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">Start Date</label>
-                        <input type="date" id="start_date_mob" class="form-control form-control-sm startDateInput" value="{{ date('Y-m-01') }}" style="font-size: 11px;">
+                        <input type="date" id="start_date_mob" class="form-control form-control-sm startDateInput" value="{{ $purchaseReportStart }}" style="font-size: 11px;">
                     </div>
                     <div class="col-6 mb-1">
                         <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">End Date</label>
-                        <input type="date" id="end_date_mob" class="form-control form-control-sm endDateInput" value="{{ date('Y-m-d') }}" style="font-size: 11px;">
+                        <input type="date" id="end_date_mob" class="form-control form-control-sm endDateInput" value="{{ $purchaseReportEnd }}" style="font-size: 11px;">
                     </div>
 
                     {{-- Vendor & Product --}}

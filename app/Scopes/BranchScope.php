@@ -10,16 +10,11 @@ use App\Helpers\BranchHelper;
 class BranchScope implements Scope
 {
     /**
-     * Apply the scope to a given Eloquent query builder.
+     * Single-store mode: global branch query filtering is disabled so all
+     * records belong to the single restaurant without multi-branch scoping.
      */
     public function apply(Builder $builder, Model $model)
     {
-        $branchId = BranchHelper::getActiveBranchId();
-
-        // If a specific branch is active, filter by that branch
-        if ($branchId !== null) {
-            $builder->where($model->getTable() . '.branch_id', $branchId);
-        }
-        // If $branchId is null, it means 'All Branches' mode is active, so no filter is applied.
+        // No-op: multi-branch scoping disabled.
     }
 }

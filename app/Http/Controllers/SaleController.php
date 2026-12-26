@@ -1324,14 +1324,14 @@ class SaleController extends Controller
         $sale->kot_printed_at = now();
         $sale->save();
 
-        // On re-print: if newly added items exist, print ONLY the new delta items; otherwise show full duplicate reprint.
+        // Reprinting a previously printed bill must never send the old items to the kitchen again.
         $kotMode = 'normal';
         if ($hadPrevKot && count($deltaItems) > 0) {
             $kotMode = 'addon';
             $itemsToPrint = $deltaItems;
         } elseif ($hadPrevKot) {
-            $kotMode = 'reprint';
-            $itemsToPrint = $fullItems;
+            $kotMode = 'none';
+            $itemsToPrint = [];
         } else {
             $itemsToPrint = $fullItems;
         }
@@ -1510,6 +1510,30 @@ class SaleController extends Controller
             if ($request->filled('token_no')) {
                 $sale->token_no = $request->token_no;
             }
+
+            // Concurrency-safe Token No for new takeaway orders (prevents duplicate tokens across cashiers)
+            if ($isNew && $sale->order_type === 'takeaway') {
+                $tokenBranchId = $sale->branch_id ?: \App\Helpers\BranchHelper::getActiveBranchId();
+                $dayWindow = \App\Helpers\BusinessDayHelper::getCurrentWindow($tokenBranchId);
+                $requestedToken = trim((string) ($sale->token_no ?? ''));
+
+                $tokenExists = $requestedToken !== '' && Sale::whereBetween('created_at', [$dayWindow['start'], $dayWindow['end']])
+                    ->when($tokenBranchId, fn ($q) => $q->where('branch_id', $tokenBranchId))
+                    ->where('token_no', $requestedToken)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($requestedToken === '' || $tokenExists) {
+                    $maxToken = (int) (Sale::whereBetween('created_at', [$dayWindow['start'], $dayWindow['end']])
+                        ->when($tokenBranchId, fn ($q) => $q->where('branch_id', $tokenBranchId))
+                        ->whereNotNull('token_no')
+                        ->where('token_no', '!=', '')
+                        ->lockForUpdate()
+                        ->selectRaw('MAX(CAST(token_no AS UNSIGNED)) as max_token')
+                        ->value('max_token') ?? 0);
+                    $sale->token_no = (string) ($maxToken + 1);
+                }
+            }
             if ($request->filled('order_status')) {
                 $sale->order_status = $request->order_status;
             } elseif ($request->action === 'running' || $request->action === 'kot' || $request->action === 'hold') {
@@ -1677,9 +1701,75 @@ class SaleController extends Controller
 
             // 3. Process Items
             // Delete old items if updating
+            $remainingPrintedPool = [];
             if (! $isNew) {
                 // Restore stock if we were somehow editing a posted sale (should be blocked, but safety first)
                 // For now, we blocked editing posted sales, so strictly 'booked'.
+                $previousRunningItems = [];
+                foreach (SaleItem::where('sale_id', $sale->id)->get() as $oldItem) {
+                    $oldQty = (float) ($oldItem->total_pieces > 0 ? $oldItem->total_pieces : ($oldItem->qty ?: 1));
+                    if ($oldItem->deal_id) {
+                        $oldKey = 'deal:' . $oldItem->deal_id;
+                    } elseif ($oldItem->is_manual) {
+                        $oldKey = 'manual:' . (string) ($oldItem->product_name ?? 'Manual Product');
+                    } else {
+                        $oldKey = 'product:' . (int) $oldItem->product_id . '|color:' . (string) ($oldItem->color ?? '');
+                    }
+                    $previousRunningItems[$oldKey] = [
+                        'qty' => ($previousRunningItems[$oldKey]['qty'] ?? 0) + $oldQty,
+                        'printed_qty' => ($previousRunningItems[$oldKey]['printed_qty'] ?? 0) + (float) ($oldItem->kot_printed_qty ?? 0),
+                    ];
+                }
+
+                foreach ($previousRunningItems as $k => $data) {
+                    $remainingPrintedPool[$k] = (float) $data['printed_qty'];
+                }
+
+                $submittedRunningItems = [];
+                $productIdsForEdit = $request->product_id ?? [];
+                $quantitiesForEdit = $request->qty ?? [];
+                foreach ($productIdsForEdit as $index => $editPid) {
+                    $editDealId = (int) ($request->deal_id[$index] ?? 0);
+                    $editManual = (isset($request->is_manual[$index]) && $request->is_manual[$index] == '1');
+                    if ($editDealId > 0) {
+                        $editKey = 'deal:' . $editDealId;
+                    } elseif (! $editManual && $editPid) {
+                        $editKey = 'product:' . (int) $editPid . '|color:' . (string) ($request->color[$index] ?? '');
+                    } elseif ($editManual) {
+                        $editKey = 'manual:' . (string) ($request->manual_product_name[$index] ?? 'Manual Product');
+                    } else {
+                        continue;
+                    }
+
+                    $editQty = (float) ($request->total_pieces[$index] ?? ($quantitiesForEdit[$index] ?? 0));
+                    if ($editQty > 0) {
+                        $submittedRunningItems[$editKey] = ($submittedRunningItems[$editKey] ?? 0) + $editQty;
+                    }
+                }
+
+                $minusFound = false;
+                foreach ($previousRunningItems as $editKey => $oldData) {
+                    if (($submittedRunningItems[$editKey] ?? 0) < (float) $oldData['qty']) {
+                        $minusFound = true;
+                        break;
+                    }
+                }
+                if ($minusFound) {
+                    DB::rollBack();
+                    $msg = 'Running order mein item ko minus/remove nahi kiya ja sakta. Minus ke liye Return / Refund chalein.';
+                    if ($request->expectsJson() || $request->ajax()) {
+                        return response()->json([
+                            'ok' => false,
+                            'success' => false,
+                            'message' => $msg,
+                            'requires_return_refund' => true,
+                        ], 422);
+                    }
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'qty' => $msg,
+                    ]);
+                }
+
                 SaleItem::where('sale_id', $sale->id)->delete();
             }
 
@@ -1710,6 +1800,15 @@ class SaleController extends Controller
                     continue;
                 }
 
+                $editItemKey = null;
+                if (! $isNew) {
+                    $editItemKey = $isDealRow
+                        ? 'deal:' . (int) ($request->deal_id[$index] ?? 0)
+                        : ($isManual
+                            ? 'manual:' . (string) ($request->manual_product_name[$index] ?? 'Manual Product')
+                            : 'product:' . (int) $pid . '|color:' . (string) ($request->color[$index] ?? ''));
+                }
+
                 // Product Deal: one bill line for the deal, component products stored for stock deduction
                 $dealId = (int) ($request->deal_id[$index] ?? 0);
                 if ($dealId > 0) {
@@ -1719,6 +1818,11 @@ class SaleController extends Controller
                     }
 
                     $dealCount = max(1, (int) $qtyInput);
+                    $existingPrintedQty = 0.0;
+                    if (! $isNew && $editItemKey !== null && isset($remainingPrintedPool[$editItemKey])) {
+                        $existingPrintedQty = min((float) $dealCount, $remainingPrintedPool[$editItemKey]);
+                        $remainingPrintedPool[$editItemKey] = max(0.0, $remainingPrintedPool[$editItemKey] - $existingPrintedQty);
+                    }
                     $dealUnitPrice = (float) $deal->deal_price;
                     $dealLineTotal = round($dealUnitPrice * $dealCount, 2);
                     $components = [];
@@ -1751,6 +1855,7 @@ class SaleController extends Controller
                     $saleItem->price = $dealUnitPrice;
                     $saleItem->total = $dealLineTotal;
                     $saleItem->size_mode = 'by_pieces';
+                    $saleItem->kot_printed_qty = $existingPrintedQty;
                     $saleItem->save();
 
                     $total_bill += $dealLineTotal;
@@ -1894,10 +1999,17 @@ class SaleController extends Controller
                 $saleItem->total_pieces = $totalPieces;
                 $saleItem->loose_pieces = $loose;
 
+                $existingPrintedQty = 0.0;
+                if (! $isNew && $editItemKey !== null && isset($remainingPrintedPool[$editItemKey])) {
+                    $existingPrintedQty = min((float) $totalPieces, $remainingPrintedPool[$editItemKey]);
+                    $remainingPrintedPool[$editItemKey] = max(0.0, $remainingPrintedPool[$editItemKey] - $existingPrintedQty);
+                }
+
                 $saleItem->price = $dbPrice;
                 $saleItem->discount_percent = $calcDiscountPercent;
                 $saleItem->discount_amount = $calcDiscountAmount;
                 $saleItem->total = $lineTotal;
+                $saleItem->kot_printed_qty = $existingPrintedQty;
 
                 // Meta
                 $saleItem->brand_id = $brandId;
@@ -1931,9 +2043,52 @@ class SaleController extends Controller
 
             $deliveryCharges = (float) ($sale->delivery_charges ?? 0);
 
+            // Enforce discount cap and restaurant POS discount lock
+            $requestedExtraDiscount = max(0.0, (float) ($request->total_extra_cost ?? 0));
+            $cappedExtraDiscount = min($requestedExtraDiscount, max(0.0, (float) $total_bill));
+            $previousExtraDiscount = $isNew ? 0.0 : (float) ($sale->getOriginal('total_extradiscount') ?? 0);
+            $manualDiscountPortion = max(0.0, $cappedExtraDiscount - (float) ($sale->deal_discount ?? 0));
+
+            if (
+                \App\Helpers\BranchHelper::isRestaurantBranch()
+                && $manualDiscountPortion > 0.001
+                && ($isNew || $cappedExtraDiscount > ($previousExtraDiscount + 0.001))
+            ) {
+                $discBranchId = $sale->branch_id ?: \App\Helpers\BranchHelper::getActiveBranchId();
+                $posDiscountLocked = (bool) \App\Models\SystemSetting::get('restaurant_pos_discount_locked', true, $discBranchId);
+                $currentUser = auth()->user();
+                $canBypassLock = $currentUser && (
+                    $currentUser->email === 'admin@admin.com'
+                    || (method_exists($currentUser, 'hasRole') && $currentUser->hasRole(['Super Admin', 'Admin']))
+                );
+
+                if ($posDiscountLocked && ! $canBypassLock) {
+                    $sessionUnlocked = (int) session('pos_discount_unlocked_until', 0) >= now()->timestamp;
+                    $pwdVerified = false;
+                    if (! $sessionUnlocked && $request->filled('discount_password')) {
+                        $pwd = (string) $request->input('discount_password');
+                        $admins = \App\Models\User::where('email', 'admin@admin.com')
+                            ->orWhereHas('roles', fn ($q) => $q->whereIn('name', ['Super Admin', 'Admin']))
+                            ->get();
+                        foreach ($admins as $adm) {
+                            if (\Illuminate\Support\Facades\Hash::check($pwd, $adm->password)) {
+                                $pwdVerified = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (! $sessionUnlocked && ! $pwdVerified) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'total_extra_cost' => 'Discount is locked. Admin password is required.',
+                        ]);
+                    }
+                }
+            }
+
             // Update Sale Totals
             $sale->total_bill_amount = $total_bill;
-            $sale->total_extradiscount = $request->total_extra_cost ?? 0;
+            $sale->total_extradiscount = $cappedExtraDiscount;
             $isComplementary = (int) ($sale->is_complementary ?? 0) === 1;
             if ($isComplementary) {
                 $sale->total_net = 0;
@@ -1949,16 +2104,62 @@ class SaleController extends Controller
                 $sale->waiter_commission = 0;
             }
 
-            if ($isComplementary) {
+            if ($isComplementary || $sale->total_net <= 0) {
                 $sale->cash = 0;
                 $sale->card = 0;
                 $sale->change = 0;
             } else {
-                $sale->cash = $request->cash ?? 0;
-                $sale->change = max(0, $sale->cash - $sale->total_net);
+                // Accurately split Cash vs Card/Bank payments based on payment_method and receipt_account_id
+                $reqAccIds = array_values(array_filter((array) $request->input('receipt_account_id', []), fn ($v) => !empty($v)));
+                $reqAmounts = (array) $request->input('receipt_amount', []);
+                $paymentMethod = strtolower(trim((string) $request->input('payment_method', '')));
+
+                $cashTendered = (float) ($request->cash ?? 0);
+                $cashPortion = 0.0;
+                $cardPortion = 0.0;
+                $hasCashAcc = false;
+                $hasNonCashAcc = false;
+
+                if ($paymentMethod !== '' && $paymentMethod !== 'cash') {
+                    $hasNonCashAcc = true;
+                    $cardPortion = min($cashTendered > 0 ? $cashTendered : (float) $sale->total_net, (float) $sale->total_net);
+                } elseif (!empty($reqAccIds)) {
+                    $loadedAccounts = \App\Models\Account::with('head')->whereIn('id', $reqAccIds)->get()->keyBy('id');
+                    foreach ($reqAccIds as $idx => $accId) {
+                        $acc = $loadedAccounts->get($accId);
+                        $accLabel = strtolower(($acc->title ?? '') . ' ' . ($acc->head->name ?? ''));
+                        $isNonCashAcc = ($accLabel !== '' && !str_contains($accLabel, 'cash'));
+                        $amt = (float) ($reqAmounts[$idx] ?? 0);
+                        if ($isNonCashAcc) {
+                            $hasNonCashAcc = true;
+                            $cardPortion += $amt;
+                        } else {
+                            $hasCashAcc = true;
+                            $cashPortion += $amt;
+                        }
+                    }
+                }
+
+                if ($hasNonCashAcc && !$hasCashAcc) {
+                    $sale->cash = 0;
+                    $sale->card = $cardPortion > 0 ? min($cardPortion, (float) $sale->total_net) : min($cashTendered, (float) $sale->total_net);
+                    $sale->change = 0;
+                } elseif ($hasNonCashAcc && $hasCashAcc) {
+                    $sale->card = min($cardPortion, (float) $sale->total_net);
+                    $sale->cash = $cashTendered > 0 ? max(0, $cashTendered - $sale->card) : $cashPortion;
+                    $sale->change = max(0, ($sale->cash + $sale->card) - (float) $sale->total_net);
+                } else {
+                    $sale->cash = $cashTendered;
+                    $sale->card = 0;
+                    $sale->change = max(0, $sale->cash - (float) $sale->total_net);
+                }
             }
 
             $sale->save();
+
+            if ($status === 'posted') {
+                session()->forget(['pos_discount_unlocked_until', 'pos_discount_approved_by']);
+            }
 
             // Process returned/exchange items (if any)
             $returnProductIds = $request->input('return_product_id');
@@ -2748,7 +2949,7 @@ class SaleController extends Controller
         return 'INV-'.date('YmdHis');
     }
 
-    private function rollbackPostedSale(Sale $sale)
+    public function rollbackPostedSale(Sale $sale)
     {
         // 1. Restore Stock
         $this->handleStockImpact($sale, 'in');

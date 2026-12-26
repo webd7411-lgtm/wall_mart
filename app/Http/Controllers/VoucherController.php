@@ -400,7 +400,7 @@ class VoucherController extends Controller
     {
         $narrations = \App\Models\Narration::where('expense_head', 'Receipts Voucher')
             ->pluck('narration', 'id');
-        $AccountHeads = AccountHead::whereRaw('LOWER(TRIM(name)) IN ("cash", "bank")')->get();
+        $AccountHeads = AccountHead::whereRaw("LOWER(TRIM(name)) IN ('cash', 'bank')")->get();
 
         // echo "<pre>";
         // print_r($AccountHeads) ;
@@ -424,7 +424,7 @@ class VoucherController extends Controller
             $rvid = $request->rvid ?: \App\Models\ReceiptsVoucher::generateRVID(auth()->id());
             $narrationIds = [];
 
-            foreach ($request->narration_id as $index => $narrId) {
+            foreach ((array) ($request->narration_id ?? []) as $index => $narrId) {
                 $manualText = $request->narration_text[$index] ?? null;
                 $manualType = $request->narration_type_text[$index] ?? 'Manual';
 
@@ -569,7 +569,7 @@ class VoucherController extends Controller
     {
         $narrations = \App\Models\Narration::where('expense_head', 'Payment voucher')
             ->pluck('narration', 'id');
-        $AccountHeads = AccountHead::whereRaw('LOWER(TRIM(name)) IN ("cash", "bank")')->get();
+        $AccountHeads = AccountHead::whereRaw("LOWER(TRIM(name)) IN ('cash', 'bank')")->get();
         // echo"<pre>";
         // print_r($AccountHeads);
         // echo"</pre>";
@@ -594,7 +594,7 @@ class VoucherController extends Controller
 
             // Narration handling (assuming multiple narrations from table)
             if ($request->narration_id) {
-                foreach ($request->narration_id as $index => $narrId) {
+                foreach ((array) ($request->narration_id ?? []) as $index => $narrId) {
                     $manualText = $request->narration_text[$index] ?? null;
                     if (empty($narrId) && ! empty($manualText)) {
                         $new = \App\Models\Narration::create([
@@ -1034,19 +1034,7 @@ class VoucherController extends Controller
 
     public function expense_vochers()
     {
-        $narrations = \App\Models\Narration::where('expense_head', 'Expense voucher')
-            ->pluck('narration', 'id');
-        $expenseCategories = \App\Models\ExpenseCategory::orderBy('name')->get();
-        $AccountHeads = AccountHead::whereRaw('LOWER(TRIM(name)) IN ("cash", "bank")')->get();
-
-        // Last RVID nikalna
-        $lastVoucher = \App\Models\ExpenseVoucher::latest('id')->first();
-
-        // Next ID generate karna
-        $nextId = $lastVoucher ? $lastVoucher->id + 1 : 1;
-        $nextRvid = 'EVID-'.str_pad($nextId, 3, '0', STR_PAD_LEFT);
-
-        return view('admin_panel.vochers.expense_vochers.expense_vouchers', compact('narrations', 'expenseCategories', 'AccountHeads', 'nextRvid'));
+        return redirect()->route('all_expense_vochers', ['add' => 1]);
     }
 
     public function store_expense_vochers(Request $request)
@@ -1056,45 +1044,87 @@ class VoucherController extends Controller
             $evid = ExpenseVoucher::generateInvoiceNo();
             $narrationIds = [];
 
-            foreach ($request->narration_id as $index => $narrId) {
+            foreach ((array) ($request->narration_id ?? []) as $index => $narrId) {
                 $manualText = $request->narration_text[$index] ?? null;
                 $manualType = $request->narration_type_text[$index] ?? 'Manual';
 
                 if (empty($narrId) && ! empty($manualText)) {
-                    // Auto expense_head set based on voucher type
                     $expenseHead = 'Expense voucher';
-                    if (stripos($manualType, 'Receipt') !== false || $request->voucher_type == 'receipt') {
-                        $expenseHead = 'Expense voucher';
-                    }
-
                     $new = \App\Models\Narration::create([
                         'expense_head' => $expenseHead,
                         'narration' => $manualText,
                     ]);
-
-                    $narrationIds[] = (string) $new->id; // store as string → ["7"]
+                    $narrationIds[] = (string) $new->id;
                 } else {
-                    $narrationIds[] = (string) $narrId; // force string format
+                    $narrationIds[] = (string) $narrId;
                 }
             }
+
+            // Resolve Expense Categories: support free-text category_name[] (auto-create if not exists)
+            // as well as legacy row_account_id[]
+            $resolvedCategoryIds = [];
+            $resolvedAmounts = [];
+            $inputAmounts = (array) ($request->amount ?? []);
+            $categoryNames = (array) ($request->category_name ?? []);
+            $legacyCatIds = (array) ($request->row_account_id ?? []);
+
+            if (!empty($categoryNames)) {
+                foreach ($categoryNames as $index => $rawName) {
+                    $catName = trim((string) $rawName);
+                    $rowAmt = isset($inputAmounts[$index]) ? (float) $inputAmounts[$index] : 0.0;
+                    if ($catName === '' || $rowAmt <= 0) {
+                        continue;
+                    }
+                    // Case-insensitive lookup, auto-create if missing
+                    $cat = \App\Models\ExpenseCategory::whereRaw('LOWER(TRIM(name)) = ?', [strtolower($catName)])->first();
+                    if (! $cat) {
+                        $cat = \App\Models\ExpenseCategory::create(['name' => $catName]);
+                    }
+                    $resolvedCategoryIds[] = (string) $cat->id;
+                    $resolvedAmounts[] = $rowAmt;
+                }
+            } else {
+                foreach ($legacyCatIds as $index => $catId) {
+                    $rowAmt = isset($inputAmounts[$index]) ? (float) $inputAmounts[$index] : 0.0;
+                    if (empty($catId) || $rowAmt <= 0) {
+                        continue;
+                    }
+                    $resolvedCategoryIds[] = (string) $catId;
+                    $resolvedAmounts[] = $rowAmt;
+                }
+            }
+
+            if (empty($resolvedCategoryIds)) {
+                throw new \Exception('Please enter at least one Expense Category and valid Amount.');
+            }
+
+            // Resolve Paid-From Account (clean modal sends account_id; legacy sends vendor_type + vendor_id)
+            $vendorType = $request->vendor_type;
+            $vendorId = $request->vendor_id;
+            if ($request->filled('account_id')) {
+                $paidAccount = Account::findOrFail($request->account_id);
+                $vendorType = (string) ($paidAccount->head_id ?: 1);
+                $vendorId = $paidAccount->id;
+            }
+
+            $amount = round(array_sum($resolvedAmounts), 2);
+
             $voucherData = [
                 'evid' => $evid,
-                'entry_date' => $request->entry_date,
-                'type' => $request->vendor_type,
-                'party_id' => $request->vendor_id,
+                'entry_date' => $request->entry_date ?: date('Y-m-d'),
+                'type' => $vendorType,
+                'party_id' => $vendorId,
                 'tel' => $request->tel,
                 'remarks' => $request->remarks,
                 'reference_no' => $request->ref_no_header,
                 'narration_id' => json_encode($narrationIds),
-                'row_account_head' => json_encode($request->row_account_head ?? array_fill(0, count($request->row_account_id ?? []), "0")),
-                'row_account_id' => json_encode($request->row_account_id),
-                'amount' => json_encode($request->amount),
-                'total_amount' => $request->total_amount,
+                'row_account_head' => json_encode($request->row_account_head ?? array_fill(0, count($resolvedCategoryIds), '0')),
+                'row_account_id' => json_encode($resolvedCategoryIds),
+                'amount' => json_encode($resolvedAmounts),
+                'total_amount' => $amount,
             ];
 
             $expense = ExpenseVoucher::create($voucherData);
-
-            $amount = (float) $request->total_amount;
 
             $journalService = app(\App\Services\JournalEntryService::class);
             $balanceService = app(\App\Services\BalanceService::class);
@@ -1121,43 +1151,36 @@ class VoucherController extends Controller
                 ]
             );
 
-            if ($request->row_account_id && $request->amount) {
-                foreach ($request->row_account_id as $index => $accId) {
-                    $rowAmount = isset($request->amount[$index]) ? (float) $request->amount[$index] : 0;
+            foreach ($resolvedCategoryIds as $index => $accId) {
+                $rowAmount = (float) ($resolvedAmounts[$index] ?? 0);
 
-                    if ($rowAmount > 0) {
-                        $categoryName = DB::table('expense_categories')->where('id', $accId)->value('name') ?? 'General Expense';
-                        
-                        $journalService->recordEntry(
-                            $expense,
-                            $generalExpenseAccount->id,
-                            $rowAmount, // Debit Expense
-                            0, // Credit
-                            "Expense Voucher #$evid ($categoryName)",
-                            $request->entry_date ?? date('Y-m-d')
-                        );
-                    }
+                if ($rowAmount > 0) {
+                    $categoryName = DB::table('expense_categories')->where('id', $accId)->value('name') ?? 'General Expense';
+
+                    $journalService->recordEntry(
+                        $expense,
+                        $generalExpenseAccount->id,
+                        $rowAmount, // Debit Expense
+                        0, // Credit
+                        "Expense Voucher #$evid ($categoryName)",
+                        $request->entry_date ?: date('Y-m-d')
+                    );
                 }
             }
 
             /**
              * STEP 2: Party side → MINUS
              */
-            if ($request->vendor_type === 'vendor') {
-                $ledger = VendorLedger::where('vendor_id', $request->vendor_id)->latest()->first();
-                if ($ledger) {
-                    $ledger->previous_balance = $ledger->closing_balance;
-                    $ledger->closing_balance = $ledger->closing_balance - $amount; // MINUS
-                    $ledger->save();
-                } else {
-                    VendorLedger::create([
-                        'vendor_id' => $request->vendor_id,
-                        'admin_or_user_id' => auth()->id(),
-                        'opening_balance' => 0,
-                        'previous_balance' => 0,
-                        'closing_balance' => -$amount,
-                    ]);
-                }
+            if ($vendorType === 'vendor') {
+                $lastLedger = VendorLedger::where('vendor_id', $vendorId)->latest('id')->first();
+                $prevBal = $lastLedger ? (float) $lastLedger->closing_balance : 0.0;
+                VendorLedger::create([
+                    'vendor_id' => $vendorId,
+                    'admin_or_user_id' => auth()->id(),
+                    'opening_balance' => 0,
+                    'previous_balance' => $prevBal,
+                    'closing_balance' => $prevBal - $amount,
+                ]);
 
                 // Credit Vendor Liability Side
                 $journalService->recordEntry(
@@ -1166,24 +1189,20 @@ class VoucherController extends Controller
                     0, // Debit
                     $amount, // Credit vendor liability
                     "Expense Voucher #$evid",
-                    $request->entry_date ?? date('Y-m-d'),
-                    \App\Models\Vendor::find($request->vendor_id)
+                    $request->entry_date ?: date('Y-m-d'),
+                    \App\Models\Vendor::find($vendorId)
                 );
-            } elseif ($request->vendor_type === 'customer') {
-                $ledger = CustomerLedger::where('customer_id', $request->vendor_id)->latest()->first();
-                if ($ledger) {
-                    $ledger->previous_balance = $ledger->closing_balance;
-                    $ledger->closing_balance = $ledger->closing_balance - $amount; // MINUS
-                    $ledger->save();
-                } else {
-                    CustomerLedger::create([
-                        'customer_id' => $request->vendor_id,
-                        'admin_or_user_id' => auth()->id(),
-                        'previous_balance' => 0,
-                        'opening_balance' => 0,
-                        'closing_balance' => -$amount,
-                    ]);
-                }
+            } elseif ($vendorType === 'customer') {
+                $lastLedger = CustomerLedger::where('customer_id', $vendorId)->latest('id')->first();
+                $prevBal = $lastLedger ? (float) $lastLedger->closing_balance : 0.0;
+                CustomerLedger::create([
+                    'customer_id' => $vendorId,
+                    'admin_or_user_id' => auth()->id(),
+                    'description' => "Expense Voucher #$evid",
+                    'previous_balance' => $prevBal,
+                    'opening_balance' => 0,
+                    'closing_balance' => $prevBal - $amount,
+                ]);
 
                 // Credit Customer Receivable Side
                 $journalService->recordEntry(
@@ -1192,12 +1211,12 @@ class VoucherController extends Controller
                     0, // Debit
                     $amount, // Credit Accounts Receivable
                     "Expense Voucher #$evid",
-                    $request->entry_date ?? date('Y-m-d'),
-                    \App\Models\Customer::find($request->vendor_id)
+                    $request->entry_date ?: date('Y-m-d'),
+                    \App\Models\Customer::find($vendorId)
                 );
             } else {
-                // yahan vendor_type numeric (1,2,3) hai → matlab Account ID
-                $account = Account::find($request->vendor_id);
+                // Account ID (Cash / Bank)
+                $account = Account::find($vendorId);
                 if ($account) {
                     // Credit Cash/Bank Side
                     $journalService->recordEntry(
@@ -1206,7 +1225,7 @@ class VoucherController extends Controller
                         0, // Debit
                         $amount, // Credit Cash/Bank
                         "Expense Voucher #$evid",
-                        $request->entry_date ?? date('Y-m-d')
+                        $request->entry_date ?: date('Y-m-d')
                     );
                 }
             }
@@ -1227,7 +1246,7 @@ class VoucherController extends Controller
         $narrations = \App\Models\Narration::where('expense_head', 'Expense voucher')
             ->pluck('narration', 'id');
         $expenseCategories = \App\Models\ExpenseCategory::orderBy('name')->get();
-        $AccountHeads = AccountHead::whereRaw('LOWER(TRIM(name)) IN ("cash", "bank")')->get();
+        $AccountHeads = AccountHead::whereRaw("LOWER(TRIM(name)) IN ('cash', 'bank')")->get();
 
         // Decode row items
         $rowAccountIds = json_decode($voucher->row_account_id, true) ?? [];
@@ -1308,7 +1327,7 @@ class VoucherController extends Controller
             // 3. Process new narrations
             $narrationIds = [];
             if ($request->narration_id) {
-                foreach ($request->narration_id as $index => $narrId) {
+                foreach ((array) ($request->narration_id ?? []) as $index => $narrId) {
                     $manualText = $request->narration_text[$index] ?? null;
                     $manualType = $request->narration_type_text[$index] ?? 'Manual';
 
@@ -1341,7 +1360,18 @@ class VoucherController extends Controller
             ]);
 
             $evid = $expense->evid;
-            $amount = (float) $request->total_amount;
+            $rowSum = 0.0;
+            foreach ((array) ($request->amount ?? []) as $rAmt) {
+                $v = (float) $rAmt;
+                if ($v > 0) {
+                    $rowSum += $v;
+                }
+            }
+            $amount = $rowSum > 0 ? round($rowSum, 2) : (float) $request->total_amount;
+            if ((float) $expense->total_amount != $amount) {
+                $expense->total_amount = $amount;
+                $expense->save();
+            }
 
             // 5. Re-record expense journal entries
             $expenseHead = AccountHead::firstOrCreate(
@@ -1453,9 +1483,21 @@ class VoucherController extends Controller
         }
     }
 
-    public function all_expense_vochers()
+    public function all_expense_vochers(Request $request)
     {
-        $receipts = \App\Models\ExpenseVoucher::orderBy('id', 'DESC')->get();
+        $fromDate = $request->input('from_date');
+        $toDate = $request->input('to_date');
+        $fromDate = ($fromDate && strtotime($fromDate)) ? date('Y-m-d', strtotime($fromDate)) : null;
+        $toDate = ($toDate && strtotime($toDate)) ? date('Y-m-d', strtotime($toDate)) : null;
+
+        $query = \App\Models\ExpenseVoucher::orderBy('id', 'DESC');
+        if ($fromDate) {
+            $query->whereDate('entry_date', '>=', $fromDate);
+        }
+        if ($toDate) {
+            $query->whereDate('entry_date', '<=', $toDate);
+        }
+        $receipts = $query->get();
 
         foreach ($receipts as $voucher) {
             $partyName = '-';
@@ -1485,12 +1527,37 @@ class VoucherController extends Controller
                 $partyName = $walkin->customer_name ?? '-';
             }
 
+            // Resolve Expense Category names for clean display
+            $catIds = json_decode($voucher->row_account_id, true) ?? [];
+            $catNames = [];
+            if (is_array($catIds) && !empty($catIds)) {
+                $catNames = DB::table('expense_categories')
+                    ->whereIn('id', $catIds)
+                    ->pluck('name')
+                    ->toArray();
+            }
+
             // 🔗 Attach extra fields for Blade
             $voucher->type_label = $typeLabel;
             $voucher->party_name = $partyName;
+            $voucher->category_label = !empty($catNames) ? implode(', ', $catNames) : '-';
         }
 
-        return view('admin_panel.vochers.expense_vochers.all_expense_vochers', compact('receipts'));
+        // Data for the clean Add Expense Voucher modal
+        $expenseCategories = \App\Models\ExpenseCategory::orderBy('name')->get();
+        $paymentAccounts = Account::with('head')
+            ->where('status', 1)
+            ->whereNotIn('account_code', ['AR', 'AP', 'SALES', 'PURCHASE', 'GEN-EXP'])
+            ->orderBy('id')
+            ->get();
+
+        return view('admin_panel.vochers.expense_vochers.all_expense_vochers', compact(
+            'receipts',
+            'fromDate',
+            'toDate',
+            'expenseCategories',
+            'paymentAccounts'
+        ));
     }
 
     public function expenseprint($id)

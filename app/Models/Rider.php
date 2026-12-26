@@ -58,7 +58,12 @@ class Rider extends Model
      */
     public function activeDeliveries()
     {
-        return $this->hasMany(Sale::class, 'rider_id')->where('delivery_status', 'dispatched');
+        return $this->hasMany(Sale::class, 'rider_id')
+            ->where('delivery_status', 'dispatched')
+            ->whereNotIn('sale_status', ['cancelled'])
+            ->where(function ($q) {
+                $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
+            });
     }
 
     /**
@@ -68,7 +73,10 @@ class Rider extends Model
     {
         return $this->hasMany(Sale::class, 'rider_id')
             ->where('delivery_status', 'delivered')
-            ->where('rider_cash_settled', false);
+            ->whereNotIn('sale_status', ['cancelled'])
+            ->where(function ($q) {
+                $q->whereNull('rider_cash_settled')->orWhere('rider_cash_settled', false);
+            });
     }
 
     /**
@@ -76,7 +84,12 @@ class Rider extends Model
      */
     public function getCashInHandAttribute()
     {
-        return (float) $this->unsettledDeliveries()->sum('total_bill_amount');
+        return (float) $this->unsettledDeliveries()
+            ->where(function ($q) {
+                $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
+            })
+            ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(total_net, total_bill_amount) - COALESCE(card, 0))), 0) as total')
+            ->value('total');
     }
 
     /**

@@ -108,31 +108,41 @@ class ProductController extends Controller
         $branchId = BranchHelper::getActiveBranchId();
 
         $query = Product::query()
-            ->select('id', 'item_name', 'item_code', 'barcode_path', 'size_mode', 'unit_id', 'height', 'width', 'pieces_per_box', 'purchase_price_per_box', 'purchase_price_per_m2', 'purchase_price_per_piece', 'pieces_per_m2', 'purchase_discount_percent', 'sale_discount_percent', 'color', 'sale_price_per_piece')
-            ->with(['unit'])
+            ->select('id', 'item_name', 'item_code', 'barcode_path', 'size_mode', 'unit_id', 'unit_label', 'height', 'width', 'pieces_per_box', 'purchase_price_per_box', 'purchase_price_per_m2', 'purchase_price_per_piece', 'pieces_per_m2', 'purchase_discount_percent', 'sale_discount_percent', 'color', 'sale_price_per_piece')
+            ->with(array_merge(
+                ['unit'],
+                $isRestaurant ? [
+                    'activeVariants.shopStocks' => fn ($sq) => $sq->withoutBranch()->where('branch_id', $branchId),
+                ] : []
+            ))
             ->when(
                 $isRestaurant,
                 fn ($q) => $q->withSum(
-                    ['shopStocks as warehouse_stocks_sum_total_pieces' => fn ($sq) => $sq->where('branch_id', $branchId)],
+                    ['shopStocks as warehouse_stocks_sum_total_pieces' => fn ($sq) => $sq->withoutBranch()->where('branch_id', $branchId)->whereNull('variant_id')],
                     'quantity'
                 ),
                 fn ($q) => $q->withSum('warehouseStocks', 'total_pieces')
             ) /* Restaurant uses shop_stocks; mart uses warehouse_stocks */
             ->where('is_active', true) /* Only active products */
-            ->where(function ($q) use ($term) {
+            ->where(function ($q) use ($term, $isRestaurant) {
                 $q->where('item_name', 'like', "%{$term}%")
                     ->orWhere('item_code', 'like', "%{$term}%")
                     ->orWhere('barcode_path', 'like', "%{$term}%")
                     ->orWhere('color', 'like', "%{$term}%");
+                if ($isRestaurant) {
+                    $q->orWhereHas('activeVariants', function ($vq) use ($term) {
+                        $vq->where('name', 'like', "%{$term}%");
+                    });
+                }
             });
 
         $products = $query->paginate(10); // Lazy loading (10 per request)
 
-        $results = $products->getCollection()->flatMap(function ($p) {
+        $results = $products->getCollection()->flatMap(function ($p) use ($isRestaurant) {
             $stockPieces = (float) ($p->warehouse_stocks_sum_total_pieces ?? 0);
             $ppb = $p->pieces_per_box > 0 ? $p->pieces_per_box : 1;
 
-            $unitName = $p->unit->name ?? match($p->size_mode) {
+            $unitName = ($p->unit_label ?: null) ?? ($p->unit->name ?? match($p->size_mode) {
                 'by_kg' => 'Kg',
                 'by_gm' => 'Gm',
                 'by_ton' => 'Ton',
@@ -141,7 +151,47 @@ class ProductController extends Controller
                 'by_cartons' => 'Carton',
                 'by_size' => 'M²',
                 default => 'Pcs',
-            };
+            });
+
+            if ($isRestaurant && $p->activeVariants && $p->activeVariants->count() > 0) {
+                $expanded = [];
+                foreach ($p->activeVariants as $v) {
+                    $vStock = (float) ($v->shopStocks->sum('quantity') ?? 0);
+                    $vDisplayName = $p->item_name . ' — ' . $v->name;
+                    $vPurchPrice = (float) ($v->purchase_price > 0 ? $v->purchase_price : ($p->purchase_price_per_piece ?? 0));
+                    $vSalePrice = (float) ($v->sale_price > 0 ? $v->sale_price : ($p->sale_price_per_piece ?? 0));
+                    $variantPayload = [
+                        'variant_id'  => $v->id,
+                        'name'        => $v->name,
+                        'size'        => $v->name,
+                        'color'       => '-',
+                        'sale_price'  => $vSalePrice,
+                        'purch_price' => $vPurchPrice,
+                    ];
+
+                    $expanded[] = [
+                        'id'                       => \App\Models\ProductVariant::encodeSelection((int) $p->id, (int) $v->id),
+                        'text'                     => $vDisplayName . " (SKU: {$p->item_code})",
+                        'sku'                      => $p->item_code ?? '',
+                        'stock'                    => $vStock,
+                        'stock_pieces'             => $vStock,
+                        'name'                     => $vDisplayName,
+                        'size_mode'                => $p->size_mode,
+                        'unit_name'                => $unitName,
+                        'pieces_per_box'           => $ppb,
+                        'ppb'                      => $ppb,
+                        'trade_price'              => $vPurchPrice,
+                        'retail_price'             => $vSalePrice,
+                        'wholesale_price'          => $p->wholesale_price ?? 0,
+                        'weight_per_piece'         => $p->weight_per_piece ?? 0,
+                        'purchase_price_per_piece' => $vPurchPrice,
+                        'purchase_price_per_m2'    => $p->purchase_price_per_m2 ?? 0,
+                        'sale_discount_percent'    => $p->sale_discount_percent ?? 0,
+                        'variant_data'             => base64_encode(json_encode($variantPayload)),
+                    ];
+                }
+                return $expanded;
+            }
 
             $stockDisplay = $stockPieces;
             if (($p->size_mode === 'by_cartons' || $p->size_mode === 'by_size') && $ppb > 1) {

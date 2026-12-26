@@ -59,12 +59,12 @@
                         <form method="GET" class="row g-3 mb-4">
                             <div class="col-md-3">
                                 <label class="form-label">From Date</label>
-                                <input type="text" name="from_date" value="{{ request('from_date') }}"
-                                    class="form-control datepicker-custom">
+                                <input type="date" name="from_date" value="{{ $fromDate ?? request('from_date') }}"
+                                    class="form-control">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">To Date</label>
-                                <input type="text" name="to_date" value="{{ request('to_date') }}" class="form-control datepicker-custom">
+                                <input type="date" name="to_date" value="{{ $toDate ?? request('to_date') }}" class="form-control">
                             </div>
                             <div class="col-md-2 d-flex align-items-end">
                                 <button type="submit" class="btn btn-primary w-100"><i class="bi bi-filter"></i>
@@ -96,13 +96,16 @@
                                 </thead>
                                 <tbody>
                                     @php
-                                        $runningBalance = $account->opening_balance ?? 0;
+                                        $runningBalance = isset($openingBalance) ? (float) $openingBalance : (float) ($account->opening_balance ?? 0);
                                     @endphp
 
                                     {{-- Opening Balance Row --}}
                                     <tr class="bg-light">
-                                        <td colspan="6" class="text-end fw-bold">Opening Balance</td>
-                                        <td class="text-end fw-bold">{{ number_format($runningBalance, 2) }}</td>
+                                        <td colspan="6" class="text-end fw-bold">{{ !empty($fromDate) ? 'Balance Brought Forward' : 'Opening Balance' }}</td>
+                                        <td class="text-end fw-bold">
+                                            {{ number_format(abs($runningBalance), 2) }}
+                                            <small class="text-muted">{{ $runningBalance >= 0 ? 'Dr' : 'Cr' }}</small>
+                                        </td>
                                     </tr>
 
                                     @foreach ($entries as $entry)
@@ -112,10 +115,16 @@
                                             $runningBalance = $runningBalance + $debit - $credit;
 
                                             $voucherNo = '-';
-                                            if ($entry->source && $entry->source->voucher_no) {
+                                            if ($entry->source && !empty($entry->source->voucher_no)) {
                                                 $voucherNo = $entry->source->voucher_no;
-                                            } elseif ($entry->source && $entry->source->invoice_no) {
+                                            } elseif ($entry->source && !empty($entry->source->invoice_no)) {
                                                 $voucherNo = $entry->source->invoice_no;
+                                            } elseif ($entry->source && !empty($entry->source->evid)) {
+                                                $voucherNo = $entry->source->evid;
+                                            } elseif ($entry->source && !empty($entry->source->payout_no)) {
+                                                $voucherNo = $entry->source->payout_no;
+                                            } elseif ($entry->source && !empty($entry->source->receipt_no)) {
+                                                $voucherNo = $entry->source->receipt_no;
                                             }
 
                                             // Resolve party name and type

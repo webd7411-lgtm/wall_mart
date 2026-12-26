@@ -173,6 +173,19 @@
         background: var(--kpi-color, var(--indigo));
         border-radius: 14px 14px 0 0;
     }
+    a.kpi-card-link {
+        display: block;
+        color: inherit !important;
+        text-decoration: none !important;
+        cursor: pointer;
+    }
+    a.kpi-card-link:hover {
+        border-color: var(--kpi-color, var(--indigo));
+    }
+    a.kpi-card-link:focus-visible {
+        outline: 3px solid rgba(99, 102, 241, 0.35);
+        outline-offset: 2px;
+    }
 
     .kpi-top {
         display: flex;
@@ -594,6 +607,13 @@
 <div class="db-wrap">
     @php
         $isRestaurant = !empty($isRestaurantBranch) || \App\Helpers\BranchHelper::isRestaurantBranch();
+        $kpiToday = \Carbon\Carbon::today()->toDateString();
+        $kpiMonthStart = \Carbon\Carbon::now()->startOfMonth()->toDateString();
+        $kpiMonthEnd = \Carbon\Carbon::now()->endOfMonth()->toDateString();
+        $kpiTodayStart = $kpiToday . ' 00:00:00';
+        $kpiTodayEnd = $kpiToday . ' 23:59:59';
+        $kpiMonthStartDt = $kpiMonthStart . ' 00:00:00';
+        $kpiMonthEndDt = $kpiMonthEnd . ' 23:59:59';
     @endphp
 
     {{-- =============================================
@@ -641,114 +661,138 @@
 
         @if($isRestaurant)
             {{-- RESTAURANT KPI CARDS (NO PROFIT, NO PURCHASES) --}}
-            <div class="kpi-card" style="--kpi-color: var(--purple); --kpi-icon-bg: #f5f3ff;">
+            <a href="{{ route('report.sale', ['start_date' => $kpiTodayStart, 'end_date' => $kpiTodayEnd]) }}"
+               class="kpi-card kpi-card-link" title="Open today's sales report"
+               style="--kpi-color: var(--purple); --kpi-icon-bg: #f5f3ff;">
                 <div class="kpi-top">
                     <span class="kpi-label">Today's Sales</span>
                     <div class="kpi-icon"><i class="fa-solid fa-cash-register"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($salesToday ?? 0, 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-calendar-day"></i> Today's Total Sales</span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--indigo); --kpi-icon-bg: #eef2ff;">
+            <a href="{{ route('report.sale', ['start_date' => $kpiMonthStartDt, 'end_date' => $kpiMonthEndDt]) }}"
+               class="kpi-card kpi-card-link" title="Open this month's sales report"
+               style="--kpi-color: var(--indigo); --kpi-icon-bg: #eef2ff;">
                 <div class="kpi-top">
                     <span class="kpi-label">Total Sales (This Month)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-cart-shopping"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($salesThisMonth ?? 0, 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-calendar-alt"></i> Current Month Sales</span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--blue); --kpi-icon-bg: #eff6ff;">
+            <a href="{{ route('restaurant.reports.show', ['report' => 'history', 'from' => $kpiToday, 'to' => $kpiToday]) }}"
+               class="kpi-card kpi-card-link" title="Open today's orders report"
+               style="--kpi-color: var(--blue); --kpi-icon-bg: #eff6ff;">
                 <div class="kpi-top">
                     <span class="kpi-label">Today's Total Orders</span>
                     <div class="kpi-icon"><i class="fa-solid fa-receipt"></i></div>
                 </div>
                 <div class="kpi-value">{{ number_format($restaurantStats['todayOrdersCount'] ?? 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-utensils"></i> Total Invoices Billed</span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--green); --kpi-icon-bg: #ecfdf5;">
+            <a href="{{ route('restaurant.reports.show', ['report' => 'sales-days', 'from' => $kpiToday, 'to' => $kpiToday]) }}"
+               class="kpi-card kpi-card-link" title="Open today's cash collection report"
+               style="--kpi-color: var(--green); --kpi-icon-bg: #ecfdf5;">
                 <div class="kpi-top">
                     <span class="kpi-label">Cash Collected (Today)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-money-bill-1-wave"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($restaurantStats['cashSalesToday'] ?? 0, 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-arrow-up"></i> Counter Cash Billed</span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--cyan); --kpi-icon-bg: #ecfeff;">
+            <a href="{{ route('restaurant.reports.show', ['report' => 'sales-days', 'from' => $kpiToday, 'to' => $kpiToday]) }}"
+               class="kpi-card kpi-card-link" title="Open today's card & digital payments report"
+               style="--kpi-color: var(--cyan); --kpi-icon-bg: #ecfeff;">
                 <div class="kpi-top">
                     <span class="kpi-label">Card / Digital (Today)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-credit-card"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($restaurantStats['cardSalesToday'] ?? 0, 0) }}</div>
                 <span style="font-size: 0.68rem; color: var(--muted); font-weight: 600;">POS Terminal Payments</span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
+            <a href="{{ route('all_expense_vochers', ['from_date' => $kpiToday, 'to_date' => $kpiToday]) }}"
+               class="kpi-card kpi-card-link" title="Open today's expense vouchers"
+               style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
                 <div class="kpi-top">
                     <span class="kpi-label">Today's Expenses</span>
                     <div class="kpi-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($expensesToday ?? 0, 0) }}</div>
                 <span class="kpi-trend down"><i class="fas fa-calendar-day"></i> Month: Rs {{ number_format($expensesThisMonth ?? 0, 0) }}</span>
-            </div>
+            </a>
         @else
             {{-- STANDARD RETAIL / WHOLESALE KPI CARDS --}}
-            <div class="kpi-card" style="--kpi-color: var(--purple); --kpi-icon-bg: #f5f3ff;">
+            <a href="{{ route('report.sale', ['start_date' => $kpiMonthStartDt, 'end_date' => $kpiMonthEndDt]) }}"
+               class="kpi-card kpi-card-link" title="Open this month's sales report"
+               style="--kpi-color: var(--purple); --kpi-icon-bg: #f5f3ff;">
                 <div class="kpi-top">
                     <span class="kpi-label">Total Sales (This Month)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-cart-shopping"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($salesThisMonth, 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-arrow-up"></i> 18.6% <span class="kpi-trend-sub">vs last month</span></span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
+            <a href="{{ route('report.purchase', ['start_date' => $kpiMonthStart, 'end_date' => $kpiMonthEnd]) }}"
+               class="kpi-card kpi-card-link" title="Open this month's purchase report"
+               style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
                 <div class="kpi-top">
                     <span class="kpi-label">Total Purchases (This Month)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-bag-shopping"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($purchasesThisMonth, 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-arrow-up"></i> 12.3% <span class="kpi-trend-sub">vs last month</span></span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--amber); --kpi-icon-bg: #fffbeb;">
+            <a href="{{ route('report.profit_loss', ['start_date' => $kpiMonthStartDt, 'end_date' => $kpiMonthEndDt]) }}"
+               class="kpi-card kpi-card-link" title="Open this month's profit & loss report"
+               style="--kpi-color: var(--amber); --kpi-icon-bg: #fffbeb;">
                 <div class="kpi-top">
                     <span class="kpi-label">Gross Profit (This Month)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-chart-line"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($grossProfitThisMonth, 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-arrow-up"></i> 22.5% <span class="kpi-trend-sub">vs last month</span></span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
+            <a href="{{ route('all_expense_vochers', ['from_date' => $kpiMonthStart, 'to_date' => $kpiMonthEnd]) }}"
+               class="kpi-card kpi-card-link" title="Open this month's expense vouchers"
+               style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
                 <div class="kpi-top">
                     <span class="kpi-label">Total Expenses (This Month)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-file-invoice"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($expensesThisMonth, 0) }}</div>
                 <span class="kpi-trend down"><i class="fas fa-arrow-down"></i> 5.4% <span class="kpi-trend-sub">vs last month</span></span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--green); --kpi-icon-bg: #ecfdf5;">
+            <a href="{{ route('report.profit_loss', ['start_date' => $kpiMonthStartDt, 'end_date' => $kpiMonthEndDt]) }}"
+               class="kpi-card kpi-card-link" title="Open this month's profit & loss report"
+               style="--kpi-color: var(--green); --kpi-icon-bg: #ecfdf5;">
                 <div class="kpi-top">
                     <span class="kpi-label">Net Profit (This Month)</span>
                     <div class="kpi-icon"><i class="fa-solid fa-circle-dollar-to-slot"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($netProfitThisMonth, 0) }}</div>
                 <span class="kpi-trend up"><i class="fas fa-arrow-up"></i> 28.7% <span class="kpi-trend-sub">vs last month</span></span>
-            </div>
+            </a>
 
-            <div class="kpi-card" style="--kpi-color: var(--blue); --kpi-icon-bg: #eff6ff;">
+            <a href="{{ route('view_all') }}"
+               class="kpi-card kpi-card-link" title="Open cash & bank accounts"
+               style="--kpi-color: var(--blue); --kpi-icon-bg: #eff6ff;">
                 <div class="kpi-top">
                     <span class="kpi-label">Cash Balance</span>
                     <div class="kpi-icon"><i class="fa-solid fa-wallet"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($totalCashAndBankBalance, 0) }}</div>
                 <span style="font-size: 0.68rem; color: var(--muted); font-weight: 600;">Available Liquid Balance</span>
-            </div>
+            </a>
         @endif
 
     </div>

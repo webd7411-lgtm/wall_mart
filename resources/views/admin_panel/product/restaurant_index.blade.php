@@ -143,8 +143,28 @@
     </div>
 
     @if (session('success'))
-        <div class="alert alert-success mb-3" style="border-radius:12px;">
+        <div class="alert alert-success alert-dismissible fade show mb-3" style="border-radius:12px;">
             <i class="fas fa-check-circle me-2"></i>{{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div class="alert alert-danger alert-dismissible fade show mb-3" style="border-radius:12px;">
+            <i class="fas fa-exclamation-triangle me-2"></i>{{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    @if ($errors->any())
+        <div class="alert alert-danger alert-dismissible fade show mb-3" style="border-radius:12px;">
+            <div class="fw-bold mb-1"><i class="fas fa-exclamation-circle me-2"></i>Validation Error:</div>
+            <ul class="mb-0 ps-3">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
 
@@ -441,9 +461,23 @@
                         <i class="fas fa-download me-1"></i> Download Sample Template
                     </a>
                 </div>
-                <div class="mb-2">
-                    <label class="form-label fw-bold small">Select CSV / Excel File <span class="text-danger">*</span></label>
-                    <input type="file" name="file" class="form-control" accept=".csv,.xlsx,.xls" required>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">Select CSV File <span class="text-danger">*</span></label>
+                    <input type="file" name="csv_file" class="form-control" accept=".csv,.txt" required>
+                    <small class="text-muted">Export ki hui CSV file ya sample template (.csv) upload karein.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">Import Mode</label>
+                    <select name="import_mode" class="form-select" required>
+                        <option value="create" selected>Create New &amp; Update Existing Products</option>
+                        <option value="update_only">Update Existing Products Only</option>
+                    </select>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="auto_create" id="restaurantAutoCreate" value="1" checked>
+                    <label class="form-check-label small fw-semibold" for="restaurantAutoCreate">
+                        Auto-create missing Departments, Categories, Sub Categories &amp; Brands
+                    </label>
                 </div>
             </div>
             <div class="modal-footer bg-light">

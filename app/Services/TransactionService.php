@@ -60,10 +60,23 @@ class TransactionService
             $totalPaid = 0;
             $lines = [];
 
-            // Adjust for change returned to walk-in customer (so only net cash received is logged in cashbook)
-            $changeToDeduct = 0;
-            if (empty($sale->customer_id) && $sale->change > 0) {
-                $changeToDeduct = (float) $sale->change;
+            // Adjust for change returned to customer (both walk-in and registered/delivery)
+            // Only deduct change if the passed amounts actually include the tendered overpayment
+            // (i.e. raw input sum exceeds sale total_net), so callers that already pass net paid
+            // amount (min(cash, total_net)) never get double-deducted.
+            $rawTotalInput = 0.0;
+            foreach ($accountIds as $index => $accId) {
+                $amt = (float) ($amounts[$index] ?? 0);
+                if ($amt > 0) {
+                    $rawTotalInput += $amt;
+                }
+            }
+
+            $changeToDeduct = 0.0;
+            $saleChange = (float) ($sale->change ?? 0);
+            $saleNet = (float) ($sale->total_net ?? 0);
+            if ($saleChange > 0 && $rawTotalInput > $saleNet) {
+                $changeToDeduct = min($saleChange, round($rawTotalInput - $saleNet, 2));
             }
 
             // 2. Prepare Debit Lines (Money In)

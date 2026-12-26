@@ -11,6 +11,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\InwardgatepassController;
 use App\Http\Controllers\NarrationController;
+use App\Http\Controllers\PayInController;
 use App\Http\Controllers\PayOutController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProductBookingController;
@@ -341,6 +342,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/restaurant/pos/verify-discount-password', [\App\Http\Controllers\RestaurantController::class, 'verifyDiscountPassword'])->middleware('auth')->name('restaurant.pos.verify_discount_password');
     Route::post('/restaurant/pos/toggle-discount-lock', [\App\Http\Controllers\RestaurantController::class, 'toggleDiscountLock'])->middleware('auth')->name('restaurant.pos.toggle_discount_lock');
     Route::get('/restaurant/pos/day-close-summary', [\App\Http\Controllers\RestaurantController::class, 'dayCloseSummary'])->middleware('auth')->name('restaurant.pos.day_close_summary');
+    Route::post('/restaurant/pos/day-close-settle', [\App\Http\Controllers\RestaurantController::class, 'dayCloseSettle'])->middleware('auth')->name('restaurant.pos.day_close_settle');
     Route::get('/restaurant/pos/return/search', [\App\Http\Controllers\RestaurantController::class, 'searchReturnBills'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.search');
     Route::get('/restaurant/pos/return/sale/{id}', [\App\Http\Controllers\RestaurantController::class, 'returnBillDetails'])->whereNumber('id')->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.sale');
     Route::post('/restaurant/pos/return/store', [\App\Http\Controllers\SaleReturnController::class, 'processSaleReturn'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos.return.store');
@@ -354,6 +356,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/restaurant/orders/{id}/complete-settle', [\App\Http\Controllers\RestaurantController::class, 'completeAndSettle'])->middleware('permission:sales.create|sales.edit')->name('restaurant.complete_settle');
     Route::get('/restaurant/orders/{id}/bill-slip', [\App\Http\Controllers\RestaurantController::class, 'billSlip'])->middleware('permission:sales.view|sales.view_own')->name('restaurant.bill_slip');
     Route::post('/restaurant/order/{id}/cancel', [\App\Http\Controllers\RestaurantController::class, 'cancelOrder'])->middleware('permission:sales.edit')->name('restaurant.cancel_order');
+    Route::post('/restaurant/orders/{id}/transfer-item', [\App\Http\Controllers\RestaurantController::class, 'transferItem'])->middleware('permission:sales.edit|sales.create')->name('restaurant.transfer_item');
 
     // Restaurant Table Management
     Route::get('/restaurant/tables', [\App\Http\Controllers\RestaurantTableController::class, 'index'])->middleware('permission:restaurant.tables.view|sales.create')->name('restaurant.tables.index');
@@ -463,6 +466,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/pay-outs/update/{id}', [PayOutController::class, 'update'])->name('pay_outs.update');
     Route::delete('/pay-outs/{id}', [PayOutController::class, 'destroy'])->name('pay_outs.destroy');
     Route::get('/pay-outs/print/{id}', [PayOutController::class, 'print'])->name('pay_outs.print');
+
+    Route::get('/receive-payments', [PayInController::class, 'index'])->name('pay_ins.index');
+    Route::post('/receive-payments/store', [PayInController::class, 'store'])->name('pay_ins.store');
+    Route::post('/receive-payments/update/{id}', [PayInController::class, 'update'])->name('pay_ins.update');
+    Route::delete('/receive-payments/{id}', [PayInController::class, 'destroy'])->name('pay_ins.destroy');
+    Route::get('/receive-payments/print/{id}', [PayInController::class, 'print'])->name('pay_ins.print');
 
     // AJAX helpers for vouchers
     Route::get('/get-accounts-by-head/{id}', [VoucherController::class, 'getAccountsByHead'])->name('get.accounts.by.head');

@@ -243,7 +243,7 @@ class RiderPortalController extends Controller
             ->where('rider_id', $rider->id)
             ->whereNotIn('sale_status', ['cancelled'])
             ->where('delivery_status', 'delivered')
-            ->whereDate('updated_at', today())
+            ->whereDate(DB::raw('COALESCE(delivered_at, updated_at)'), today())
             ->orderBy('updated_at', 'desc')
             ->get();
 
@@ -255,7 +255,11 @@ class RiderPortalController extends Controller
             ->where(function($q) {
                 $q->whereNull('rider_cash_settled')->orWhere('rider_cash_settled', false);
             })
-            ->sum(DB::raw('COALESCE(total_net, total_bill_amount)'));
+            ->where(function($q) {
+                $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
+            })
+            ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(total_net, total_bill_amount) - COALESCE(card, 0))), 0) as total')
+            ->value('total');
 
         return view('rider_portal.dashboard', compact(
             'rider',
@@ -303,7 +307,7 @@ class RiderPortalController extends Controller
         $formattedOrders = $activeOrders->map(function ($s) {
             $phone = $s->rider_phone;
             if (empty($phone) && $s->customer_relation) {
-                $phone = $s->customer_relation->phone_number ?: ($s->customer_relation->mobile ?: '');
+                $phone = $s->customer_relation->mobile ?: ($s->customer_relation->mobile_2 ?: '');
             }
 
             $address = $s->delivery_address;
@@ -322,7 +326,7 @@ class RiderPortalController extends Controller
             return [
                 'id'               => $s->id,
                 'invoice_no'       => $s->invoice_no,
-                'customer_name'    => optional($s->customer_relation)->name ?: ($s->walkin_name ?: 'Customer'),
+                'customer_name'    => $s->walkin_name ?: (optional($s->customer_relation)->customer_name ?: 'Customer'),
                 'customer_phone'   => $phone ?: '',
                 'clean_phone'      => preg_replace('/[^0-9]/', '', $phone ?: ''),
                 'delivery_address' => $address ?: 'No address specified',
@@ -343,13 +347,17 @@ class RiderPortalController extends Controller
             ->where(function($q) {
                 $q->whereNull('rider_cash_settled')->orWhere('rider_cash_settled', false);
             })
-            ->sum(DB::raw('COALESCE(total_net, total_bill_amount)'));
+            ->where(function($q) {
+                $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
+            })
+            ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(total_net, total_bill_amount) - COALESCE(card, 0))), 0) as total')
+            ->value('total');
 
         $completedCount = Sale::withoutGlobalScope(\App\Scopes\BranchScope::class)
             ->where('rider_id', $rider->id)
             ->whereNotIn('sale_status', ['cancelled'])
             ->where('delivery_status', 'delivered')
-            ->whereDate('updated_at', today())
+            ->whereDate(DB::raw('COALESCE(delivered_at, updated_at)'), today())
             ->count();
 
         return response()->json([
@@ -425,23 +433,63 @@ class RiderPortalController extends Controller
             return response()->json(['success' => false, 'message' => 'Order not found.'], 404);
         }
 
-        $totalCollected = (float) ($sale->total_net ?: $sale->total_bill_amount);
+        $isComplementary = (int) ($sale->is_complementary ?? 0) === 1;
+        $totalCollected = $isComplementary ? 0.0 : (float) ($sale->total_net ?: $sale->total_bill_amount);
         $wasPosted = $sale->sale_status === 'posted';
 
-        DB::transaction(function () use ($sale, $totalCollected, $wasPosted) {
+        DB::transaction(function () use ($sale, $totalCollected, $wasPosted, $isComplementary) {
             $sale->delivery_status = 'delivered';
             $sale->delivered_at = now();
             $sale->sale_status = 'posted';
             $sale->order_status = 'completed';
             $sale->is_booking = 0;
-            if (empty($sale->cash) || $sale->cash <= 0) {
-                $sale->cash = $totalCollected;
+
+            $alreadyPaidCard = (float) ($sale->card ?? 0);
+            $cashDue = max(0.0, $totalCollected - $alreadyPaidCard);
+            if (!$isComplementary && $cashDue > 0 && (empty($sale->cash) || $sale->cash <= 0)) {
+                $sale->cash = $cashDue;
+                $sale->change = 0;
             }
             $sale->save();
 
-            // Deduct restaurant shop stock when the order transitions to posted.
+            // Deduct stock + post customer ledger + receipt voucher when transitioning to posted
             if (! $wasPosted) {
-                app(\App\Services\RestaurantStockService::class)->deductForSale($sale);
+                $saleController = app(\App\Http\Controllers\SaleController::class);
+                $saleController->handleStockImpact($sale, 'out');
+                $saleController->updateLedger($sale);
+
+                $balanceService = app(\App\Services\BalanceService::class);
+                $cust = $sale->customer_relation ?? ($sale->customer_id ? \App\Models\Customer::find($sale->customer_id) : null);
+                if ($cust && $totalCollected > 0) {
+                    $balanceService->createSaleVoucher(
+                        $cust,
+                        $totalCollected,
+                        $sale->invoice_no,
+                        $sale->created_at ? $sale->created_at->format('Y-m-d') : date('Y-m-d')
+                    );
+                }
+
+                if ($cashDue > 0) {
+                    $cashHeadIds = \App\Models\AccountHead::where('name', 'like', '%cash%')->pluck('id');
+                    $cashAccount = \App\Models\Account::where('status', 1)
+                        ->where(function ($q) use ($cashHeadIds) {
+                            if ($cashHeadIds->isNotEmpty()) {
+                                $q->whereIn('head_id', $cashHeadIds);
+                            }
+                            $q->orWhere('title', 'like', '%cash%');
+                        })
+                        ->when($sale->branch_id, function ($q) use ($sale) {
+                            $q->where(function ($b) use ($sale) {
+                                $b->where('branch_id', $sale->branch_id)->orWhereNull('branch_id');
+                            });
+                        })
+                        ->orderBy('id')
+                        ->first() ?? \App\Models\Account::where('status', 1)->orderBy('id')->first();
+
+                    if ($cashAccount) {
+                        app(\App\Services\TransactionService::class)->createReceiptFromSale($sale, [$cashAccount->id], [$cashDue]);
+                    }
+                }
             }
         });
 

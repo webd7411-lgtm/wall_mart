@@ -942,7 +942,7 @@
                     <div class="form-group mb-3">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="autoCreate" name="auto_create" value="1" checked>
-                            <label class="form-check-label fw-bold ms-2" for="autoCreate">Auto-create missing Category &amp; Brand</label>
+                            <label class="form-check-label fw-bold ms-2" for="autoCreate">Auto-create missing Departments, Categories, Sub Categories &amp; Brands</label>
                         </div>
                         <small class="text-muted ms-4 d-block">If disabled, missing master data will throw validation errors.</small>
                     </div>

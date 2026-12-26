@@ -196,12 +196,15 @@ class RestaurantController extends Controller
 
         // 6. Next Token Number for current business day (e.g. 12:00 PM -> 4:00 AM)
         $businessDayWindow = \App\Helpers\BusinessDayHelper::getCurrentWindow($activeBranchId);
-        $todayOrdersCount = Sale::whereBetween('created_at', [$businessDayWindow['start'], $businessDayWindow['end']])
+        $maxTokenNo = (int) (Sale::whereBetween('created_at', [$businessDayWindow['start'], $businessDayWindow['end']])
             ->when($activeBranchId, function($q) use ($activeBranchId) {
                 $q->where('branch_id', $activeBranchId);
             })
-            ->count();
-        $nextTokenNo = $todayOrdersCount + 1;
+            ->whereNotNull('token_no')
+            ->where('token_no', '!=', '')
+            ->selectRaw('MAX(CAST(token_no AS UNSIGNED)) as max_token')
+            ->value('max_token') ?? 0);
+        $nextTokenNo = $maxTokenNo + 1;
 
         // 7. Fetch Restaurant Tables for this branch
         $tables = \App\Models\RestaurantTable::where('is_active', true)
@@ -380,7 +383,12 @@ class RestaurantController extends Controller
                     return "{$qty}x {$name}";
                 })->implode(', ');
 
-                $isPaid = (float)$s->cash >= (float)$s->total_net && (float)$s->total_net > 0;
+                $isComplementary = (int) ($s->is_complementary ?? 0) === 1;
+                $netTotal = $isComplementary
+                    ? 0.0
+                    : (float) ($s->total_net ?: max(0, (float)$s->total_bill_amount + (float)($s->delivery_charges ?? 0) + (float)($s->service_charge ?? 0) - (float)($s->total_extradiscount ?? 0)));
+                $paidTotal = max(0.0, (float)($s->cash ?? 0) - (float)($s->change ?? 0)) + (float)($s->card ?? 0);
+                $isPaid = $netTotal > 0 ? ($paidTotal >= ($netTotal - 0.01)) : $isComplementary;
                 $orderStatus = $s->order_status ?: 'running';
                 if ($s->order_type === 'delivery' && $s->delivery_status === 'dispatched') {
                     $orderStatus = 'on_delivery';
@@ -394,6 +402,11 @@ class RestaurantController extends Controller
                 if ($riderName === '' && $s->rider) {
                     $riderName = (string) $s->rider->name;
                 }
+                $hasPendingKot = $s->items->contains(function ($it) {
+                    $currentQty = (float) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty ?: 1));
+                    $printedQty = (float) ($it->kot_printed_qty ?? 0);
+                    return $currentQty > $printedQty;
+                });
 
                 return [
                     'id' => $s->id,
@@ -402,7 +415,7 @@ class RestaurantController extends Controller
                     'table_no' => $s->table_no,
                     'token_no' => $s->token_no,
                     'customer_name' => $s->walkin_name ?: (optional($s->customer_relation)->customer_name ?: 'Walk-in'),
-                    'customer_phone' => optional($s->customer_relation)->phone_number ?: ($s->rider_phone ?: ''),
+                    'customer_phone' => optional($s->customer_relation)->mobile ?: (optional($s->customer_relation)->mobile_2 ?: ($s->rider_phone ?: '')),
                     'waiter_id' => $s->waiter_id,
                     'waiter_name' => $waiterName !== '' ? $waiterName : null,
                     'rider_id' => $s->rider_id,
@@ -415,6 +428,7 @@ class RestaurantController extends Controller
                     'total_net' => (float) ($s->total_net ?: ((float)$s->total_bill_amount + (float)($s->delivery_charges ?? 0) - (float)($s->total_extradiscount ?? 0))),
                     'items_count' => $s->items->count(),
                     'items_summary' => $itemsSummary,
+                    'has_pending_kot' => $hasPendingKot,
                     'elapsed_time' => $s->created_at ? $s->created_at->diffForHumans(null, true) : 'just now',
                     'created_at' => $s->created_at ? $s->created_at->format('h:i A') : '',
                 ];
@@ -451,11 +465,11 @@ class RestaurantController extends Controller
         } elseif ($typeFilter === 'delivery') {
             $query->where('order_type', 'delivery');
         } elseif ($typeFilter === 'unpaid') {
-            $query->where(function($q) {
-                $q->where('cash', '<', DB::raw('total_net'))
-                  ->orWhereNull('cash')
-                  ->orWhere('cash', 0);
-            });
+            $query->where(function ($q) {
+                $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
+            })->whereRaw(
+                '(GREATEST(0, COALESCE(cash, 0) - COALESCE(`change`, 0)) + COALESCE(card, 0)) < COALESCE(total_net, 0)'
+            )->where('total_net', '>', 0);
         }
 
         // Search filter
@@ -470,7 +484,8 @@ class RestaurantController extends Controller
                   ->orWhere('rider_name', 'like', "%{$s}%")
                   ->orWhereHas('customer_relation', function($cq) use ($s) {
                       $cq->where('customer_name', 'like', "%{$s}%")
-                         ->orWhere('phone_number', 'like', "%{$s}%");
+                         ->orWhere('mobile', 'like', "%{$s}%")
+                         ->orWhere('mobile_2', 'like', "%{$s}%");
                   });
             });
         }
@@ -484,12 +499,19 @@ class RestaurantController extends Controller
                 $q->where('branch_id', $activeBranchId);
             });
 
+        $unpaidAmount = (float) (clone $baseStatQuery)
+            ->where(function ($q) {
+                $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
+            })
+            ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(total_net, 0) - GREATEST(0, COALESCE(cash, 0) - COALESCE(`change`, 0)) - COALESCE(card, 0))), 0) as unpaid_total')
+            ->value('unpaid_total');
+
         $stats = [
             'total' => (clone $baseStatQuery)->count(),
             'dine_in' => (clone $baseStatQuery)->where('order_type', 'dine_in')->count(),
             'takeaway' => (clone $baseStatQuery)->where('order_type', 'takeaway')->count(),
             'delivery' => (clone $baseStatQuery)->where('order_type', 'delivery')->count(),
-            'unpaid_amount' => (clone $baseStatQuery)->sum('total_bill_amount'),
+            'unpaid_amount' => round($unpaidAmount, 2),
         ];
 
         // Riders for modal & Auto-Sync Duty Status
@@ -520,13 +542,23 @@ class RestaurantController extends Controller
             $accounts = Account::where('status', 1)->orderBy('title')->get();
         }
 
+        // Active bills/tables that can receive a transferred item
+        $transferTargets = Sale::whereIn('order_status', ['running', 'served', 'on_delivery'])
+            ->where('sale_status', 'booked')
+            ->when($activeBranchId, function($q) use ($activeBranchId) {
+                $q->where('branch_id', $activeBranchId);
+            })
+            ->orderBy('invoice_no')
+            ->get(['id', 'invoice_no', 'order_type', 'table_no', 'token_no', 'total_net', 'total_bill_amount']);
+
         return view('admin_panel.restaurant.running_orders.index', compact(
             'orders',
             'stats',
             'typeFilter',
             'riders',
             'accounts',
-            'branch'
+            'branch',
+            'transferTargets'
         ));
     }
 
@@ -560,16 +592,24 @@ class RestaurantController extends Controller
             }
 
             return [
+                'id' => $it->id,
                 'name' => $displayName,
                 'variant' => $variant,
                 'qty' => $qty,
                 'price' => (float)$it->price,
                 'total' => (float)$it->total,
                 'notes' => $it->item_notes ?? '',
+                'kot_printed_qty' => (float) ($it->kot_printed_qty ?? 0),
+                'has_pending_kot' => $qty > (float) ($it->kot_printed_qty ?? 0),
             ];
         });
 
-        $isPaid = (float)$sale->cash >= (float)$sale->total_net && (float)$sale->total_net > 0;
+        $isComplementary = (int) ($sale->is_complementary ?? 0) === 1;
+        $netTotal = $isComplementary
+            ? 0.0
+            : (float) ($sale->total_net ?: max(0, (float)$sale->total_bill_amount + (float)($sale->delivery_charges ?? 0) + (float)($sale->service_charge ?? 0) - (float)($sale->total_extradiscount ?? 0)));
+        $paidTotal = max(0.0, (float)($sale->cash ?? 0) - (float)($sale->change ?? 0)) + (float)($sale->card ?? 0);
+        $isPaid = $netTotal > 0 ? ($paidTotal >= ($netTotal - 0.01)) : $isComplementary;
         $orderStatus = $sale->order_status ?: 'running';
         if ($sale->order_type === 'delivery' && $sale->delivery_status === 'dispatched') {
             $orderStatus = 'on_delivery';
@@ -583,6 +623,10 @@ class RestaurantController extends Controller
         if ($riderName === '' && $sale->rider) {
             $riderName = (string) $sale->rider->name;
         }
+        $hasPendingKot = $sale->items->contains(function ($it) {
+            $currentQty = (float) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty ?: 1));
+            return $currentQty > (float) ($it->kot_printed_qty ?? 0);
+        });
 
         return response()->json([
             'success' => true,
@@ -593,7 +637,7 @@ class RestaurantController extends Controller
                 'table_no' => $sale->table_no,
                 'token_no' => $sale->token_no,
                 'customer_name' => $sale->walkin_name ?: (optional($sale->customer_relation)->customer_name ?: 'Walk-in Customer'),
-                'customer_phone' => optional($sale->customer_relation)->phone_number ?: '',
+                'customer_phone' => optional($sale->customer_relation)->mobile ?: (optional($sale->customer_relation)->mobile_2 ?: ($sale->rider_phone ?: '')),
                 'waiter_id' => $sale->waiter_id,
                 'waiter_name' => $waiterName !== '' ? $waiterName : null,
                 'rider_id' => $sale->rider_id,
@@ -605,6 +649,7 @@ class RestaurantController extends Controller
                 'order_status' => $orderStatus,
                 'delivery_status' => $sale->delivery_status ?: 'pending',
                 'payment_status' => $isPaid ? 'paid' : 'unpaid',
+                'has_pending_kot' => $hasPendingKot,
                 'subtotal' => (float)$sale->total_bill_amount,
                 'discount' => (float)$sale->total_extradiscount,
                 'net_total' => (float)($sale->total_net ?: ((float)$sale->total_bill_amount + (float)($sale->delivery_charges ?? 0) - (float)($sale->total_extradiscount ?? 0))),
@@ -643,19 +688,41 @@ class RestaurantController extends Controller
         ]);
 
         $sale = Sale::findOrFail($id);
+
+        if ($sale->sale_status === 'cancelled' || $sale->order_status === 'cancelled' || $sale->delivery_status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => "Order #{$sale->invoice_no} is cancelled and cannot be assigned to a rider.",
+            ], 422);
+        }
+
+        if ($sale->delivery_status === 'delivered') {
+            return response()->json([
+                'success' => false,
+                'message' => "Order #{$sale->invoice_no} is already delivered.",
+            ], 422);
+        }
+
         $rider = \App\Models\Rider::findOrFail($request->rider_id);
+        $previousRiderId = $sale->rider_id;
 
         $sale->rider_id = $rider->id;
         $sale->rider_name = $rider->name;
-        $sale->rider_phone = $rider->phone;
+        if (empty($sale->rider_phone)) {
+            $sale->rider_phone = $rider->phone;
+        }
         $sale->delivery_status = 'dispatched';
         $sale->order_status = 'on_delivery';
-        $sale->dispatched_at = now();
+        $sale->dispatched_at = $sale->dispatched_at ?: now();
         $sale->save();
 
-        // Update rider duty status
+        // Update rider duty status & sync previous rider if reassigned
         $rider->duty_status = 'on_delivery';
         $rider->save();
+
+        if ($previousRiderId && (int) $previousRiderId !== (int) $rider->id) {
+            \App\Models\Rider::syncDutyStatus($previousRiderId);
+        }
 
         // BIDIRECTIONAL SYNC: Update linked EcommerceOrder so Online Orders page reflects assigned rider
         try {
@@ -825,30 +892,26 @@ class RestaurantController extends Controller
             // Deduct stock. If stock deduction fails, abort the whole completion (outer catch rolls back).
             app(\App\Http\Controllers\SaleController::class)->handleStockImpact($sale, 'out');
 
-            // Ledger updates
-            try {
-                $saleController = app(\App\Http\Controllers\SaleController::class);
-                $saleController->updateLedger($sale);
+            // Ledger & Receipt updates — must succeed atomically with sale posting (outer catch rolls back on failure)
+            $saleController = app(\App\Http\Controllers\SaleController::class);
+            $saleController->updateLedger($sale);
 
-                $balanceService = app(\App\Services\BalanceService::class);
-                $cust = $sale->customer_relation ?? \App\Models\Customer::find($sale->customer_id);
-                if ($cust && $totalNet > 0) {
-                    $balanceService->createSaleVoucher(
-                        $cust,
-                        $totalNet,
-                        $sale->invoice_no,
-                        $sale->created_at ? $sale->created_at->format('Y-m-d') : date('Y-m-d')
-                    );
-                }
+            $balanceService = app(\App\Services\BalanceService::class);
+            $cust = $sale->customer_relation ?? \App\Models\Customer::find($sale->customer_id);
+            if ($cust && $totalNet > 0) {
+                $balanceService->createSaleVoucher(
+                    $cust,
+                    $totalNet,
+                    $sale->invoice_no,
+                    $sale->created_at ? $sale->created_at->format('Y-m-d') : date('Y-m-d')
+                );
+            }
 
-                // Auto receipt transaction
-                $accountId = $request->account_id;
-                if ($payAmount > 0 && $accountId) {
-                    $transactionService = app(\App\Services\TransactionService::class);
-                    $transactionService->createReceiptFromSale($sale, [$accountId], [$payAmount]);
-                }
-            } catch (\Exception $e) {
-                \Log::warning('Ledger/Transaction error on complete: ' . $e->getMessage());
+            // Auto receipt transaction
+            $accountId = $request->account_id;
+            if ($payAmount > 0 && $accountId) {
+                $transactionService = app(\App\Services\TransactionService::class);
+                $transactionService->createReceiptFromSale($sale, [$accountId], [$payAmount]);
             }
 
             DB::commit();
@@ -919,7 +982,7 @@ class RestaurantController extends Controller
 
         $phone = $sale->rider_phone;
         if (empty($phone) && $sale->customer_relation) {
-            $phone = $sale->customer_relation->phone_number ?: ($sale->customer_relation->mobile ?: ($sale->customer_relation->mobile_2 ?: ''));
+            $phone = $sale->customer_relation->mobile ?: ($sale->customer_relation->mobile_2 ?: '');
         }
         if (empty($phone) && !empty($sale->ecommerce_order_id)) {
             $eOrder = \Illuminate\Support\Facades\DB::table('ecommerce_orders')->where('id', $sale->ecommerce_order_id)->first();
@@ -940,6 +1003,10 @@ class RestaurantController extends Controller
         }
 
         $customerDisplayName = optional($sale->customer_relation)->name ?: ($sale->walkin_name ?: 'Walk-in Customer');
+        $hasPendingKot = $sale->items->contains(function ($it) {
+            $currentQty = (float) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty ?: 1));
+            return $currentQty > (float) ($it->kot_printed_qty ?? 0);
+        });
 
         return response()->json([
             'success' => true,
@@ -969,6 +1036,7 @@ class RestaurantController extends Controller
                 'total_extradiscount' => (float) ($sale->total_extradiscount ?? 0),
                 'total_discount' => (float) ($sale->total_extradiscount ?? 0),
                 'total_bill' => (float) $sale->total_bill_amount,
+                'has_pending_kot' => $hasPendingKot,
                 'items' => $items,
             ],
         ]);
@@ -1010,6 +1078,9 @@ class RestaurantController extends Controller
         try {
             $sale->order_status = 'cancelled';
             $sale->sale_status = 'cancelled';
+            if ($sale->order_type === 'delivery') {
+                $sale->delivery_status = 'cancelled';
+            }
             $sale->order_notes = ($sale->order_notes ? $sale->order_notes . ' | ' : '') . 'Cancelled: ' . ($request->reason ?? 'By cashier');
             $sale->save();
 
@@ -1048,6 +1119,157 @@ class RestaurantController extends Controller
     }
 
     /**
+     * Transfer one item line from an active bill/table to another active bill/table.
+     * The item leaves the source bill, joins the destination bill, and both bills are recalculated.
+     */
+    public function transferItem(Request $request, $id)
+    {
+        $request->validate([
+            'item_id' => 'required|integer',
+            'destination_sale_id' => 'required|integer',
+        ]);
+
+        $activeBranchId = BranchHelper::getActiveBranchId();
+        $destinationId = (int) $request->destination_sale_id;
+
+        if ($destinationId === (int) $id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Source aur destination bill ek hi nahi ho sakte. Doosra bill/table select karein.',
+            ], 422);
+        }
+
+        DB::beginTransaction();
+        try {
+            $source = Sale::where('id', $id)->lockForUpdate()->first();
+            $destination = Sale::where('id', $destinationId)->lockForUpdate()->first();
+            if (!$source || !$destination) {
+                DB::rollBack();
+
+                return response()->json(['success' => false, 'message' => 'Bill not found.'], 404);
+            }
+
+            $isActive = function (Sale $s) {
+                return $s->sale_status === 'booked'
+                    && in_array($s->order_status, ['running', 'served', 'on_delivery'], true);
+            };
+
+            if (!$isActive($source)) {
+                DB::rollBack();
+
+                return response()->json(['success' => false, 'message' => 'Sirf active bill se item transfer ho sakta hai.'], 422);
+            }
+            if (!$isActive($destination)) {
+                DB::rollBack();
+
+                return response()->json(['success' => false, 'message' => 'Destination bill active nahi hai. Running bill/table select karein.'], 422);
+            }
+            if ($activeBranchId && ((int) $source->branch_id !== (int) $activeBranchId || (int) $destination->branch_id !== (int) $activeBranchId)) {
+                DB::rollBack();
+
+                return response()->json(['success' => false, 'message' => 'Transfer sirf same branch ke bills mein ho sakta hai.'], 422);
+            }
+
+            $item = SaleItem::where('sale_id', $source->id)->where('id', $request->item_id)->first();
+            if (!$item) {
+                DB::rollBack();
+
+                return response()->json(['success' => false, 'message' => 'Item is bill mein nahi mila.'], 404);
+            }
+
+            $itemLabel = trim((string) ($item->product_name ?? ''));
+            if ($itemLabel === '') {
+                $itemLabel = optional($item->product)->item_name ?? 'Item';
+            }
+
+            // Move the line to the destination bill. Preserve kot_printed_qty so already-printed
+            // items are not sent to the kitchen a second time; unprinted items (0) will still print.
+            $item->sale_id = $destination->id;
+            $item->save();
+
+            $this->recalculateSaleTotals($destination);
+
+            $sourceRemaining = SaleItem::where('sale_id', $source->id)->count();
+            if ($sourceRemaining === 0) {
+                // Source bill has no items left: close it so the table becomes free.
+                $source->total_bill_amount = 0;
+                $source->total_net = 0;
+                $source->total_items = 0;
+                $source->order_status = 'cancelled';
+                $source->sale_status = 'cancelled';
+                $source->order_notes = ($source->order_notes ? $source->order_notes . ' | ' : '')
+                    . 'All items transferred to bill #' . $destination->invoice_no;
+                $source->save();
+            } else {
+                $this->recalculateSaleTotals($source);
+            }
+
+            $source->refresh();
+            $destination->refresh();
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => $itemLabel . ' bill #' . $source->invoice_no . ' se bill #' . $destination->invoice_no . ' mein transfer ho gaya.',
+                'source' => [
+                    'id' => $source->id,
+                    'invoice_no' => $source->invoice_no,
+                    'subtotal' => (float) $source->total_bill_amount,
+                    'total_net' => (float) $source->total_net,
+                    'cancelled' => $source->sale_status === 'cancelled',
+                ],
+                'destination' => [
+                    'id' => $destination->id,
+                    'invoice_no' => $destination->invoice_no,
+                    'subtotal' => (float) $destination->total_bill_amount,
+                    'total_net' => (float) $destination->total_net,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('Restaurant item transfer error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Transfer failed: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Recalculate bill header totals (subtotal, net total, items, waiter commission).
+     */
+    private function recalculateSaleTotals(Sale $sale): void
+    {
+        $items = SaleItem::where('sale_id', $sale->id)->get();
+        $totalBill = (float) $items->sum('total');
+
+        $sale->total_bill_amount = $totalBill;
+        $sale->total_items = (float) $items->sum('total_pieces');
+
+        $isComplementary = (int) ($sale->is_complementary ?? 0) === 1;
+        if ($isComplementary) {
+            $sale->total_net = 0;
+        } else {
+            $sale->total_net = max(0, $totalBill
+                + (float) ($sale->delivery_charges ?? 0)
+                + (float) ($sale->service_charge ?? 0)
+                - (float) ($sale->total_extradiscount ?? 0));
+        }
+
+        if ($sale->waiter_id && !$isComplementary) {
+            $waiter = \App\Models\Waiter::find($sale->waiter_id);
+            $commissionableAmount = max(0, $totalBill - (float) $sale->total_extradiscount);
+            $sale->waiter_commission = $waiter ? round(($commissionableAmount * (float) $waiter->commission_rate) / 100, 2) : 0;
+        } else {
+            $sale->waiter_commission = 0;
+        }
+
+        $sale->save();
+    }
+
+    /**
      * Verify admin password to unlock POS discount for the current order.
      */
     public function verifyDiscountPassword(Request $request)
@@ -1061,6 +1283,12 @@ class RestaurantController extends Controller
         if (!$matchedUser) {
             return response()->json(['success' => false, 'message' => 'Ghalat admin password! Discount unlock nahi hua.'], 403);
         }
+
+        // Persist short-lived server-side unlock for SaleController::processSale validation
+        session([
+            'pos_discount_unlocked_until' => now()->addMinutes(15)->timestamp,
+            'pos_discount_approved_by' => $matchedUser->name,
+        ]);
 
         return response()->json([
             'success' => true,
@@ -1163,6 +1391,93 @@ class RestaurantController extends Controller
                 'amount' => (float) $p->total_net,
                 'created_at' => \Carbon\Carbon::parse($p->created_at)->format('d M h:i A'),
             ])->values(),
+        ]);
+    }
+
+    /**
+     * Auto-complete all active running orders as Cash (used on Day Close / Till Close).
+     *
+     * @return array{count: int, amount: float}
+     */
+    public function autoCompleteRunningOrdersAsCash(?int $branchId = null): array
+    {
+        $branchId = $branchId ?: BranchHelper::getActiveBranchId();
+
+        $pendingOrders = Sale::whereIn('order_status', ['running', 'served', 'on_delivery'])
+            ->where('sale_status', 'booked')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->get();
+
+        if ($pendingOrders->isEmpty()) {
+            return ['count' => 0, 'amount' => 0.0];
+        }
+
+        // Resolve default Cash account for this branch
+        $cashHeadIds = AccountHead::where('name', 'like', '%cash%')->pluck('id');
+        $cashAccount = Account::where('status', 1)
+            ->where(function ($q) use ($cashHeadIds) {
+                if ($cashHeadIds->isNotEmpty()) {
+                    $q->whereIn('head_id', $cashHeadIds);
+                }
+                $q->orWhere('title', 'like', '%cash%');
+            })
+            ->when($branchId, function ($q) use ($branchId) {
+                $q->where(function ($b) use ($branchId) {
+                    $b->where('branch_id', $branchId)->orWhereNull('branch_id');
+                });
+            })
+            ->orderBy('id')
+            ->first();
+
+        if (! $cashAccount) {
+            $cashAccount = Account::where('status', 1)->orderBy('id')->first();
+        }
+
+        $completedCount = 0;
+        $completedAmount = 0.0;
+
+        foreach ($pendingOrders as $order) {
+            $isComplementary = (int) ($order->is_complementary ?? 0) === 1;
+            $payable = $isComplementary
+                ? 0.0
+                : max(0.0, (float) ($order->total_net ?: ((float) $order->total_bill_amount - (float) ($order->total_extradiscount ?? 0) + (float) ($order->delivery_charges ?? 0) + (float) ($order->service_charge ?? 0))));
+
+            $subReq = new Request([
+                'payment_method' => 'cash',
+                'account_id'     => $cashAccount?->id,
+                'cash_received'  => $payable,
+                'discount'       => 0,
+            ]);
+
+            $resp = $this->completeAndSettle($subReq, $order->id);
+            $payload = method_exists($resp, 'getData') ? $resp->getData(true) : null;
+            if (is_array($payload) && ! empty($payload['success'])) {
+                $completedCount++;
+                $completedAmount += $payable;
+            }
+        }
+
+        return [
+            'count'  => $completedCount,
+            'amount' => round($completedAmount, 2),
+        ];
+    }
+
+    /**
+     * POS Day Close endpoint: auto-completes all running orders in Cash.
+     */
+    public function dayCloseSettle(Request $request)
+    {
+        $branchId = BranchHelper::getActiveBranchId();
+        $result = $this->autoCompleteRunningOrdersAsCash($branchId);
+
+        return response()->json([
+            'success'          => true,
+            'completed_count'  => $result['count'],
+            'completed_amount' => $result['amount'],
+            'message'          => $result['count'] > 0
+                ? "{$result['count']} running order(s) (Rs. " . number_format($result['amount'], 0) . ") automatically completed in Cash!"
+                : 'Koi pending running order nahi tha.',
         ]);
     }
 

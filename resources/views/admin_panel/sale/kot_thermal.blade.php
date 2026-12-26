@@ -211,10 +211,17 @@
 </head>
 <body>
 
-    <div class="print-controls no-print">
-        <button onclick="window.print()" class="btn btn-print">Print KOT</button>
-        <button onclick="window.close()" class="btn btn-close">Close</button>
-    </div>
+    @if(($kotMode ?? 'normal') === 'none')
+        <div class="kot-container no-print" style="text-align:center;">
+            <strong>No new items to print</strong>
+            <div style="margin-top:8px;">This bill's KOT has already been printed.</div>
+        </div>
+    @else
+        <div class="print-controls no-print">
+            <button onclick="window.print()" class="btn btn-print">Print KOT</button>
+            <button onclick="window.close()" class="btn btn-close">Close</button>
+        </div>
+    @endif
 
     @php
         $branchId = $sale->branch_id ?? null;
@@ -373,10 +380,6 @@
                 {{ $sale->order_notes }}
             </div>
         @endif
-
-        <div class="kot-footer">
-            <div>*** {{ $deptName }} — PLEASE PREPARE FRESH ***</div>
-        </div>
     </div>
     @endforeach
 

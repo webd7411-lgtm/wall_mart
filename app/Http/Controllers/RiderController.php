@@ -49,17 +49,26 @@ class RiderController extends Controller
         foreach ($riders as $r) {
             $r->active_deliveries_count = Sale::where('rider_id', $r->id)
                 ->where('delivery_status', 'dispatched')
+                ->whereNotIn('sale_status', ['cancelled'])
                 ->count();
 
             $r->today_completed_count = Sale::where('rider_id', $r->id)
                 ->where('delivery_status', 'delivered')
-                ->whereDate('updated_at', today())
+                ->whereNotIn('sale_status', ['cancelled'])
+                ->whereDate(DB::raw('COALESCE(delivered_at, updated_at)'), today())
                 ->count();
 
             $r->unsettled_cash = (float) Sale::where('rider_id', $r->id)
                 ->where('delivery_status', 'delivered')
-                ->where('rider_cash_settled', false)
-                ->sum(DB::raw('COALESCE(total_net, total_bill_amount)'));
+                ->whereNotIn('sale_status', ['cancelled'])
+                ->where(function ($q) {
+                    $q->whereNull('rider_cash_settled')->orWhere('rider_cash_settled', false);
+                })
+                ->where(function ($q) {
+                    $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
+                })
+                ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(total_net, total_bill_amount) - COALESCE(card, 0))), 0) as unsettled_total')
+                ->value('unsettled_total');
         }
 
         // Summary metrics
@@ -125,7 +134,7 @@ class RiderController extends Controller
         $rider->cnic        = $request->cnic ? trim($request->cnic) : null;
         $rider->vehicle_no  = $request->vehicle_no ? trim($request->vehicle_no) : null;
         $rider->duty_status = $request->duty_status ?? 'available';
-        $rider->is_active   = $request->has('is_active') ? (bool) $request->is_active : true;
+        $rider->is_active   = $request->has('is_active') ? $request->boolean('is_active') : true;
         $rider->address     = $request->address;
         $rider->notes       = $request->notes;
 
@@ -162,13 +171,14 @@ class RiderController extends Controller
             }
             $user->save();
 
-            if (method_exists($user, 'syncRoles')) {
-                $user->syncRoles(['Rider']);
-            }
-
+            // Always link rider to user BEFORE optional role sync
             if ($rider->user_id !== $user->id) {
                 $rider->user_id = $user->id;
                 $rider->save();
+            }
+
+            if (method_exists($user, 'syncRoles') && \Spatie\Permission\Models\Role::where('name', 'Rider')->where('guard_name', 'web')->exists()) {
+                $user->syncRoles(['Rider']);
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Rider user sync warning: ' . $e->getMessage());
@@ -195,6 +205,10 @@ class RiderController extends Controller
 
         $hasActiveDeliveries = Sale::where('rider_id', $rider->id)
             ->where('delivery_status', 'dispatched')
+            ->whereNotIn('sale_status', ['cancelled'])
+            ->where(function ($q) {
+                $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
+            })
             ->exists();
 
         if ($hasActiveDeliveries) {
@@ -249,14 +263,22 @@ class RiderController extends Controller
     {
         $rider = Rider::findOrFail($id);
 
-        $unsettledSales = Sale::where('rider_id', $rider->id)
+        $unsettledQuery = Sale::where('rider_id', $rider->id)
             ->where('delivery_status', 'delivered')
-            ->where('rider_cash_settled', false)
-            ->get();
+            ->whereNotIn('sale_status', ['cancelled'])
+            ->where(function ($q) {
+                $q->whereNull('rider_cash_settled')->orWhere('rider_cash_settled', false);
+            });
+
+        $unsettledSales = (clone $unsettledQuery)->get();
 
         $count = $unsettledSales->count();
         $totalAmount = (float) $unsettledSales->sum(function($s) {
-            return (float) ($s->total_net ?: $s->total_bill_amount);
+            if ((int) ($s->is_complementary ?? 0) === 1) {
+                return 0.0;
+            }
+            $net = (float) ($s->total_net ?: $s->total_bill_amount);
+            return max(0.0, $net - (float) ($s->card ?? 0));
         });
 
         if ($count === 0) {
@@ -266,12 +288,9 @@ class RiderController extends Controller
             ]);
         }
 
-        Sale::where('rider_id', $rider->id)
-            ->where('delivery_status', 'delivered')
-            ->where('rider_cash_settled', false)
-            ->update([
-                'rider_cash_settled' => true,
-            ]);
+        (clone $unsettledQuery)->update([
+            'rider_cash_settled' => true,
+        ]);
 
         return response()->json([
             'status'        => 'success',

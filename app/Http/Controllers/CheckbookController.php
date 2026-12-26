@@ -276,6 +276,11 @@ class CheckbookController extends Controller
             return redirect()->back()->with('error', 'No active day/shift found to close.');
         }
 
+        // If restaurant branch, auto-complete all running orders in Cash before computing closing inflow
+        if (\App\Helpers\BranchHelper::isRestaurantBranch()) {
+            app(\App\Http\Controllers\RestaurantController::class)->autoCompleteRunningOrdersAsCash($activeShift->branch_id ?? null);
+        }
+
         // Get Cash/Bank accounts
         $cashAndBankHeads = AccountHead::whereIn('name', ['Cash', 'Bank'])->pluck('id');
         $validAccountIds = Account::whereIn('head_id', $cashAndBankHeads)->where('status', 1)->pluck('id');

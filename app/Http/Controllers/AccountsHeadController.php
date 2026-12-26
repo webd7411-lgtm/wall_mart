@@ -126,10 +126,28 @@ class AccountsHeadController extends Controller
         $account->head_id = $request->head_id;
         $account->type = $request->type;
         $account->opening_balance = $newOpening;
-        $account->current_balance = $newCurrent;
         $account->status = $request->has('status') ? 1 : 0;
 
+        // Keep Chart of Accounts and General Ledger in sync:
+        // If current_balance was manually adjusted beyond the opening_balance change,
+        // record a JournalEntry adjustment so Ledger running balance matches current_balance.
+        $openingDelta = round($newOpening - $oldOpening, 2);
+        $expectedCurrentAfterOpening = round($oldCurrent + $openingDelta, 2);
+        $manualAdjustment = round($newCurrent - $expectedCurrentAfterOpening, 2);
+
+        $account->current_balance = $expectedCurrentAfterOpening;
         $account->save();
+
+        if (abs($manualAdjustment) >= 0.01) {
+            $reason = trim((string) ($request->note ?? ''));
+            $desc = 'Manual Balance Adjustment' . ($reason !== '' ? " ({$reason})" : '');
+            $journalService = app(\App\Services\JournalEntryService::class);
+            if ($manualAdjustment > 0) {
+                $journalService->recordEntry($account, $account->id, $manualAdjustment, 0, $desc, date('Y-m-d'));
+            } else {
+                $journalService->recordEntry($account, $account->id, 0, abs($manualAdjustment), $desc, date('Y-m-d'));
+            }
+        }
 
         // Create detailed audit log entry if opening balance, current balance changed or note provided
         if ($oldOpening != $newOpening || $oldCurrent != $newCurrent || $request->filled('note')) {
@@ -165,18 +183,48 @@ class AccountsHeadController extends Controller
     {
         $account = Account::findOrFail($id);
 
+        $fromDate = null;
+        $toDate = null;
+        if ($request->filled('from_date')) {
+            try {
+                $fromDate = \Carbon\Carbon::parse($request->from_date)->format('Y-m-d');
+            } catch (\Exception $e) {
+                $fromDate = null;
+            }
+        }
+        if ($request->filled('to_date')) {
+            try {
+                $toDate = \Carbon\Carbon::parse($request->to_date)->format('Y-m-d');
+            } catch (\Exception $e) {
+                $toDate = null;
+            }
+        }
+
+        // Compute true opening balance brought forward before fromDate
+        $openingBalance = (float) ($account->opening_balance ?? 0);
+        if ($fromDate) {
+            $priorNet = (float) (JournalEntry::where('account_id', $id)
+                ->whereDate('entry_date', '<', $fromDate)
+                ->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as net')
+                ->value('net') ?? 0);
+            $openingBalance += $priorNet;
+        }
+
         $query = JournalEntry::where('account_id', $id)
-            ->with('party')
+            ->with(['party', 'source'])
             ->orderBy('entry_date', 'asc')
             ->orderBy('id', 'asc');
 
-        if ($request->has('from_date') && $request->has('to_date')) {
-            $query->whereBetween('entry_date', [$request->from_date, $request->to_date]);
+        if ($fromDate) {
+            $query->whereDate('entry_date', '>=', $fromDate);
+        }
+        if ($toDate) {
+            $query->whereDate('entry_date', '<=', $toDate);
         }
 
         $entries = $query->get();
 
-        return view('admin_panel.accounts.ledger', compact('account', 'entries'));
+        return view('admin_panel.accounts.ledger', compact('account', 'entries', 'openingBalance', 'fromDate', 'toDate'));
     }
 
     public function toggleStatus($id)

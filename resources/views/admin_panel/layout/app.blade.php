@@ -1703,34 +1703,6 @@
                                             </a>
                                         </li>
                                         @endcan
-                                        @can('warehouse.view')
-                                        <li>
-                                            <a href="{{ url('warehouse') }}">
-                                                <i class="fas fa-warehouse text-secondary"></i> Warehouses
-                                            </a>
-                                        </li>
-                                        @endcan
-                                        @can('warehouse.stock.view')
-                                        <li>
-                                            <a href="{{ url('warehouse_stocks') }}">
-                                                <i class="fas fa-cubes text-primary"></i> Warehouse Stock
-                                            </a>
-                                        </li>
-                                        @endcan
-                                        @can('stock.transfer.view')
-                                        <li>
-                                            <a href="{{ url('stock_transfers') }}">
-                                                <i class="fas fa-exchange-alt text-info"></i> Warehouse Transfers
-                                            </a>
-                                        </li>
-                                        @endcan
-                                        @canany(['stock.adjust.view', 'stock.adjust.create'])
-                                        <li>
-                                            <a href="{{ route('stock_adjustments.index') }}">
-                                                <i class="fas fa-sliders-h text-warning"></i> Warehouse Adjustments
-                                            </a>
-                                        </li>
-                                        @endcanany
                                         <li>
                                             <a href="{{ route('stock_in.index') }}">
                                                 <i class="fas fa-boxes text-success"></i> Stock In (No Purchase)
@@ -1822,7 +1794,6 @@
                                         <li><a href="{{ route('restaurant.deals.index') }}"><i class="fas fa-tags text-danger"></i> Order Deals</a></li>
                                         <li><a href="{{ route('restaurant.stock_waste.index') }}"><i class="fas fa-trash text-danger"></i> Waste / Damage Entry</a></li>
                                         <li><a href="{{ route('restaurant.stock_adjustment.index') }}"><i class="fas fa-sliders text-warning"></i> Stock Adjustment</a></li>
-                                        <li><a href="{{ route('restaurant.stock_transfers.index') }}"><i class="fas fa-right-left text-info"></i> Stock Transfer</a></li>
                                         <li><a href="{{ route('restaurant.till.index') }}"><i class="fas fa-cash-register text-success"></i> Cash Float &amp; Till</a></li>
                                         <li><a href="{{ route('restaurant.clocking.index') }}"><i class="fas fa-clock text-primary"></i> Employee Clocking</a></li>
                                         <li><a href="{{ route('restaurant.shifts.index') }}"><i class="fas fa-business-time text-info"></i> Staff Shifts</a></li>
@@ -1895,7 +1866,7 @@
                             @endcanany
 
                             {{-- 8. Finance Dropdown --}}
-                            <li class="nav-item has-dropdown {{ request()->is('*expense*') || request()->is('view_all*') || request()->is('accounts*') || request()->is('pay-outs*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('*expense*') || request()->is('view_all*') || request()->is('accounts*') || request()->is('pay-outs*') || request()->is('receive-payments*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-wallet text-danger"></i>
                                     <span class="menu-title">Finance</span>
@@ -1911,6 +1882,11 @@
                                         <li>
                                             <a href="{{ route('pay_outs.index') }}">
                                                 <i class="fas fa-money-bill-wave text-warning"></i> Pay Out
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('pay_ins.index') }}">
+                                                <i class="fas fa-hand-holding-usd text-success"></i> Receive Payment
                                             </a>
                                         </li>
                                         <li>

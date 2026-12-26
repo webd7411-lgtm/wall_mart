@@ -1139,7 +1139,7 @@ class RestaurantReportController extends Controller
                     COALESCE(SUM(sales.total_bill_amount),0) as gross,
                     COALESCE(SUM(sales.total_extradiscount),0) as discount,
                     COALESCE(SUM(sales.total_net),0) as net,
-                    COALESCE(SUM(COALESCE(sales.cash,0) + COALESCE(sales.card,0)),0) as paid")
+                    COALESCE(SUM(GREATEST(0, COALESCE(sales.cash,0) - COALESCE(sales.`change`,0)) + COALESCE(sales.card,0)),0) as paid")
                 ->groupBy('customers.customer_name', 'sales.walkin_name')
                 ->orderByDesc('net')
         );
@@ -1171,7 +1171,7 @@ class RestaurantReportController extends Controller
                     COALESCE(SUM(sales.total_bill_amount),0) as gross,
                     COALESCE(SUM(sales.total_extradiscount),0) as discount,
                     COALESCE(SUM(sales.total_net),0) as net,
-                    COALESCE(SUM(sales.cash),0) as cash,
+                    COALESCE(SUM(GREATEST(0, COALESCE(sales.cash,0) - COALESCE(sales.`change`,0))),0) as cash,
                     COALESCE(SUM(sales.card),0) as card")
                 ->groupByRaw('DATE(sales.created_at)')
                 ->orderBy('day')

@@ -38,7 +38,6 @@ class Kernel extends HttpKernel
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\CheckEmployeeStatus::class,
             \App\Http\Middleware\SetBranchContext::class,
-            \App\Http\Middleware\EnforceRestaurantBranchRestriction::class,
         ],
 
         'api' => [

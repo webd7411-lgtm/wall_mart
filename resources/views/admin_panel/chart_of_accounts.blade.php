@@ -1065,12 +1065,12 @@
                                             </a>
 
                                             {{-- Edit --}}
-                                            <button type="button" class="btn-coa-action btn-edit" data-toggle="modal" data-target="#editAccountModal{{ $acc->id }}" title="Edit Balance &amp; Details" data-toggle="tooltip">
+                                            <button type="button" class="btn-coa-action btn-edit" data-toggle="modal" data-target="#editAccountModal{{ $acc->id }}" title="Edit Balance &amp; Details">
                                                 <i class="fas fa-pen-to-square"></i>
                                             </button>
 
                                             {{-- History --}}
-                                            <button type="button" class="btn-coa-action btn-history" data-toggle="modal" data-target="#historyAccountModal{{ $acc->id }}" title="Audit Logs ({{ $acc->histories->count() }})" data-toggle="tooltip">
+                                            <button type="button" class="btn-coa-action btn-history" data-toggle="modal" data-target="#historyAccountModal{{ $acc->id }}" title="Audit Logs ({{ $acc->histories->count() }})">
                                                 <i class="fas fa-clock-rotate-left"></i>
                                             </button>
 

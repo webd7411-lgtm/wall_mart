@@ -374,19 +374,19 @@
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">From Date</label>
-                                        <input type="text" class="form-control datepicker-custom bg-white" name="from_date" id="filter_from_date" placeholder="dd/mm/yyyy">
+                                        <input type="text" class="form-control datepicker-custom bg-white" name="from_date" id="filter_from_date" value="{{ request('from_date') }}" placeholder="dd/mm/yyyy">
                                     </div>
                                     <div class="col-6 col-md-1">
                                         <label class="form-label mb-1">From Time</label>
-                                        <input type="time" class="form-control bg-white" name="from_time" id="filter_from_time">
+                                        <input type="time" class="form-control bg-white" name="from_time" id="filter_from_time" value="{{ request('from_time') }}">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">To Date</label>
-                                        <input type="text" class="form-control datepicker-custom bg-white" name="to_date" id="filter_to_date" placeholder="dd/mm/yyyy">
+                                        <input type="text" class="form-control datepicker-custom bg-white" name="to_date" id="filter_to_date" value="{{ request('to_date') }}" placeholder="dd/mm/yyyy">
                                     </div>
                                     <div class="col-6 col-md-1">
                                         <label class="form-label mb-1">To Time</label>
-                                        <input type="time" class="form-control bg-white" name="to_time" id="filter_to_time">
+                                        <input type="time" class="form-control bg-white" name="to_time" id="filter_to_time" value="{{ request('to_time') }}">
                                     </div>
                                     @if(empty($isOwnOnly))
                                     <div class="col-6 col-md-2">
@@ -395,7 +395,7 @@
                                             <option value="">All Users</option>
                                             @if(isset($users))
                                                 @foreach ($users as $u)
-                                                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                                                    <option value="{{ $u->id }}" {{ (string) request('user_id') === (string) $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
                                                 @endforeach
                                             @endif
                                         </select>
@@ -406,17 +406,17 @@
                                         <select class="form-select" name="customer_id" id="filter_customer_id">
                                             <option value="">All Customers</option>
                                             @foreach ($customers as $c)
-                                                <option value="{{ $c->id }}">{{ $c->customer_name }}</option>
+                                                <option value="{{ $c->id }}" {{ (string) request('customer_id') === (string) $c->id ? 'selected' : '' }}>{{ $c->customer_name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">Bill#</label>
-                                        <input type="text" class="form-control" name="bill_no" id="filter_bill_no" placeholder="Search bill...">
+                                        <input type="text" class="form-control" name="bill_no" id="filter_bill_no" value="{{ request('bill_no') }}" placeholder="Search bill...">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">M.Bill / Ref</label>
-                                        <input type="text" class="form-control" name="reference" id="filter_reference" placeholder="M.Bill...">
+                                        <input type="text" class="form-control" name="reference" id="filter_reference" value="{{ request('reference') }}" placeholder="M.Bill...">
                                     </div>
                                     <div class="col-12 col-md-8 d-flex justify-content-end gap-2 mt-3 mt-md-0">
                                         <button type="button" class="btn btn-premium-secondary px-4" id="btnReset">

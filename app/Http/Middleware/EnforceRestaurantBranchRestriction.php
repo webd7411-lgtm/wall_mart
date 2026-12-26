@@ -141,6 +141,7 @@ class EnforceRestaurantBranchRestriction
         'expenseprint',
         'expense_categories.*',
         'pay_outs.*',
+        'pay_ins.*',
 
         // Accounts & Chart of Accounts
         'view_all',
@@ -299,6 +300,7 @@ class EnforceRestaurantBranchRestriction
         'expenseprint',
         'expense-categories',
         'pay-outs',
+        'receive-payments',
         'view_all',
         'accounts',
         'accounts-head',

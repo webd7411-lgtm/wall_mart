@@ -16,6 +16,10 @@ class RestaurantTillController extends Controller
 
     private function shiftTotals(int $branchId, DayClosing $shift): array
     {
+        $windowStart = $shift->opened_at;
+        $windowEnd = $shift->closed_at ?? now();
+        $hasVoucherMasters = \Illuminate\Support\Facades\Schema::hasTable('voucher_masters');
+
         $cashSales = (float) \App\Models\Sale::withoutBranch()
             ->where('branch_id', $branchId)
             ->where('sale_status', 'posted')
@@ -25,20 +29,41 @@ class RestaurantTillController extends Controller
             ->where(function ($q) {
                 $q->whereNull('is_complementary')->orWhere('is_complementary', 0);
             })
-            ->where('updated_at', '>=', $shift->opened_at)
+            ->where(function ($q) use ($windowStart, $windowEnd, $hasVoucherMasters) {
+                // Sales created & posted during this shift
+                $q->whereBetween('created_at', [$windowStart, $windowEnd])
+                    // Or running orders booked earlier that were actually settled/delivered during this shift
+                    ->orWhere(function ($prev) use ($windowStart, $windowEnd, $hasVoucherMasters) {
+                        $prev->where('created_at', '<', $windowStart)
+                            ->whereBetween('updated_at', [$windowStart, $windowEnd])
+                            ->where(function ($settled) use ($windowStart, $windowEnd, $hasVoucherMasters) {
+                                $settled->whereBetween('delivered_at', [$windowStart, $windowEnd]);
+                                if ($hasVoucherMasters) {
+                                    $settled->orWhereExists(function ($vm) use ($windowStart, $windowEnd) {
+                                        $vm->select(\Illuminate\Support\Facades\DB::raw(1))
+                                            ->from('voucher_masters')
+                                            ->where('voucher_masters.voucher_type', \App\Models\VoucherMaster::TYPE_RECEIPT)
+                                            ->where('voucher_masters.status', \App\Models\VoucherMaster::STATUS_POSTED)
+                                            ->whereBetween('voucher_masters.created_at', [$windowStart, $windowEnd])
+                                            ->whereRaw("voucher_masters.remarks LIKE CONCAT('%#', sales.invoice_no, '%')");
+                                    });
+                                }
+                            });
+                    });
+            })
             ->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(cash, 0) - COALESCE(`change`, 0))), 0) as net_cash')
             ->value('net_cash');
 
         $cashPayouts = (float) \Illuminate\Support\Facades\DB::table('pay_outs')
             ->where('branch_id', $branchId)
-            ->where('created_at', '>=', $shift->opened_at)
+            ->whereBetween('created_at', [$windowStart, $windowEnd])
             ->whereRaw("LOWER(COALESCE(payment_method, 'cash')) IN ('cash', 'pos drawer', '')")
             ->sum('amount');
 
         $cashRefunds = (float) \Illuminate\Support\Facades\DB::table('sale_returns')
             ->where('branch_id', $branchId)
             ->whereIn('status', ['approved', 'posted', 'completed'])
-            ->where('created_at', '>=', $shift->opened_at)
+            ->whereBetween('created_at', [$windowStart, $windowEnd])
             ->sum('paid');
 
         $manualIn = (float) DrawerTransaction::where('day_closing_id', $shift->id)->where('type', 'in')->sum('amount');
@@ -115,6 +140,10 @@ class RestaurantTillController extends Controller
             return back()->with('error', 'No open till found.');
         }
         $data = $request->validate(['actual_balance' => 'required|numeric|min:0']);
+
+        // Auto-complete any remaining running orders as Cash before closing the day/till
+        $autoSettled = app(\App\Http\Controllers\RestaurantController::class)->autoCompleteRunningOrdersAsCash($branchId);
+
         $totals = $this->shiftTotals($branchId, $shift);
         $expected = $totals['expected'];
         $shift->update([
@@ -126,6 +155,12 @@ class RestaurantTillController extends Controller
             'closed_at' => now(),
             'status' => 'closed',
         ]);
-        return back()->with('success', 'Till closed successfully.');
+
+        $msg = 'Till closed successfully.';
+        if (($autoSettled['count'] ?? 0) > 0) {
+            $msg .= " {$autoSettled['count']} running order(s) auto-completed in Cash (Rs. " . number_format($autoSettled['amount'], 0) . ").";
+        }
+
+        return back()->with('success', $msg);
     }
 }

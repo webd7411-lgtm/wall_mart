@@ -143,6 +143,13 @@
     }
 </style>
 
+@php
+    $saleReportStart = request('start_date') ? \Carbon\Carbon::parse(request('start_date'))->format('Y-m-d\TH:i') : '';
+    $saleReportEnd = request('end_date') ? \Carbon\Carbon::parse(request('end_date'))->format('Y-m-d\TH:i') : '';
+    $saleReportUser = (string) request('user_id', '');
+    $saleReportOrderType = (string) request('order_type', '');
+@endphp
+
 <div class="sale-report-container">
     
     {{-- DESKTOP FILTER HEADER BAR (d-none d-md-block) --}}
@@ -160,13 +167,13 @@
                 {{-- Start Date --}}
                 <div class="sale-filter-group" style="margin-right: 18px;">
                     <label for="start_date_desk" class="sale-filter-label">Start:</label>
-                    <input type="datetime-local" name="start_date" id="start_date_desk" class="form-control form-control-sm fw-bold startDateInput" style="height: 36px; width: 185px; font-size: .78rem; border-radius: 6px;">
+                    <input type="datetime-local" name="start_date" id="start_date_desk" class="form-control form-control-sm fw-bold startDateInput" value="{{ $saleReportStart }}" style="height: 36px; width: 185px; font-size: .78rem; border-radius: 6px;">
                 </div>
 
                 {{-- End Date --}}
                 <div class="sale-filter-group" style="margin-right: 18px;">
                     <label for="end_date_desk" class="sale-filter-label">End:</label>
-                    <input type="datetime-local" name="end_date" id="end_date_desk" class="form-control form-control-sm fw-bold endDateInput" style="height: 36px; width: 185px; font-size: .78rem; border-radius: 6px;">
+                    <input type="datetime-local" name="end_date" id="end_date_desk" class="form-control form-control-sm fw-bold endDateInput" value="{{ $saleReportEnd }}" style="height: 36px; width: 185px; font-size: .78rem; border-radius: 6px;">
                 </div>
 
                 {{-- Cashier / User --}}
@@ -176,7 +183,7 @@
                         <option value="">All Cashiers</option>
                         @if(isset($users))
                             @foreach($users as $u)
-                                <option value="{{ $u->id }}">{{ $u->name }}</option>
+                                <option value="{{ $u->id }}" {{ $saleReportUser === (string) $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
                             @endforeach
                         @endif
                     </select>
@@ -187,10 +194,10 @@
                     <label for="order_type_desk" class="sale-filter-label">Type:</label>
                     <select name="order_type" id="order_type_desk" class="form-select form-select-sm fw-bold orderTypeInput" style="height: 36px; width: 140px; font-size: .78rem; border-radius: 6px;">
                         <option value="">All Types</option>
-                        <option value="dine_in">🍽️ Dine-In</option>
-                        <option value="takeaway">🥡 Takeaway</option>
-                        <option value="delivery">🛵 Delivery</option>
-                        <option value="cancelled">🚫 Cancelled</option>
+                        <option value="dine_in" {{ $saleReportOrderType === 'dine_in' ? 'selected' : '' }}>🍽️ Dine-In</option>
+                        <option value="takeaway" {{ $saleReportOrderType === 'takeaway' ? 'selected' : '' }}>🥡 Takeaway</option>
+                        <option value="delivery" {{ $saleReportOrderType === 'delivery' ? 'selected' : '' }}>🛵 Delivery</option>
+                        <option value="cancelled" {{ $saleReportOrderType === 'cancelled' ? 'selected' : '' }}>🚫 Cancelled</option>
                     </select>
                 </div>
 
@@ -227,11 +234,11 @@
                     </div>
                     <div class="col-6 mb-1">
                         <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">Start Date</label>
-                        <input type="datetime-local" name="start_date" id="start_date_mob" class="form-control form-control-sm startDateInput" style="font-size: 11px;">
+                        <input type="datetime-local" name="start_date" id="start_date_mob" class="form-control form-control-sm startDateInput" value="{{ $saleReportStart }}" style="font-size: 11px;">
                     </div>
                     <div class="col-6 mb-1">
                         <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">End Date</label>
-                        <input type="datetime-local" name="end_date" id="end_date_mob" class="form-control form-control-sm endDateInput" style="font-size: 11px;">
+                        <input type="datetime-local" name="end_date" id="end_date_mob" class="form-control form-control-sm endDateInput" value="{{ $saleReportEnd }}" style="font-size: 11px;">
                     </div>
                     <div class="col-6 mb-1">
                         <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">Cashier</label>
@@ -239,7 +246,7 @@
                             <option value="">All Cashiers</option>
                             @if(isset($users))
                                 @foreach($users as $u)
-                                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                                    <option value="{{ $u->id }}" {{ $saleReportUser === (string) $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
                                 @endforeach
                             @endif
                         </select>
@@ -248,10 +255,10 @@
                         <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 11px;">Order Type</label>
                         <select name="order_type" id="order_type_mob" class="form-select form-select-sm orderTypeInput" style="font-size: 11px;">
                             <option value="">All Types</option>
-                            <option value="dine_in">🍽️ Dine-In</option>
-                            <option value="takeaway">🥡 Takeaway</option>
-                            <option value="delivery">🛵 Delivery</option>
-                            <option value="cancelled">🚫 Cancelled</option>
+                            <option value="dine_in" {{ $saleReportOrderType === 'dine_in' ? 'selected' : '' }}>🍽️ Dine-In</option>
+                            <option value="takeaway" {{ $saleReportOrderType === 'takeaway' ? 'selected' : '' }}>🥡 Takeaway</option>
+                            <option value="delivery" {{ $saleReportOrderType === 'delivery' ? 'selected' : '' }}>🛵 Delivery</option>
+                            <option value="cancelled" {{ $saleReportOrderType === 'cancelled' ? 'selected' : '' }}>🚫 Cancelled</option>
                         </select>
                     </div>
                     <div class="col-12 mb-2">

@@ -837,7 +837,7 @@ class PurchaseController extends Controller
                 'discount' => 'nullable|numeric|min:0',
                 'extra_cost' => 'nullable|numeric|min:0',
                 'product_id' => 'array',
-                'product_id.*' => 'nullable|exists:products,id',
+                'product_id.*' => 'nullable|string|max:64',
                 'qty' => 'array',
                 'qty.*' => 'nullable|required_with:product_id.*|numeric|min:0.01',
                 'price' => 'array',
@@ -907,12 +907,27 @@ class PurchaseController extends Controller
             $lengths = $request->length ?? [];
             $widths = $request->width ?? [];
 
-            foreach ($pids as $i => $pid) {
-                $pid = (int) ($pid ?? 0);
+            foreach ($pids as $i => $rawPid) {
+                $parsedSel = \App\Models\ProductVariant::parseSelection($rawPid ?? '');
+                $pid = $parsedSel['product_id'];
+                $selVariantId = $parsedSel['variant_id'];
                 $qty = (float) ($qtys[$i] ?? 0);
                 $price = (float) ($prices[$i] ?? 0);
                 if (! $pid || $qty <= 0 || $price < 0) {
                     continue;
+                }
+
+                $colorPayload = $request->color[$i] ?? null;
+                if ($selVariantId && empty($colorPayload)) {
+                    $vRow = \App\Models\ProductVariant::where('id', $selVariantId)->where('product_id', $pid)->first();
+                    if ($vRow) {
+                        $colorPayload = base64_encode(json_encode([
+                            'variant_id' => $vRow->id,
+                            'name' => $vRow->name,
+                            'size' => $vRow->name,
+                            'color' => '-',
+                        ]));
+                    }
                 }
 
                 $discPercent = (float) ($itemDiscs[$i] ?? 0);
@@ -943,7 +958,7 @@ class PurchaseController extends Controller
                     'item_discount' => $discAmount, // Store calculated amount
                     'qty' => $qty,
                     'line_total' => $lineTotal, // Fixed logic
-                    'color' => $request->color[$i] ?? null, // Save variant details
+                    'color' => $colorPayload, // Save variant details
 
                     // Snapshots
                     'size_mode' => $sizeModes[$i] ?? null,

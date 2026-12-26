@@ -404,9 +404,11 @@
                                     </a>
 
                                     <!-- Kitchen Slip (KOT) -->
-                                    <button type="button" class="btn-action-icon" onclick="printThermalWindow('{{ route('sales.kot', $o->id) }}')" title="Re-print Kitchen KOT">
-                                        <i class="fas fa-utensils text-warning"></i>
-                                    </button>
+                                    @if($o->items->contains(fn($it) => (float) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty ?: 1)) > (float) ($it->kot_printed_qty ?? 0)))
+                                        <button type="button" class="btn-action-icon" onclick="printThermalWindow('{{ route('sales.kot', $o->id) }}')" title="Print pending new items KOT">
+                                            <i class="fas fa-utensils text-warning"></i>
+                                        </button>
+                                    @endif
 
                                     <!-- Provisional Bill / Slip Print (Pre-payment) -->
                                     <button type="button" class="btn-action-icon" onclick="printThermalWindow('{{ route('restaurant.bill_slip', $o->id) }}')" title="Print Provisional Bill (Guest Check)">
@@ -489,6 +491,48 @@
                     </button>
                 </div>
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================
+     MODAL 1B: TRANSFER ITEM TO ANOTHER BILL / TABLE
+     ========================================================= -->
+<div class="modal fade" id="transferItemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fas fa-exchange-alt"></i>
+                    <h6 class="modal-title fw-bold mb-0">Transfer Item to Another Bill / Table</h6>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <input type="hidden" id="trItemId">
+                <input type="hidden" id="trSourceId">
+                <div class="p-3 rounded-3 bg-light border mb-3">
+                    <div class="small text-muted fw-bold text-uppercase">Item to transfer</div>
+                    <div class="fw-bold text-dark fs-6" id="trItemLabel">-</div>
+                    <div class="small text-muted mt-1">Source Bill: <b id="trSourceLabel">-</b></div>
+                </div>
+                <label class="form-label fw-bold small text-dark">Select Destination Bill / Table</label>
+                <select class="form-select fw-bold" id="trDestSelect">
+                    <option value="">— Select active bill / table —</option>
+                    @foreach($transferTargets as $t)
+                        <option value="{{ $t->id }}">
+                            @if($t->order_type === 'dine_in') Table {{ $t->table_no ?: 'T-1' }} @elseif($t->order_type === 'takeaway') Takeaway Token #{{ $t->token_no ?: '-' }} @else Delivery @endif — #{{ $t->invoice_no }} (Rs. {{ number_format((float) ($t->total_net ?: $t->total_bill_amount)) }})
+                        </option>
+                    @endforeach
+                </select>
+                <small class="text-muted d-block mt-2"><i class="fas fa-info-circle me-1"></i>Item source bill se remove ho kar destination bill mein add ho jayega. Dono bills ke totals update ho jayenge.</small>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm fw-bold px-3" id="btnConfirmTransfer" onclick="submitItemTransfer()">
+                    <i class="fas fa-exchange-alt me-1"></i> Confirm Transfer
+                </button>
             </div>
         </div>
     </div>
@@ -636,6 +680,7 @@
 
 <script>
     let currentPayable = 0;
+    let currentDetailOrder = null;
 
     // Thermal Print Helper (Silent / Centered Window)
     function printThermalWindow(url) {
@@ -658,9 +703,15 @@
         $.get(`{{ url('restaurant/orders') }}/${id}/details`, function(res) {
             if (res.success && res.order) {
                 let o = res.order;
+                currentDetailOrder = { id: o.id, invoice_no: o.invoice_no, items: {} };
+                o.items.forEach(it => { currentDetailOrder.items[it.id] = it; });
                 $('#odModalTitle').text(`Order Details - #${o.invoice_no}`);
 
-                $('#btnOdPrintKot').attr('onclick', `printThermalWindow('{{ url("sales") }}/${o.id}/kot')`);
+                if (o.has_pending_kot) {
+                    $('#btnOdPrintKot').show().attr('onclick', `printThermalWindow('{{ url("sales") }}/${o.id}/kot')`);
+                } else {
+                    $('#btnOdPrintKot').hide().removeAttr('onclick');
+                }
                 $('#btnOdPrintBill').attr('onclick', `printThermalWindow('{{ url("restaurant/orders") }}/${o.id}/bill-slip')`);
 
                 let itemsHtml = '';
@@ -676,6 +727,11 @@
                             <td class="text-center fw-bold">${it.qty}</td>
                             <td class="text-end">Rs. ${parseFloat(it.price).toFixed(2)}</td>
                             <td class="text-end fw-bold">Rs. ${parseFloat(it.total).toFixed(2)}</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2" style="font-size:0.72rem;" onclick="openTransferModal(${it.id})" title="Transfer this item to another bill/table">
+                                    <i class="fas fa-exchange-alt me-1"></i> Transfer
+                                </button>
+                            </td>
                         </tr>
                     `;
                 });
@@ -715,6 +771,7 @@
                                     <th class="text-center">Qty</th>
                                     <th class="text-end">Rate</th>
                                     <th class="text-end">Total</th>
+                                    <th class="text-center">Transfer</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -759,6 +816,67 @@
             }
         }).fail(function() {
             $('#odModalBody').html(`<div class="alert alert-danger mb-0">Server connection failed.</div>`);
+        });
+    }
+
+    // 1B. TRANSFER ITEM TO ANOTHER BILL / TABLE
+    function openTransferModal(itemId) {
+        if (!currentDetailOrder) return;
+        let item = currentDetailOrder.items[itemId];
+        if (!item) return;
+
+        $('#trItemId').val(itemId);
+        $('#trSourceId').val(currentDetailOrder.id);
+        $('#trItemLabel').text(item.name + (item.variant ? ' (' + item.variant + ')' : '') + ' — Qty ' + item.qty);
+        $('#trSourceLabel').text('#' + currentDetailOrder.invoice_no);
+        $('#trDestSelect').val('');
+        $('#trDestSelect option').each(function () {
+            let val = String($(this).val() || '');
+            if (val === '') return;
+            let isSource = val === String(currentDetailOrder.id);
+            $(this).prop('disabled', isSource).toggle(!isSource);
+        });
+
+        $('#orderDetailsModal').modal('hide');
+        $('#transferItemModal').modal('show');
+    }
+
+    function submitItemTransfer() {
+        let itemId = $('#trItemId').val();
+        let sourceId = $('#trSourceId').val();
+        let destId = $('#trDestSelect').val();
+
+        if (!destId) {
+            Swal.fire('Select Destination', 'Doosra active bill ya table select karein.', 'warning');
+            return;
+        }
+
+        $('#btnConfirmTransfer').prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Transferring...');
+
+        $.post(`{{ url('restaurant/orders') }}/${sourceId}/transfer-item`, {
+            _token: '{{ csrf_token() }}',
+            item_id: itemId,
+            destination_sale_id: destId
+        }, function(res) {
+            $('#btnConfirmTransfer').prop('disabled', false).html('<i class="fas fa-exchange-alt me-1"></i> Confirm Transfer');
+            if (res.success) {
+                $('#transferItemModal').modal('hide');
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Item Transferred!',
+                    text: res.message,
+                    timer: 1500,
+                    showConfirmButton: false
+                }).then(() => {
+                    window.location.reload();
+                });
+            } else {
+                Swal.fire('Error', res.message || 'Transfer failed.', 'error');
+            }
+        }).fail(function(xhr) {
+            $('#btnConfirmTransfer').prop('disabled', false).html('<i class="fas fa-exchange-alt me-1"></i> Confirm Transfer');
+            let msg = xhr.responseJSON ? xhr.responseJSON.message : 'Server error occurred.';
+            Swal.fire('Error', msg, 'error');
         });
     }
 
