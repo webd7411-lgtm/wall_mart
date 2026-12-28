@@ -177,8 +177,12 @@ class ReportingController extends Controller
                 $salesQuery = DB::table('sale_items')
                     ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
                     ->where('sale_items.product_id', $product->id)
-                    ->where('sales.order_status', '!=', 'cancelled')
-                    ->where('sales.sale_status', '!=', 'cancelled');
+                    ->where(function ($q) {
+                        $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+                    });
                 if ($warehouseId && $warehouseId !== 'all') {
                     $salesQuery->where('warehouse_id', $warehouseId);
                 }
@@ -228,7 +232,8 @@ class ReportingController extends Controller
                 $purchasesQuery = DB::table('purchase_items as pi')
                     ->join('purchases as pur', 'pur.id', '=', 'pi.purchase_id')
                     ->where('pi.product_id', $product->id)
-                    ->whereIn('pur.status_purchase', ['approved', 'Returned', 'Partial']);
+                    ->whereNull('pur.deleted_at')
+                    ->whereIn('pur.status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
                 if ($warehouseId && $warehouseId !== 'all') {
                     $purchasesQuery->where('pur.warehouse_id', $warehouseId);
                 }
@@ -893,8 +898,12 @@ class ReportingController extends Controller
                 $saleQuery = DB::table('sale_items')
                     ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                     ->where('sale_items.product_id', $product->id)
-                    ->where('sales.order_status', '!=', 'cancelled')
-                    ->where('sales.sale_status', '!=', 'cancelled');
+                    ->where(function ($q) {
+                        $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+                    });
                 
                 if ($start && $end) {
                     $saleQuery->whereBetween('sales.created_at', [$start, $end]);
@@ -1040,8 +1049,12 @@ class ReportingController extends Controller
                 $saleQuery = DB::table('sale_items')
                     ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                     ->where('sale_items.product_id', $product->id)
-                    ->where('sales.order_status', '!=', 'cancelled')
-                    ->where('sales.sale_status', '!=', 'cancelled');
+                    ->where(function ($q) {
+                        $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+                    });
                 
                 if ($start && $end) {
                     $saleQuery->whereBetween('sales.created_at', [$start, $end]);
@@ -1344,6 +1357,8 @@ class ReportingController extends Controller
             ->join('products', 'purchase_items.product_id', '=', 'products.id')
             ->join('vendors', 'purchases.vendor_id', '=', 'vendors.id') // join vendor table
             ->leftJoin('units', 'products.unit_id', '=', 'units.id')
+            ->whereNull('purchases.deleted_at')
+            ->whereIn('purchases.status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
             ->select(
                 'purchases.purchase_date',
                 'purchases.invoice_no',
@@ -1394,6 +1409,12 @@ class ReportingController extends Controller
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->leftJoin('vendors', 'sale_items.vendor_id', '=', 'vendors.id')
             ->where('sale_items.is_manual', 1)
+            ->where(function ($q) {
+                $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+            })
+            ->where(function ($q) {
+                $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+            })
             ->select(
                 'sales.created_at as purchase_date',
                 'sales.invoice_no',
@@ -1782,8 +1803,8 @@ class ReportingController extends Controller
                 ->pluck('party_id')
                 ->toArray();
 
-            // Also include customers with opening balance
-            $obCustomerIds = \App\Models\Customer::where('opening_balance', '>', 0)
+            // Also include customers with non-zero opening balance
+            $obCustomerIds = \App\Models\Customer::where('opening_balance', '!=', 0)
                 ->pluck('id')
                 ->toArray();
 
@@ -1986,8 +2007,8 @@ class ReportingController extends Controller
                 ->pluck('party_id')
                 ->toArray();
 
-            // Also include vendors with opening balance
-            $obVendorIds = \App\Models\Vendor::where('opening_balance', '>', 0)
+            // Also include vendors with non-zero opening balance
+            $obVendorIds = \App\Models\Vendor::where('opening_balance', '!=', 0)
                 ->pluck('id')
                 ->toArray();
 
@@ -2176,8 +2197,8 @@ class ReportingController extends Controller
         }
 
         // Stock in Trade
-        // Current Stock = Initial + Purchased - Sold
-        $products = DB::table('products')->get();
+        // Current Stock = Initial + Purchased - Purchase Returns - Sold + Sale Returns
+        $products = DB::table('products')->whereNull('deleted_at')->get();
         $totalInventory = 0;
         foreach ($products as $p) {
             // Initial
@@ -2190,17 +2211,38 @@ class ReportingController extends Controller
             // Purchased
             [$purchased, $purchaseAmount] = $this->getPurchasedQtyAndNetAmount($p->id, ['before' => $dateEnd]);
 
-            // Sold
+            // Purchase Returns
+            $purchaseReturned = (float) DB::table('purchase_return_items')
+                ->join('purchase_returns', 'purchase_returns.id', '=', 'purchase_return_items.purchase_return_id')
+                ->where('purchase_return_items.product_id', $p->id)
+                ->where('purchase_returns.return_date', '<=', $date)
+                ->sum('purchase_return_items.qty');
+
+            // Sold (exclude cancelled sales)
             $saleStats = DB::table('sale_items')
                 ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                 ->where('sale_items.product_id', $p->id)
                 ->where('sales.created_at', '<=', $dateEnd)
+                ->where(function ($q) {
+                    $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+                })
+                ->where(function ($q) {
+                    $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+                })
                 ->selectRaw('COALESCE(SUM(sale_items.qty),0) as total_qty')
                 ->first();
 
             $sold = (float) $saleStats->total_qty;
 
-            $balance = $initial + $purchased - $sold;
+            // Sale Returns
+            $saleReturned = (float) DB::table('sale_return_items')
+                ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
+                ->where('sale_return_items.product_id', $p->id)
+                ->whereIn('sale_returns.status', ['approved', 'posted', 'completed'])
+                ->where('sale_returns.created_at', '<=', $dateEnd)
+                ->sum('sale_return_items.qty');
+
+            $balance = $initial + $purchased - $purchaseReturned - $sold + $saleReturned;
 
             // Average Cost
             $productPurchPrice = 0;
@@ -2284,7 +2326,7 @@ class ReportingController extends Controller
             $priorStats = DB::table('journal_entries')
                 ->where('party_type', \App\Models\Customer::class)
                 ->where('party_id', $c->id)
-                ->where('entry_date', '<', $startDate)
+                ->where('entry_date', '<', $startDate . ' 00:00:00')
                 ->where('description', 'NOT LIKE', 'Opening Balance%')
                 ->selectRaw('COALESCE(SUM(debit), 0) as debits, COALESCE(SUM(credit), 0) as credits')
                 ->first();
@@ -2297,7 +2339,7 @@ class ReportingController extends Controller
             $periodStats = DB::table('journal_entries')
                 ->where('party_type', \App\Models\Customer::class)
                 ->where('party_id', $c->id)
-                ->whereBetween('entry_date', [$startDate, $dateEndParams])
+                ->whereBetween('entry_date', [$startDate . ' 00:00:00', $dateEndParams])
                 ->where('description', 'NOT LIKE', 'Opening Balance%')
                 ->selectRaw('COALESCE(SUM(debit), 0) as debits, COALESCE(SUM(credit), 0) as credits')
                 ->first();
@@ -2363,7 +2405,8 @@ class ReportingController extends Controller
             $priorStats = DB::table('journal_entries')
                 ->where('party_type', \App\Models\Vendor::class)
                 ->where('party_id', $v->id)
-                ->where('entry_date', '<', $startDate)
+                ->where('account_id', $apId)
+                ->where('entry_date', '<', $startDate . ' 00:00:00')
                 ->where('description', 'NOT LIKE', 'Opening Balance%')
                 ->selectRaw('COALESCE(SUM(credit), 0) as credits, COALESCE(SUM(debit), 0) as debits')
                 ->first();
@@ -2375,7 +2418,8 @@ class ReportingController extends Controller
             
             $purchasesRaw = DB::table('purchases')
                 ->where('vendor_id', $v->id)
-                ->where('status_purchase', 'approved')
+                ->whereNull('deleted_at')
+                ->whereIn('status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
                 ->whereBetween('purchase_date', [$startDate, $endDate])
                 ->sum('net_amount');
 
@@ -2544,7 +2588,8 @@ class ReportingController extends Controller
     {
         $type     = $request->type ?: 'receivable'; // receivable | payable
         $asOfDate = $request->as_of_date ?: date('Y-m-d');
-        $today    = \Carbon\Carbon::parse($asOfDate);
+        $today    = \Carbon\Carbon::parse($asOfDate)->startOfDay();
+        $cutoffDateExclusive = $today->copy()->addDay()->format('Y-m-d 00:00:00');
 
         $balanceService = app(\App\Services\BalanceService::class);
 
@@ -2563,18 +2608,24 @@ class ReportingController extends Controller
             $customers = DB::table('customers')->get();
 
             foreach ($customers as $c) {
-                $totalBalance = $balanceService->getCustomerBalance($c->id);
+                $totalBalance = $balanceService->getCustomerBalanceBeforeDate($c->id, $cutoffDateExclusive);
                 if ($totalBalance <= 0) continue; // skip if no balance
 
-                // Get all sale invoices for this customer
+                // Get all non-cancelled sale invoices for this customer up to asOfDate (newest first for FIFO)
                 $invoices = DB::table('sales')
                     ->where('customer_id', $c->id)
                     ->where('created_at', '<=', $asOfDate . ' 23:59:59')
+                    ->where(function ($q) {
+                        $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('sale_status')->orWhereNotIn('sale_status', ['cancelled', 'draft']);
+                    })
                     ->select('id', 'invoice_no', 'total_net', 'created_at')
-                    ->orderBy('created_at')
+                    ->orderBy('created_at', 'desc')
                     ->get();
 
-                // Distribute total balance across invoices by age (FIFO)
+                // Distribute total balance across invoices by age (FIFO: oldest paid first -> newest unpaid)
                 $remaining = $totalBalance;
 
                 $bucket_current = 0;
@@ -2588,7 +2639,7 @@ class ReportingController extends Controller
                 foreach ($invoices as $inv) {
                     if ($remaining <= 0) break;
                     $invAmt  = min((float) $inv->total_net, $remaining);
-                    $days    = (int) \Carbon\Carbon::parse($inv->created_at)->diffInDays($today);
+                    $days    = (int) \Carbon\Carbon::parse($inv->created_at)->startOfDay()->diffInDays($today);
                     $remaining -= $invAmt;
 
                     if ($days == 0)      $bucket_current += $invAmt;
@@ -2630,15 +2681,16 @@ class ReportingController extends Controller
             $vendors = DB::table('vendors')->get();
 
             foreach ($vendors as $v) {
-                $totalBalance = $balanceService->getVendorBalance($v->id);
+                $totalBalance = $balanceService->getVendorBalanceBeforeDate($v->id, $cutoffDateExclusive);
                 if ($totalBalance <= 0) continue; // we owe them
 
                 $invoices = DB::table('purchases')
                     ->where('vendor_id', $v->id)
+                    ->whereNull('deleted_at')
                     ->where('purchase_date', '<=', $asOfDate)
-                    ->where('status_purchase', 'approved')
+                    ->whereIn('status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
                     ->select('id', 'invoice_no', 'net_amount', 'purchase_date')
-                    ->orderBy('purchase_date')
+                    ->orderBy('purchase_date', 'desc')
                     ->get();
 
                 $remaining = $totalBalance;
@@ -2654,7 +2706,7 @@ class ReportingController extends Controller
                 foreach ($invoices as $inv) {
                     if ($remaining <= 0) break;
                     $invAmt  = min((float) $inv->net_amount, $remaining);
-                    $days    = (int) \Carbon\Carbon::parse($inv->purchase_date)->diffInDays($today);
+                    $days    = (int) \Carbon\Carbon::parse($inv->purchase_date)->startOfDay()->diffInDays($today);
                     $remaining -= $invAmt;
 
                     if ($days == 0)      $bucket_current += $invAmt;
@@ -2718,21 +2770,45 @@ class ReportingController extends Controller
         $startOfMonth = date('Y-m-01');
         $endOfMonth = date('Y-m-t');
 
-        // Sales
-        $salesToday = DB::table('sales')->whereDate('created_at', $today)->sum('total_net');
-        $salesMonth = DB::table('sales')->whereBetween('created_at', [$startOfMonth . ' 00:00:00', $endOfMonth . ' 23:59:59'])->sum('total_net');
+        // Sales (exclude cancelled & draft)
+        $salesToday = DB::table('sales')
+            ->whereDate('created_at', $today)
+            ->where(function ($q) {
+                $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
+            })
+            ->where(function ($q) {
+                $q->whereNull('sale_status')->orWhereNotIn('sale_status', ['cancelled', 'draft']);
+            })
+            ->sum('total_net');
+        $salesMonth = DB::table('sales')
+            ->whereBetween('created_at', [$startOfMonth . ' 00:00:00', $endOfMonth . ' 23:59:59'])
+            ->where(function ($q) {
+                $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
+            })
+            ->where(function ($q) {
+                $q->whereNull('sale_status')->orWhereNotIn('sale_status', ['cancelled', 'draft']);
+            })
+            ->sum('total_net');
 
-        // Purchases
-        $purchasesToday = DB::table('purchases')->whereDate('purchase_date', $today)->sum('net_amount');
-        $purchasesMonth = DB::table('purchases')->whereBetween('purchase_date', [$startOfMonth, $endOfMonth])->sum('net_amount');
+        // Purchases (exclude soft-deleted & draft/cancelled)
+        $purchasesToday = DB::table('purchases')
+            ->whereNull('deleted_at')
+            ->whereIn('status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
+            ->whereDate('purchase_date', $today)
+            ->sum('net_amount');
+        $purchasesMonth = DB::table('purchases')
+            ->whereNull('deleted_at')
+            ->whereIn('status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
+            ->whereBetween('purchase_date', [$startOfMonth, $endOfMonth])
+            ->sum('net_amount');
 
-        // Expenses
+        // Expenses (only posted voucher_masters)
         $expensesTodayV1 = DB::table('expense_vouchers')->where('entry_date', $today)->sum('total_amount');
-        $expensesTodayV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->where('date', $today)->sum('total_amount');
+        $expensesTodayV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->where('status', 'posted')->where('date', $today)->sum('total_amount');
         $expensesToday = $expensesTodayV1 + $expensesTodayV2;
 
         $expensesMonthV1 = DB::table('expense_vouchers')->whereBetween('entry_date', [$startOfMonth, $endOfMonth])->sum('total_amount');
-        $expensesMonthV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->whereBetween('date', [$startOfMonth, $endOfMonth])->sum('total_amount');
+        $expensesMonthV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->where('status', 'posted')->whereBetween('date', [$startOfMonth, $endOfMonth])->sum('total_amount');
         $expensesMonth = $expensesMonthV1 + $expensesMonthV2;
 
         // Cash & Bank Balances
@@ -2764,21 +2840,44 @@ class ReportingController extends Controller
             ->selectRaw('COALESCE(SUM(credit) - SUM(debit), 0) as total')
             ->value('total') ?? 0;
 
-        // Top 10 Customers by Profit
+        // Top 10 Customers by Profit (include manual items & deals, variant COGS, subtract extra discounts & returns)
         $customers = DB::table('customers')->get();
         $customerProfits = [];
         foreach ($customers as $c) {
             $saleStats = DB::table('sale_items')
                 ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                ->join('products', 'products.id', '=', 'sale_items.product_id')
+                ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
+                ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id')
                 ->where('sales.customer_id', $c->id)
+                ->where(function ($q) {
+                    $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+                })
+                ->where(function ($q) {
+                    $q->whereNull('sales.sale_status')->orWhereNotIn('sales.sale_status', ['cancelled', 'draft']);
+                })
                 ->selectRaw('
-                    SUM(sale_items.total) as revenue, 
-                    SUM(sale_items.total_pieces * products.purchase_price_per_piece) as cogs
+                    COALESCE(SUM(CASE WHEN COALESCE(sales.is_complementary, 0) = 1 THEN 0 ELSE sale_items.total END), 0) as revenue, 
+                    COALESCE(SUM(sale_items.total_pieces * COALESCE(NULLIF(product_variants.purchase_price, 0), products.purchase_price_per_piece, sale_items.purchase_price, 0)), 0) as cogs
                 ')
                 ->first();
 
-            $revenue = (float) ($saleStats->revenue ?? 0);
+            $extraDiscounts = (float) DB::table('sales')
+                ->where('customer_id', $c->id)
+                ->where(function ($q) {
+                    $q->whereNull('order_status')->orWhere('order_status', '!=', 'cancelled');
+                })
+                ->where(function ($q) {
+                    $q->whereNull('sale_status')->orWhereNotIn('sale_status', ['cancelled', 'draft']);
+                })
+                ->whereRaw('COALESCE(is_complementary, 0) = 0')
+                ->sum('total_extradiscount');
+
+            $returnsNet = (float) DB::table('sale_returns')
+                ->where('customer_id', $c->id)
+                ->whereIn('status', ['approved', 'posted', 'completed'])
+                ->sum('net_amount');
+
+            $revenue = (float) ($saleStats->revenue ?? 0) - $extraDiscounts - $returnsNet;
             $cogs = (float) ($saleStats->cogs ?? 0);
             $profit = $revenue - $cogs;
 
@@ -2825,6 +2924,7 @@ class ReportingController extends Controller
         $query = DB::table('purchase_items')
             ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->where('purchase_items.product_id', $productId)
+            ->whereNull('purchases.deleted_at')
             ->whereIn('purchases.status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
 
         if ($warehouseId && $warehouseId !== 'all') {
@@ -3037,11 +3137,14 @@ class ReportingController extends Controller
                 DB::raw("COALESCE(product_departments.name, '-') as department_name"),
                 DB::raw("COALESCE(categories.name, '-') as category_name"),
                 'sale_items.total_pieces as sold_qty',
-                'sale_items.total as gross_amount'
+                DB::raw('CASE WHEN COALESCE(sales.is_complementary, 0) = 1 THEN 0 ELSE sale_items.total END as gross_amount')
             )
-            ->whereIn('sales.sale_status', ['posted', 'completed', 'booked', 'draft'])
-            ->where('sales.order_status', '!=', 'cancelled')
-            ->where('sales.sale_status', '!=', 'cancelled');
+            ->where(function ($q) {
+                $q->whereNull('sales.sale_status')->orWhereNotIn('sales.sale_status', ['cancelled', 'draft']);
+            })
+            ->where(function ($q) {
+                $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+            });
 
         if ($activeBranchId !== null) {
             $salesQuery->where('sales.branch_id', $activeBranchId);
@@ -3153,11 +3256,17 @@ class ReportingController extends Controller
         // 2. Query Returns Data (restricted to active branch)
         $returnQuery = DB::table('sale_return_items')
             ->join('sale_returns', 'sale_return_items.sale_return_id', '=', 'sale_returns.id')
+            ->leftJoin('products', 'sale_return_items.product_id', '=', 'products.id')
+            ->leftJoin('product_variants', 'sale_return_items.variant_id', '=', 'product_variants.id')
             ->select(
                 'sale_returns.customer_id',
                 'sale_return_items.product_id',
-                DB::raw("SUM(sale_return_items.qty) as return_qty"),
-                DB::raw("SUM(sale_return_items.line_total) as return_amount")
+                'sale_return_items.variant_id',
+                'sale_return_items.product_name as raw_item_name',
+                'products.item_name as base_product_name',
+                'product_variants.name as db_variant_name',
+                'sale_return_items.qty as return_qty',
+                'sale_return_items.line_total as return_amount'
             )
             ->whereIn('sale_returns.status', ['approved', 'posted', 'completed']);
 
@@ -3177,18 +3286,52 @@ class ReportingController extends Controller
         if (!empty($productIds)) {
             $returnQuery->whereIn('sale_return_items.product_id', $productIds);
         }
-
-        $returnsData = $returnQuery->groupBy('sale_returns.customer_id', 'sale_return_items.product_id')->get();
-
-        // Build Lookup key for returns: "cust_id_prod_id"
-        $returnsLookup = [];
-        foreach ($returnsData as $r) {
-            $key = ($r->customer_id ?? 0) . '_' . ($r->product_id ?? 0);
-            $returnsLookup[$key] = [
-                'return_qty' => (float) $r->return_qty,
-                'return_amount' => (float) $r->return_amount,
-            ];
+        if (!empty($categoryIds)) {
+            $returnQuery->whereIn('products.category_id', $categoryIds);
         }
+        if (!empty($brandIds)) {
+            $returnQuery->whereIn('products.brand_id', $brandIds);
+        }
+        if (!empty($departmentIds)) {
+            $returnQuery->whereIn('products.department_id', $departmentIds);
+        }
+
+        $returnsData = $returnQuery->get();
+
+        // Build Lookup key for returns matching the exact (customer_id, product_id, displayName) key, plus fallback (customer_id, product_id)
+        $returnsLookupExact = [];
+        $returnsLookupFallback = [];
+        foreach ($returnsData as $r) {
+            $baseName = trim((string) ($r->base_product_name ?? ''));
+            $rawName = trim((string) ($r->raw_item_name ?? ''));
+            $variantLabel = trim((string) ($r->db_variant_name ?? ''));
+            if ($baseName !== '' && $variantLabel !== '') {
+                if (stripos($variantLabel, $baseName . ' ') === 0) {
+                    $variantLabel = trim(substr($variantLabel, strlen($baseName)));
+                }
+                $displayName = $baseName . ' — ' . $variantLabel;
+            } else {
+                $displayName = $baseName !== '' ? $baseName : ($rawName !== '' ? $rawName : 'Manual Item');
+            }
+
+            $cId = $r->customer_id ?? 0;
+            $pId = $r->product_id ?? 0;
+            $exactKey = $cId . '|' . $pId . '|' . strtolower($displayName);
+            $fallbackKey = $cId . '_' . $pId;
+
+            if (!isset($returnsLookupExact[$exactKey])) {
+                $returnsLookupExact[$exactKey] = ['return_qty' => 0.0, 'return_amount' => 0.0];
+            }
+            $returnsLookupExact[$exactKey]['return_qty'] += (float) $r->return_qty;
+            $returnsLookupExact[$exactKey]['return_amount'] += (float) $r->return_amount;
+
+            if (!isset($returnsLookupFallback[$fallbackKey])) {
+                $returnsLookupFallback[$fallbackKey] = ['return_qty' => 0.0, 'return_amount' => 0.0];
+            }
+            $returnsLookupFallback[$fallbackKey]['return_qty'] += (float) $r->return_qty;
+            $returnsLookupFallback[$fallbackKey]['return_amount'] += (float) $r->return_amount;
+        }
+        $consumedFallbackKeys = [];
 
         // 3. Group by Customer
         $grouped = [];
@@ -3222,9 +3365,20 @@ class ReportingController extends Controller
             }
 
             $prodId = $row->product_id ?? 0;
+            $exactKey = $custId . '|' . $prodId . '|' . strtolower($row->product_name);
             $lookupKey = $custId . '_' . $prodId;
-            $retQty = isset($returnsLookup[$lookupKey]) ? $returnsLookup[$lookupKey]['return_qty'] : 0;
-            $retAmt = isset($returnsLookup[$lookupKey]) ? $returnsLookup[$lookupKey]['return_amount'] : 0;
+            if (isset($returnsLookupExact[$exactKey])) {
+                $retQty = $returnsLookupExact[$exactKey]['return_qty'];
+                $retAmt = $returnsLookupExact[$exactKey]['return_amount'];
+                unset($returnsLookupExact[$exactKey]);
+            } elseif (isset($returnsLookupFallback[$lookupKey]) && !isset($consumedFallbackKeys[$lookupKey]) && $prodId > 0) {
+                $retQty = $returnsLookupFallback[$lookupKey]['return_qty'];
+                $retAmt = $returnsLookupFallback[$lookupKey]['return_amount'];
+                $consumedFallbackKeys[$lookupKey] = true;
+            } else {
+                $retQty = 0.0;
+                $retAmt = 0.0;
+            }
 
             $soldQty = (float) $row->sold_qty;
             $grossAmt = (float) $row->gross_amount;
@@ -3261,9 +3415,9 @@ class ReportingController extends Controller
             $totalGrossAmount += $grossAmt;
             $totalReturnAmount += $retAmt;
             $totalNetSaleAmount += $netAmt;
-            $totalInvoicesCount += (int) $row->invoice_count;
         }
 
+        $totalInvoicesCount = count($distinctSaleIds);
         $totalCustomersCount = count($grouped);
 
         $summary = [
@@ -3295,7 +3449,7 @@ class ReportingController extends Controller
                 $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
             })
             ->where(function ($q) {
-                $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+                $q->whereNull('sales.sale_status')->orWhereNotIn('sales.sale_status', ['cancelled', 'draft', 'booked']);
             });
 
         if ($request->filled('order_type')) {
@@ -3345,13 +3499,21 @@ class ReportingController extends Controller
             ->get()
             ->keyBy('sale_date');
 
+        $dailyReturns = DB::table('sale_returns')
+            ->whereIn('status', ['approved', 'posted', 'completed'])
+            ->whereYear('created_at', $year)
+            ->whereMonth('created_at', $month)
+            ->selectRaw('DATE(created_at) as ret_date, COALESCE(SUM(net_amount), 0) as total_returns')
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->pluck('total_returns', 'ret_date');
+
         $days = [];
         $monthTotal = 0;
         $monthOrders = 0;
         $bestDay = null;
 
         foreach ($dailyRows as $dateStr => $row) {
-            $sales = (float) $row->total_sales;
+            $sales = (float) $row->total_sales - (float) ($dailyReturns[$dateStr] ?? 0);
             $count = (int) $row->orders_count;
             $days[$dateStr] = [
                 'total_sales' => $sales,

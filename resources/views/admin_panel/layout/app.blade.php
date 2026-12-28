@@ -9,6 +9,9 @@
 <html class="no-js" lang="zxx">
 
 <head>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#090e1a">
+    <link rel="manifest" href="{{ asset('manifest.json') }}">
     <style>
         /* =========================================================
            ERP Mega Menu & Navbar Responsive Styling
@@ -2764,6 +2767,7 @@
         });
     </script>
     <script src="{{ asset('assets/js/mobile-responsive.js') }}?v=20261217"></script>
+    <script src="{{ asset('assets/js/offline-sync.js') }}?v=20261228"></script>
     @stack('scripts')
 </body>
 

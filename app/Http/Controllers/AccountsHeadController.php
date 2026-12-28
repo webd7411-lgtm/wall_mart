@@ -12,6 +12,8 @@ class AccountsHeadController extends Controller
 {
     public function index()
     {
+        app(\App\Services\BalanceService::class)->ensureDefaultCashInHandAccount();
+
         $heads = AccountHead::withCount('accounts')->orderBy('name', 'asc')->get();
 
         // Exclude system control accounts (AR, AP, SALES, PURCHASE)

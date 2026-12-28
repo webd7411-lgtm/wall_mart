@@ -349,44 +349,92 @@
         ];
 
         $getBoxInfo = function (string $permName): array {
-            $n = strtolower($permName);
-            if (str_starts_with($n, 'dashboard.') || str_starts_with($n, 'home.')) {
+            $n = strtolower(trim($permName));
+            $parts = explode('.', $n);
+            $mod = count($parts) > 1 ? implode('.', array_slice($parts, 0, -1)) : 'general';
+
+            if ($mod === 'dashboard' || $mod === 'home') {
                 return ['key' => 'dashboard', 'title' => 'Dashboard', 'icon' => 'fa-tachometer-alt', 'order' => 0];
             }
-            if (str_starts_with($n, 'sales.') || str_starts_with($n, 'payments.') || $n === 'restaurant.pos.view') {
-                return ['key' => 'sales_pos', 'title' => 'Sales & POS', 'icon' => 'fa-cash-register', 'order' => 1];
+
+            $pageBoxes = [
+                'restaurant.pos'           => ['title' => 'POS Screen',              'icon' => 'fa-cash-register',    'order' => 1],
+                'payments'                 => ['title' => 'POS Payments & Refunds',  'icon' => 'fa-credit-card',      'order' => 2],
+                'sales'                    => ['title' => 'Sales / Sale Details',    'icon' => 'fa-shopping-cart',    'order' => 3],
+                'sales.returns'            => ['title' => 'Sale Returns',            'icon' => 'fa-undo',             'order' => 4],
+
+                'restaurant.tables'        => ['title' => 'Tables',                  'icon' => 'fa-chair',            'order' => 10],
+                'restaurant.deliveries'    => ['title' => 'Deliveries',              'icon' => 'fa-shipping-fast',    'order' => 11],
+                'restaurant.riders'        => ['title' => 'Riders',                  'icon' => 'fa-motorcycle',       'order' => 12],
+                'restaurant.waiters'       => ['title' => 'Waiters',                 'icon' => 'fa-user-tie',         'order' => 13],
+                'restaurant.kds'           => ['title' => 'Kitchen Display (KDS)',   'icon' => 'fa-fire',             'order' => 14],
+                'restaurant.online_orders' => ['title' => 'Online Orders',           'icon' => 'fa-globe',            'order' => 15],
+
+                'products'                 => ['title' => 'Products / Menu Items',   'icon' => 'fa-box-open',         'order' => 20],
+                'product.deals'            => ['title' => 'Product Deals',           'icon' => 'fa-tags',             'order' => 21],
+                'product.departments'      => ['title' => 'Product Departments',     'icon' => 'fa-sitemap',          'order' => 22],
+                'discount.products'        => ['title' => 'Discount Products',       'icon' => 'fa-percent',          'order' => 23],
+                'categories'               => ['title' => 'Categories',              'icon' => 'fa-folder',           'order' => 24],
+                'subcategories'            => ['title' => 'Subcategories',           'icon' => 'fa-folder-open',      'order' => 25],
+                'brands'                   => ['title' => 'Brands',                  'icon' => 'fa-copyright',        'order' => 26],
+                'units'                    => ['title' => 'Units',                   'icon' => 'fa-balance-scale',    'order' => 27],
+
+                'customers'                => ['title' => 'Customers',               'icon' => 'fa-user-tag',         'order' => 30],
+                'customer.payments'        => ['title' => 'Customer Payments',       'icon' => 'fa-money-bill-wave',  'order' => 31],
+                'customer.ledger'          => ['title' => 'Customer Ledger',         'icon' => 'fa-file-invoice-dollar', 'order' => 32],
+
+                'purchases'                => ['title' => 'Purchases',               'icon' => 'fa-cart-plus',        'order' => 40],
+                'purchase.returns'         => ['title' => 'Purchase Returns',        'icon' => 'fa-undo-alt',         'order' => 41],
+                'purchase_pos'             => ['title' => 'Purchase POS',            'icon' => 'fa-cash-register',    'order' => 42],
+                'vendors'                  => ['title' => 'Vendors',                 'icon' => 'fa-truck',            'order' => 43],
+                'vendor.payments'          => ['title' => 'Vendor Payments',         'icon' => 'fa-hand-holding-usd', 'order' => 44],
+                'vendor.ledger'            => ['title' => 'Vendor Ledger',           'icon' => 'fa-book',             'order' => 45],
+                'vendor.bilties'           => ['title' => 'Vendor Bilties',          'icon' => 'fa-file-invoice',     'order' => 46],
+                'inward.gatepass'          => ['title' => 'Inward Gatepass',         'icon' => 'fa-dolly',            'order' => 47],
+
+                'warehouse'                => ['title' => 'Warehouses',              'icon' => 'fa-warehouse',        'order' => 50],
+                'warehouse.stock'          => ['title' => 'Warehouse Stock',         'icon' => 'fa-cubes',            'order' => 51],
+                'stock.adjust'             => ['title' => 'Stock Adjustment',        'icon' => 'fa-sliders-h',        'order' => 52],
+                'stock.transfer'           => ['title' => 'Stock Transfer',          'icon' => 'fa-exchange-alt',     'order' => 53],
+                'inventory.onhand'         => ['title' => 'Inventory On Hand',       'icon' => 'fa-boxes',            'order' => 54],
+
+                'sale.report'              => ['title' => 'Sale Report',             'icon' => 'fa-chart-line',       'order' => 60],
+                'purchase.report'          => ['title' => 'Purchase Report',         'icon' => 'fa-chart-bar',        'order' => 61],
+                'item.stock.report'        => ['title' => 'Item Stock Report',       'icon' => 'fa-chart-pie',        'order' => 62],
+                'profit.loss.report'       => ['title' => 'Profit & Loss Report',    'icon' => 'fa-chart-area',       'order' => 63],
+                'restaurant.reports'       => ['title' => 'Restaurant Reports',      'icon' => 'fa-chart-bar',        'order' => 64],
+                'executive.report'         => ['title' => 'Executive Report',        'icon' => 'fa-chart-line',       'order' => 65],
+                'recovery.report'          => ['title' => 'Recovery Report',         'icon' => 'fa-chart-bar',        'order' => 66],
+                'payable.report'           => ['title' => 'Payable Report',          'icon' => 'fa-chart-bar',        'order' => 67],
+                'parties.balance.report'   => ['title' => 'Parties Balance Report',  'icon' => 'fa-balance-scale',    'order' => 68],
+                'aging.report'             => ['title' => 'Aging Report',            'icon' => 'fa-clock',            'order' => 69],
+                'balance.sheet.report'     => ['title' => 'Balance Sheet Report',    'icon' => 'fa-file-alt',         'order' => 70],
+
+                'chart.of.accounts'        => ['title' => 'Chart of Accounts',       'icon' => 'fa-sitemap',          'order' => 80],
+                'expense.voucher'          => ['title' => 'Expense Voucher',         'icon' => 'fa-file-invoice',     'order' => 81],
+                'income.voucher'           => ['title' => 'Income Voucher',          'icon' => 'fa-coins',            'order' => 82],
+                'journal.voucher'          => ['title' => 'Journal Voucher',         'icon' => 'fa-book',             'order' => 83],
+                'payment.voucher'          => ['title' => 'Payment Voucher',         'icon' => 'fa-wallet',           'order' => 84],
+                'receipts.voucher'         => ['title' => 'Receipts Voucher',        'icon' => 'fa-receipt',          'order' => 85],
+
+                'users'                    => ['title' => 'Users',                   'icon' => 'fa-user',             'order' => 90],
+                'roles'                    => ['title' => 'Roles',                   'icon' => 'fa-user-shield',      'order' => 91],
+                'permissions'              => ['title' => 'Permissions',             'icon' => 'fa-key',              'order' => 92],
+                'settings'                 => ['title' => 'Settings',                'icon' => 'fa-cog',              'order' => 93],
+                'branches'                 => ['title' => 'Branches',                'icon' => 'fa-code-branch',      'order' => 94],
+            ];
+
+            if (isset($pageBoxes[$mod])) {
+                return [
+                    'key'   => $mod,
+                    'title' => $pageBoxes[$mod]['title'],
+                    'icon'  => $pageBoxes[$mod]['icon'],
+                    'order' => $pageBoxes[$mod]['order'],
+                ];
             }
-            if (str_starts_with($n, 'restaurant.reports')) {
-                return ['key' => 'reports', 'title' => 'Reports', 'icon' => 'fa-chart-bar', 'order' => 7];
-            }
-            if (str_starts_with($n, 'restaurant.')) {
-                return ['key' => 'restaurant', 'title' => 'Restaurant Operations', 'icon' => 'fa-utensils', 'order' => 2];
-            }
-            if (str_starts_with($n, 'products.') || str_starts_with($n, 'product.') || str_starts_with($n, 'categories.') || str_starts_with($n, 'subcategories.') || str_starts_with($n, 'brands.') || str_starts_with($n, 'units.') || str_starts_with($n, 'discount.')) {
-                return ['key' => 'products_menu', 'title' => 'Products, Deals & Menu', 'icon' => 'fa-box-open', 'order' => 3];
-            }
-            if (str_starts_with($n, 'customers.') || str_starts_with($n, 'customer.')) {
-                return ['key' => 'customers', 'title' => 'Customers & Payments', 'icon' => 'fa-user-tag', 'order' => 4];
-            }
-            if (str_starts_with($n, 'purchases.') || str_starts_with($n, 'purchase.') || str_starts_with($n, 'vendors.') || str_starts_with($n, 'vendor.')) {
-                return ['key' => 'purchases_vendors', 'title' => 'Purchases & Vendors', 'icon' => 'fa-truck', 'order' => 5];
-            }
-            if (str_starts_with($n, 'warehouse.') || str_starts_with($n, 'stock.')) {
-                return ['key' => 'inventory', 'title' => 'Inventory & Stock', 'icon' => 'fa-warehouse', 'order' => 6];
-            }
-            if (str_contains($n, '.report.') || str_starts_with($n, 'inventory.onhand')) {
-                return ['key' => 'reports', 'title' => 'Reports', 'icon' => 'fa-chart-bar', 'order' => 7];
-            }
-            if (str_starts_with($n, 'chart.of.accounts') || str_contains($n, '.voucher.')) {
-                return ['key' => 'finance', 'title' => 'Finance & Vouchers', 'icon' => 'fa-wallet', 'order' => 8];
-            }
-            if (str_starts_with($n, 'hr.') || str_starts_with($n, 'attendance.') || str_starts_with($n, 'payroll.') || str_starts_with($n, 'leave.') || str_starts_with($n, 'loan.') || str_starts_with($n, 'shift.') || str_starts_with($n, 'holiday.') || str_starts_with($n, 'employee.') || str_starts_with($n, 'designation.') || str_starts_with($n, 'department.')) {
-                return ['key' => 'hr', 'title' => 'HR & Payroll', 'icon' => 'fa-users', 'order' => 9];
-            }
-            if (str_starts_with($n, 'users.') || str_starts_with($n, 'roles.') || str_starts_with($n, 'permissions.') || str_starts_with($n, 'settings.')) {
-                return ['key' => 'users_settings', 'title' => 'Users, Roles & Settings', 'icon' => 'fa-user-shield', 'order' => 10];
-            }
-            return ['key' => 'other', 'title' => 'Other', 'icon' => 'fa-folder-open', 'order' => 99];
+
+            $prettyTitle = ucwords(str_replace(['.', '_', '-'], ' ', $mod));
+            return ['key' => $mod, 'title' => $prettyTitle, 'icon' => 'fa-folder-open', 'order' => 99];
         };
 
         $boxes = [];

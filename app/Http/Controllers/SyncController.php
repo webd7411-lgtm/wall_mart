@@ -18,8 +18,17 @@ class SyncController extends Controller
      */
     public function syncToCloud(Request $request)
     {
-        $cloudSyncUrl = env('CLOUD_SYNC_URL', 'https://haroontraders.binsultansweet.com');
-        $syncToken = env('SYNC_TOKEN', 'trendhub_sync_default_token_2026');
+        $cloudSyncUrl = trim((string) config('services.cloud_sync.url', ''));
+        $syncToken = trim((string) config('services.cloud_sync.token', ''));
+
+        if ($cloudSyncUrl === '' || $syncToken === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Cloud sync is not configured. Please set CLOUD_SYNC_URL and SYNC_TOKEN in .env and run php artisan config:clear.'
+            ], 422);
+        }
+
+        $cloudSyncUrl = rtrim($cloudSyncUrl, '/');
 
         // 1. Fetch unsynced customers
         $customers = Customer::where('is_synced', 0)->get()->map(function($c) {
@@ -103,8 +112,16 @@ class SyncController extends Controller
      */
     public function receiveSync(Request $request)
     {
-        $token = $request->header('X-Sync-Token') ?? $request->input('sync_token');
-        if ($token !== env('SYNC_TOKEN', 'trendhub_sync_default_token_2026')) {
+        $configuredToken = trim((string) config('services.cloud_sync.token', ''));
+        if ($configuredToken === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Sync token is not configured on the server.'
+            ], 500);
+        }
+
+        $token = trim((string) ($request->header('X-Sync-Token') ?? $request->input('sync_token')));
+        if ($token === '' || !hash_equals($configuredToken, $token)) {
             return response()->json(['status' => 'error', 'message' => 'Unauthorized sync request.'], 401);
         }
 
@@ -120,15 +137,19 @@ class SyncController extends Controller
                 $customerId = $cData['customer_id'] ?? null;
                 unset($cData['id']);
                 
-                // 1. Try finding by UUID
+                // Match by UUID first, then fallback to unique customer_id (e.g. CUST-0001)
                 $customer = null;
-                if (!empty($uuid)) {
-                    $customer = Customer::where('uuid', $uuid)->first();
-                }
-
-                // 2. Fallback: match by unique customer_id (e.g. CUST-0001)
-                if (!$customer && !empty($customerId)) {
-                    $customer = Customer::where('customer_id', $customerId)->first();
+                if (!empty($uuid) || !empty($customerId)) {
+                    $customer = Customer::withoutGlobalScopes()
+                        ->where(function ($q) use ($uuid, $customerId) {
+                            if (!empty($uuid)) {
+                                $q->where('uuid', $uuid);
+                            }
+                            if (!empty($customerId)) {
+                                $q->orWhere('customer_id', $customerId);
+                            }
+                        })
+                        ->first();
                 }
 
                 if (!$customer) {
@@ -164,11 +185,17 @@ class SyncController extends Controller
                 $customerUuid = $sData['customer_uuid'] ?? null;
                 $customerCode = $sData['customer_code'] ?? null;
                 $cloudCustomer = null;
-                if (!empty($customerUuid)) {
-                    $cloudCustomer = Customer::where('uuid', $customerUuid)->first();
-                }
-                if (!$cloudCustomer && !empty($customerCode)) {
-                    $cloudCustomer = Customer::where('customer_id', $customerCode)->first();
+                if (!empty($customerUuid) || !empty($customerCode)) {
+                    $cloudCustomer = Customer::withoutGlobalScopes()
+                        ->where(function ($q) use ($customerUuid, $customerCode) {
+                            if (!empty($customerUuid)) {
+                                $q->where('uuid', $customerUuid);
+                            }
+                            if (!empty($customerCode)) {
+                                $q->orWhere('customer_id', $customerCode);
+                            }
+                        })
+                        ->first();
                 }
                 if ($cloudCustomer) {
                     $sData['customer_id'] = $cloudCustomer->id;
@@ -177,11 +204,17 @@ class SyncController extends Controller
                 unset($sData['customer_code']);
 
                 $sale = null;
-                if (!empty($uuid)) {
-                    $sale = Sale::where('uuid', $uuid)->first();
-                }
-                if (!$sale && !empty($invoiceNo)) {
-                    $sale = Sale::where('invoice_no', $invoiceNo)->first();
+                if (!empty($uuid) || !empty($invoiceNo)) {
+                    $sale = Sale::withoutGlobalScopes()
+                        ->where(function ($q) use ($uuid, $invoiceNo) {
+                            if (!empty($uuid)) {
+                                $q->where('uuid', $uuid);
+                            }
+                            if (!empty($invoiceNo)) {
+                                $q->orWhere('invoice_no', $invoiceNo);
+                            }
+                        })
+                        ->first();
                 }
 
                 if (!$sale) {
