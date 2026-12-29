@@ -20,42 +20,13 @@ class SettingsController extends Controller
      */
     public function index(Request $request)
     {
-        $user = auth()->user();
-        $isRestaurant = BranchHelper::isRestaurantBranch();
-        if ($user && !$user->hasRole('Super Admin') && !$user->can('settings.view') && !$user->can('settings.edit') && !$isRestaurant) {
-            abort(403, 'Unauthorized action. You do not have permission to view ERP Settings.');
-        }
-
-        // Available branches
-        $branches = Branch::where('status', 1)->get();
-        if ($branches->isEmpty()) {
-            $branches = Branch::all();
-        }
-
-        // Determine branch to view/edit
-        if (!BranchHelper::canSwitchBranch($user)) {
-            // Restaurant-only mode: super admin has no branch_id, so use the fixed restaurant branch
-            $branchId = !empty($user->branch_id) ? (int) $user->branch_id : (int) BranchHelper::getActiveBranchId();
-        } elseif ($isRestaurant) {
-            $branchId = BranchHelper::getActiveBranchId() ?? ($branches->where('type', 'restaurant')->first()?->id ?? 2);
-        } else {
-            $reqBranchId = $request->query('branch_id');
-            if (!empty($reqBranchId) && is_numeric($reqBranchId)) {
-                $branchId = (int) $reqBranchId;
-            } else {
-                $branchId = BranchHelper::getActiveBranchId() ?? ($branches->first()?->id ?? 1);
-            }
-        }
-
-        $selectedBranch = Branch::find($branchId) ?? $branches->first();
-        if ($selectedBranch) {
-            $branchId = $selectedBranch->id;
-        }
+        $isRestaurant = true;
+        $branchId = BranchHelper::getActiveBranchId();
+        $selectedBranch = BranchHelper::getActiveBranch();
 
         $settings = Setting::getAllGrouped($branchId);
-        $canSwitchBranch = BranchHelper::canSwitchBranch($user) && !$isRestaurant;
 
-        return view('admin_panel.settings.index', compact('settings', 'branches', 'selectedBranch', 'branchId', 'canSwitchBranch', 'isRestaurant'));
+        return view('admin_panel.settings.index', compact('settings', 'selectedBranch', 'branchId', 'isRestaurant'));
     }
 
     /**
@@ -64,15 +35,6 @@ class SettingsController extends Controller
     public function update(Request $request)
     {
         try {
-            $user = auth()->user();
-            $isRestaurant = BranchHelper::isRestaurantBranch();
-            if ($user && !$user->hasRole('Super Admin') && !$user->can('settings.edit') && !$user->can('settings.create') && !$isRestaurant) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Unauthorized action. You do not have permission to edit ERP Settings.',
-                ], 403);
-            }
-
             $validated = $request->validate([
                 'branch_id' => 'nullable|integer|exists:branches,id',
                 'settings' => 'nullable|array',
@@ -80,17 +42,7 @@ class SettingsController extends Controller
                 'remove_company_logo' => 'nullable|string',
             ]);
 
-            // Resolve target branch ID
-            if (!BranchHelper::canSwitchBranch(auth()->user())) {
-                // Restaurant-only mode: fall back to the fixed restaurant branch
-                $branchId = !empty(auth()->user()->branch_id) ? (int) auth()->user()->branch_id : (int) BranchHelper::getActiveBranchId();
-            } elseif ($isRestaurant) {
-                $branchId = BranchHelper::getActiveBranchId() ?? 2;
-            } else {
-                $branchId = !empty($validated['branch_id'])
-                    ? (int) $validated['branch_id']
-                    : (BranchHelper::getActiveBranchId() ?? 1);
-            }
+            $branchId = BranchHelper::getActiveBranchId();
 
             if (!empty($validated['settings'])) {
                 foreach ($validated['settings'] as $key => $value) {
@@ -184,23 +136,13 @@ class SettingsController extends Controller
             abort(403, 'Unauthorized action. You do not have permission to view Return Policy Settings.');
         }
 
-        $branches = BranchHelper::getAvailableBranches();
-        if (!BranchHelper::canSwitchBranch(auth()->user())) {
-            // Restaurant-only mode: fall back to the fixed restaurant branch
-            $branchId = !empty(auth()->user()->branch_id) ? (int) auth()->user()->branch_id : (int) BranchHelper::getActiveBranchId();
-        } else {
-            $branchId = (int) ($request->query('branch_id') ?: BranchHelper::getActiveBranchId() ?: 1);
-        }
+        $branchId = BranchHelper::getActiveBranchId();
 
         $settings = SystemSetting::where('group', 'returns')
             ->where('branch_id', $branchId)
             ->get();
 
-        if ($settings->isEmpty() && $branchId !== 1) {
-            $settings = SystemSetting::where('group', 'returns')->where('branch_id', 1)->get();
-        }
-
-        return view('admin_panel.settings.return_policy', compact('settings', 'branches', 'branchId'));
+        return view('admin_panel.settings.return_policy', compact('settings', 'branchId'));
     }
 
     /**
@@ -219,12 +161,7 @@ class SettingsController extends Controller
             'return_auto_approve_threshold' => 'nullable|numeric|min:0',
         ]);
 
-        if (!BranchHelper::canSwitchBranch(auth()->user())) {
-            // Restaurant-only mode: fall back to the fixed restaurant branch
-            $branchId = !empty(auth()->user()->branch_id) ? (int) auth()->user()->branch_id : (int) BranchHelper::getActiveBranchId();
-        } else {
-            $branchId = !empty($validated['branch_id']) ? (int) $validated['branch_id'] : (BranchHelper::getActiveBranchId() ?: 1);
-        }
+        $branchId = BranchHelper::getActiveBranchId();
 
         foreach (['return_deadline_days', 'return_require_approval', 'return_auto_approve_threshold'] as $key) {
             if (isset($validated[$key])) {

@@ -332,21 +332,7 @@
     </style>
 
     @php
-        $branchLabel = $role->branch
-            ? $role->branch->name . ($role->branch->type ? ' (' . ucfirst($role->branch->type) . ')' : '')
-            : 'Global (All Branches)';
-
-        $martExclusiveModules = [
-            'inward.gatepass', 'vendor.bilties', 'warehouse', 'warehouse.stock',
-            'stock.transfer', 'stock.adjust', 'purchases', 'purchase.returns',
-            'purchase_pos', 'vendors', 'vendor.payments', 'subcategories',
-            'brands', 'units', 'zones', 'sales.officers', 'checkbook', 'bookings',
-            'receipts.voucher', 'journal.voucher', 'payment.voucher', 'income.voucher',
-            'branches', 'executive.report', 'item.stock.report', 'purchase.report',
-            'vendor.ledger', 'inventory.onhand', 'profit.loss.report',
-            'recovery.report', 'payable.report', 'parties.balance.report',
-            'aging.report', 'balance.sheet.report',
-        ];
+        $branchLabel = $role->branch?->name ?? 'Restaurant';
 
         $getBoxInfo = function (string $permName): array {
             $n = strtolower(trim($permName));
@@ -441,13 +427,6 @@
         foreach ($allPermissions as $p) {
             $parts = explode('.', $p->name);
             $mod = count($parts) > 1 ? implode('.', array_slice($parts, 0, -1)) : 'general';
-
-            if ($branchType === 'restaurant' && in_array($mod, $martExclusiveModules, true)) {
-                continue;
-            }
-            if ($branchType === 'mart' && str_starts_with($mod, 'restaurant.')) {
-                continue;
-            }
 
             $info = $getBoxInfo($p->name);
             if (!isset($boxes[$info['key']])) {

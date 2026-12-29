@@ -54,9 +54,6 @@
             <div>
                 <h4 class="font-weight-bold text-dark mb-1 d-flex align-items-center" style="gap: 8px;">
                     <i class="fas fa-shipping-fast text-primary"></i> Delivery Dispatch Dashboard
-                    <span class="badge badge-primary text-white px-2 py-1 rounded" style="font-size: 0.75rem;">
-                        {{ $activeBranch->name ?? 'All Branches' }}
-                    </span>
                 </h4>
                 <p class="text-muted small mb-0">Track live restaurant home deliveries, assign riders, and monitor delivery cash.</p>
             </div>

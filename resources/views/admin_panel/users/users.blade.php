@@ -698,36 +698,7 @@
                                     </div>
                                 </div>
                             </div>
-                            @if(!empty($currentBranchId) && !empty($currentBranch))
-                            <div class="col-md-6">
-                                <div class="form-group-modern">
-                                    <label class="form-label">
-                                        <i class="fa {{ $currentBranch->type === 'restaurant' ? 'fa-utensils text-danger' : 'fa-store text-primary' }}"></i> Assigned Branch
-                                    </label>
-                                    <div class="p-2 px-3 rounded border bg-light d-flex align-items-center justify-content-between" style="height: 48px;">
-                                        <strong class="text-dark"><i class="fa {{ $currentBranch->type === 'restaurant' ? 'fa-utensils text-danger' : 'fa-store text-primary' }}"></i> {{ $currentBranch->name }}</strong>
-                                        <span class="badge {{ $currentBranch->type === 'restaurant' ? 'bg-danger text-white' : 'bg-primary text-white' }}" style="font-size: 11px;"><i class="fa fa-lock me-1"></i>Auto-locked</span>
-                                    </div>
-                                    <input type="hidden" name="branch_id" id="userBranchId" value="{{ $currentBranchId }}">
-                                    <small class="text-muted" style="font-size: 11px;">User strictly created for {{ $currentBranch->name }}</small>
-                                </div>
-                            </div>
-                            @else
-                            <div class="col-md-6">
-                                <div class="form-group-modern">
-                                    <label class="form-label">
-                                        <i class="fa fa-store"></i> Assign Branch
-                                    </label>
-                                    <select name="branch_id" id="userBranchId" class="form-control" style="height: 48px;">
-                                        <option value="">Select Branch (or All Branches / Global)</option>
-                                        @foreach($branches ?? [] as $b)
-                                            <option value="{{ $b->id }}">{{ $b->name }} ({{ ucfirst($b->type) }})</option>
-                                        @endforeach
-                                    </select>
-                                    <small class="text-muted" style="font-size: 11px;">Restricts user strictly to this branch</small>
-                                </div>
-                            </div>
-                            @endif
+                            <input type="hidden" name="branch_id" id="userBranchId" value="{{ $currentBranchId }}">
                             <div class="col-md-12">
                                 <div class="form-group-modern">
                                     <div class="d-flex justify-content-between align-items-center mb-2">

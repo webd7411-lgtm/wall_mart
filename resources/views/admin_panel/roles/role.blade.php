@@ -844,25 +844,12 @@
                             <div class="role-card" data-role-id="{{ $role->id }}"
                                 data-name="{{ strtolower($role->name) }}"
                                 data-branch-id="{{ $role->branch_id ?? '' }}"
-                                data-branch-type="{{ $role->branch?->type ?? 'global' }}"
-                                data-branch-name="{{ $role->branch ? $role->branch->name . ' (' . ucfirst($role->branch->type) . ')' : 'Global (All Branches)' }}"
                                 data-permissions="{{ json_encode($role->getPermissionNames()) }}">
                                 <div class="role-card-header">
                                     <div class="d-flex align-items-center">
                                         <div class="role-avatar">{{ strtoupper(substr($role->name, 0, 2)) }}</div>
                                         <div class="role-info">
                                             <h4 class="role-name">{{ $role->name }}</h4>
-                                            <div class="mb-1">
-                                                @if($role->branch)
-                                                    <span class="badge {{ $role->branch->type === 'restaurant' ? 'bg-danger text-white' : 'bg-primary text-white' }}" style="font-size: 11px; padding: 3px 8px; border-radius: 6px;">
-                                                        <i class="fa {{ $role->branch->type === 'restaurant' ? 'fa-utensils' : 'fa-store' }}"></i> {{ $role->branch->name }}
-                                                    </span>
-                                                @else
-                                                    <span class="badge bg-secondary text-white" style="font-size: 11px; padding: 3px 8px; border-radius: 6px;">
-                                                        <i class="fa fa-globe"></i> Global Scope
-                                                    </span>
-                                                @endif
-                                            </div>
                                             <div class="role-meta">ID: {{ $role->id }} • Created
                                                 {{ $role->created_at?->diffForHumans() ?? 'N/A' }}</div>
                                         </div>
@@ -947,39 +934,7 @@
                             </div>
                         </div>
 
-                        @if(!empty($activeBranchId) && !empty($currentBranch))
-                            <div class="form-group-modern">
-                                <label class="form-label">
-                                    <i class="fa fa-code-branch"></i>
-                                    Branch Scope
-                                </label>
-                                <div class="p-3 rounded border bg-light d-flex align-items-center justify-content-between">
-                                    <div>
-                                        <strong><i class="fa {{ $currentBranch->type === 'restaurant' ? 'fa-utensils text-danger' : 'fa-store text-primary' }}"></i> {{ $currentBranch->name }}</strong>
-                                        <span class="badge {{ $currentBranch->type === 'restaurant' ? 'bg-danger text-white' : 'bg-primary text-white' }} ms-2" style="font-size: 11px;">{{ ucfirst($currentBranch->type) }} Branch</span>
-                                    </div>
-                                    <small class="text-muted"><i class="fa fa-lock"></i> Auto-assigned to current branch</small>
-                                </div>
-                                <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
-                            </div>
-                        @else
-                            <div class="form-group-modern">
-                                <label class="form-label">
-                                    <i class="fa fa-code-branch"></i>
-                                    Branch Scope
-                                </label>
-                                <select name="branch_id" id="roleBranchId" class="form-control" style="height: 48px;">
-                                    <option value="">Global (All Branches / Head Office)</option>
-                                    @foreach($branches ?? [] as $b)
-                                        <option value="{{ $b->id }}" data-type="{{ $b->type }}">{{ $b->name }} ({{ ucfirst($b->type) }})</option>
-                                    @endforeach
-                                </select>
-                                <div class="form-hint">
-                                    <i class="fa fa-info-circle"></i>
-                                    Select a specific branch or keep Global for all branches.
-                                </div>
-                            </div>
-                        @endif
+                        <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
                     </div>
 
                     <div class="modal-footer-modern">
@@ -1140,17 +1095,13 @@
                 var card = $(this).closest('.role-card');
                 var id = card.data('role-id');
                 var name = card.find('.role-name').text().trim();
-                var rawBranchType = card.data('branch-type');
-                var activeBranchType = '{{ $currentBranch?->type ?? "" }}';
-                var branchType = (rawBranchType && rawBranchType !== 'global') ? rawBranchType : (activeBranchType || 'global');
-                var branchName = card.data('branch-name') || (activeBranchType ? '{{ $currentBranch?->name ?? "Current Branch" }}' : 'Global');
                 var assignedPerms = card.data('permissions') || [];
 
                 $('#permEditId').val(id);
-                $('#permRoleName').html('Role: <strong>' + name + '</strong> &nbsp;•&nbsp; <span class="badge ' + (branchType === 'restaurant' ? 'bg-danger text-white' : (branchType === 'mart' ? 'bg-primary text-white' : 'bg-secondary text-white')) + '" style="font-size: 11px; padding: 4px 10px;">' + branchName + '</span>');
+                $('#permRoleName').html('Role: <strong>' + name + '</strong>');
                 $('#permRoleNameInput').val(name);
 
-                buildPermissionGroups(assignedPerms, branchType);
+                buildPermissionGroups(assignedPerms);
                 $('#permissionModal').modal('show');
             });
 
@@ -1200,43 +1151,6 @@
                     'coupons': 'fa-ticket-alt',
                     'website-settings': 'fa-sliders'
                 };
-
-                var martExclusiveModules = [
-                    'inward.gatepass',
-                    'vendor.bilties',
-                    'warehouse',
-                    'warehouse.stock',
-                    'stock.transfer',
-                    'stock.adjust',
-                    'purchases',
-                    'purchase.returns',
-                    'purchase_pos',
-                    'vendors',
-                    'vendor.payments',
-                    'subcategories',
-                    'brands',
-                    'units',
-                    'zones',
-                    'sales.officers',
-                    'checkbook',
-                    'bookings',
-                    'receipts.voucher',
-                    'journal.voucher',
-                    'payment.voucher',
-                    'income.voucher',
-                    'branches',
-                    'executive.report',
-                    'item.stock.report',
-                    'purchase.report',
-                    'vendor.ledger',
-                    'inventory.onhand',
-                    'profit.loss.report',
-                    'recovery.report',
-                    'payable.report',
-                    'parties.balance.report',
-                    'aging.report',
-                    'balance.sheet.report'
-                ];
 
                 // Map each page/module prefix into its own separate box
                 function getBoxInfo(permName) {
@@ -1332,14 +1246,6 @@
                 allPermissions.forEach(function(p) {
                     var parts = p.name.split('.');
                     var module = parts.length > 1 ? parts.slice(0, -1).join('.') : 'General';
-
-                    // Branch-type filtering
-                    if (branchType === 'restaurant' && martExclusiveModules.includes(module)) {
-                        return;
-                    }
-                    if (branchType === 'mart' && module.startsWith('restaurant.')) {
-                        return;
-                    }
 
                     var info = getBoxInfo(p.name);
                     if (!groups[info.key]) {

@@ -83,9 +83,6 @@
             <div>
                 <h4 class="font-weight-bold text-dark mb-1 d-flex align-items-center" style="gap: 8px;">
                     <i class="fas fa-motorcycle text-primary"></i> Rider Management
-                    <span class="badge badge-primary text-white px-2 py-1 rounded" style="font-size: 0.75rem;">
-                        {{ $activeBranch->name ?? 'All Branches' }}
-                    </span>
                 </h4>
                 <p class="text-muted small mb-0">Manage delivery boys, vehicle details, duty status, and daily cash settlements.</p>
             </div>
@@ -335,20 +332,7 @@
                 </div>
 
                 <div class="modal-body p-4">
-                    @if(\App\Helpers\BranchHelper::canSwitchBranch())
-                        <div class="form-group mb-3">
-                            <label class="font-weight-bold small text-dark">Branch <span class="text-danger">*</span></label>
-                            <select name="branch_id" id="modal_rider_branch_id" class="form-control form-control-sm" required>
-                                @foreach($branches as $b)
-                                    <option value="{{ $b->id }}" {{ $b->id == $activeBranchId ? 'selected' : '' }}>
-                                        {{ $b->name }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @else
-                        <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
-                    @endif
+                    <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
 
                     <div class="form-row mb-3">
                         <div class="col-md-6 mb-2 mb-md-0">

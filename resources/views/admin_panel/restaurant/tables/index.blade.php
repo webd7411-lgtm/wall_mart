@@ -182,9 +182,6 @@
             <div>
                 <h4 class="font-weight-bold text-dark mb-1 d-flex align-items-center" style="gap: 8px;">
                     <i class="fas fa-chair text-primary"></i> Restaurant Table Management
-                    <span class="badge badge-primary text-white px-2 py-1 rounded" style="font-size: 0.75rem;">
-                        {{ $activeBranch->name ?? 'All Branches' }}
-                    </span>
                 </h4>
                 <p class="text-muted small mb-0">Create, edit, and manage floor seating layouts and live table occupancy.</p>
             </div>
@@ -420,22 +417,7 @@
                 </div>
 
                 <div class="modal-body p-4">
-                    <!-- Branch Selector (if multiple branches and user is admin) -->
-                    @if(\App\Helpers\BranchHelper::canSwitchBranch())
-                        <div class="form-group mb-3">
-                            <label class="font-weight-bold small text-dark">Branch <span class="text-danger">*</span></label>
-                            <select name="branch_id" id="modal_branch_id" class="form-control form-control-sm" required>
-                                @foreach($branches as $b)
-                                    @php $bType = $b->branch_type ?? $b->type ?? null; @endphp
-                                    <option value="{{ $b->id }}" {{ $b->id == $activeBranchId ? 'selected' : '' }}>
-                                        {{ $b->name }}{{ $bType ? ' (' . ucfirst($bType) . ')' : '' }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @else
-                        <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
-                    @endif
+                    <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
 
                     <div class="form-row mb-3">
                         <div class="col-md-6 mb-2 mb-md-0">
@@ -523,18 +505,7 @@
                 <div class="modal-body p-4">
                     <p class="small text-muted mb-3">Quickly generate multiple sequential tables in 1 click (e.g. T-1 to T-15).</p>
 
-                    @if(\App\Helpers\BranchHelper::canSwitchBranch())
-                        <div class="form-group mb-3">
-                            <label class="font-weight-bold small text-dark">Branch</label>
-                            <select name="branch_id" class="form-control form-control-sm" required>
-                                @foreach($branches as $b)
-                                    <option value="{{ $b->id }}" {{ $b->id == $activeBranchId ? 'selected' : '' }}>
-                                        {{ $b->name }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @endif
+                    <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
 
                     <div class="form-row mb-3">
                         <div class="col-md-4 mb-2 mb-md-0">
