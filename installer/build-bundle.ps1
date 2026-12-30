@@ -206,11 +206,13 @@ if (-not $SkipZip) {
     Step 'Creating installer archive...'
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    # Store files at the archive root so Windows "Extract All" creates one
+    # clean "Gupshup Restaurant" folder without nesting it twice.
     [System.IO.Compression.ZipFile]::CreateFromDirectory(
         $bundleDir,
         $zipPath,
         [System.IO.Compression.CompressionLevel]::Optimal,
-        $true
+        $false
     )
     $zipSize = (Get-Item $zipPath).Length
     Ok ("Archive created: {0} ({1:N1} MB)" -f $zipPath, ($zipSize / 1MB))

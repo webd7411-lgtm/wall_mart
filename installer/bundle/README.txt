@@ -7,7 +7,9 @@ required for installation or daily use.
 
 INSTALL
 -------
-1. Extract the whole bundle to any folder (for example Downloads\Gupshup Restaurant).
+1. Right-click Gupshup Restaurant.zip and choose Extract All, then open the
+   extracted Gupshup Restaurant folder. (Do not run INSTALL.bat from inside
+   the zip preview; extract the whole zip first.)
 2. Double-click INSTALL.bat.
 3. Press Enter to accept the default install folder C:\Gupshup Restaurant
    (or type another folder).

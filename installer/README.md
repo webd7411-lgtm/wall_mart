@@ -32,6 +32,11 @@ dist\Gupshup Restaurant\        (unpacked bundle for testing)
 dist\Gupshup Restaurant.zip     (give this to the client)
 ```
 
+The zip stores files at the archive root, so Windows "Extract All" creates one
+clean `Gupshup Restaurant` folder (no double-nested folder). Clients should
+extract the whole zip before running `INSTALL.bat`, never run it from the zip
+preview window.
+
 The build reads portable runtimes from `C:\xampp\php`, `C:\xampp\apache` and
 `C:\xampp\mysql`. The operator private key (`storage/app/license-keys/private.pem`)
 is never copied; the build fails if a `private.pem`, `.env` or `.lic` file is found
