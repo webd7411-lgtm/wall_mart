@@ -22,27 +22,13 @@
                                 </div>
                                 <div>
                                     <h5 class="mb-0 font-weight-bold text-dark">
-                                        Configuring: <span class="text-primary">{{ $selectedBranch->name ?? 'Default Branch' }}</span>
+                                        Restaurant: <span class="text-primary">{{ $selectedBranch->name ?? 'Restaurant' }}</span>
                                     </h5>
                                     <small class="text-muted">
-                                        Restaurant name, receipt logo, contact info, and receipt terms configured below are saved specifically for this branch.
+                                        Restaurant name, receipt logo, contact info, and receipt terms configured below.
                                     </small>
                                 </div>
                             </div>
-                            @if(!empty($canSwitchBranch) && isset($branches) && count($branches) > 1 && empty($isRestaurant))
-                                <div class="d-flex align-items-center">
-                                    <label for="branchSelectDropdown" class="mb-0 mr-2 font-weight-bold text-secondary text-nowrap">
-                                        <i class="fas fa-exchange-alt mr-1"></i> Switch Branch:
-                                    </label>
-                                    <select id="branchSelectDropdown" class="custom-select custom-select-sm font-weight-bold border-primary shadow-sm" style="min-width: 180px; height: 38px;" onchange="window.location.href='{{ route('settings.index') }}?branch_id=' + this.value;">
-                                        @foreach($branches as $b)
-                                            <option value="{{ $b->id }}" {{ $b->id == $branchId ? 'selected' : '' }}>
-                                                {{ $b->name }} (ID #{{ $b->id }})
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            @endif
                         </div>
 
                         @if(empty($isRestaurant))

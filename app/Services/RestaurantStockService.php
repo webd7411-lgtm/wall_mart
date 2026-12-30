@@ -457,23 +457,51 @@ class RestaurantStockService
 
     /**
      * Sum of already returned quantities per (product_id, variant_id) for a sale.
+     * Includes only valid (not rejected/cancelled) returns and expands deal bundles.
      */
     private function returnedQtyByProduct(int $saleId): array
     {
         $rows = DB::table('sale_return_items as sri')
             ->join('sale_returns as sr', 'sr.id', '=', 'sri.sale_return_id')
             ->where('sr.sale_id', $saleId)
-            ->where('sri.is_manual', 0)
-            ->whereNotNull('sri.product_id')
-            ->groupBy('sri.product_id', 'sri.variant_id')
-            ->selectRaw('sri.product_id, sri.variant_id, SUM(sri.qty) as returned_qty')
+            ->whereRaw("LOWER(COALESCE(sr.status, 'posted')) NOT IN ('rejected', 'cancelled')")
+            ->where(function ($q) {
+                $q->where('sri.is_manual', 0)->orWhereNull('sri.is_manual');
+            })
+            ->select('sri.product_id', 'sri.variant_id', 'sri.color', 'sri.qty', 'sri.deal_items', 'sri.deal_id')
             ->get();
 
         $map = [];
+        $add = function (int $productId, ?int $variantId, float $qty) use (&$map): void {
+            if ($productId <= 0 || $qty <= 0) {
+                return;
+            }
+            $key = $productId . ':' . ($variantId ?: '');
+            $map[$key] = ($map[$key] ?? 0.0) + $qty;
+        };
+
         foreach ($rows as $r) {
-            $key = ((int) $r->product_id) . ':' . ($r->variant_id ? (int) $r->variant_id : '');
-            $map[$key] = (float) $r->returned_qty;
+            $dealItems = $r->deal_items;
+            if (is_string($dealItems)) {
+                $dealItems = json_decode($dealItems, true);
+            }
+            if (is_array($dealItems) && count($dealItems) > 0) {
+                foreach ($dealItems as $component) {
+                    $add(
+                        (int) ($component['product_id'] ?? 0),
+                        ! empty($component['variant_id']) ? (int) $component['variant_id'] : null,
+                        (float) ($component['qty'] ?? 0)
+                    );
+                }
+                continue;
+            }
+
+            $variantId = ! empty($r->variant_id)
+                ? (int) $r->variant_id
+                : \App\Support\SaleReturnIdentity::variantIdFromColor($r->color ?? null);
+            $add((int) ($r->product_id ?? 0), $variantId, (float) $r->qty);
         }
+
         return $map;
     }
 

@@ -341,7 +341,7 @@ class TransactionService
 
         } catch (\Exception $e) {
             \Log::error('TransactionService Purchase Voucher Error: ' . $e->getMessage());
-            // We log but don't rethrow to avoid blocking main flow if config is missing
+            throw $e;
         }
     }
     
@@ -396,6 +396,7 @@ class TransactionService
 
         } catch (\Exception $e) {
             \Log::error('TransactionService Purchase Return Voucher Error: ' . $e->getMessage());
+            throw $e;
         }
     }
 
@@ -449,6 +450,7 @@ class TransactionService
 
         } catch (\Exception $e) {
             \Log::error('TransactionService Sale Return Voucher Error: ' . $e->getMessage());
+            throw $e;
         }
     }
 }

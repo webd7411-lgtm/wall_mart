@@ -538,7 +538,11 @@ class RestaurantReportController extends Controller
             });
         }
         if (($status = $this->filterValue($request, 'status')) !== null) {
-            $query->whereRaw("COALESCE(NULLIF(sales.order_status,''), NULLIF(sales.sale_status,''), 'completed') = ?", [$status]);
+            $st = strtolower($status);
+            $query->where(function ($q) use ($st) {
+                $q->whereRaw('LOWER(sales.order_status) = ?', [$st])
+                    ->orWhereRaw('LOWER(sales.sale_status) = ?', [$st]);
+            });
         }
     }
 
@@ -554,7 +558,7 @@ class RestaurantReportController extends Controller
             $query->where('products.category_id', (int) $categoryId);
         }
         if (($supplierId = $this->filterValue($request, 'supplier_id')) !== null) {
-            $query->where('sale_items.vendor_id', (int) $supplierId);
+            $query->whereRaw('COALESCE(NULLIF(sale_items.vendor_id, 0), products.supplier_id) = ?', [(int) $supplierId]);
         }
     }
 
@@ -1124,6 +1128,16 @@ class RestaurantReportController extends Controller
         return $query;
     }
 
+    private function netSaleItemSql(): string
+    {
+        return "CASE
+            WHEN COALESCE(sales.is_complementary, 0) = 1 THEN 0
+            WHEN COALESCE(sales.total_bill_amount, 0) > 0 AND (COALESCE(sales.total_extradiscount, 0) + COALESCE(sales.deal_discount, 0)) > 0
+                THEN GREATEST(0, sale_items.total - (sale_items.total / sales.total_bill_amount) * (COALESCE(sales.total_extradiscount, 0) + COALESCE(sales.deal_discount, 0)))
+            ELSE sale_items.total
+        END";
+    }
+
     /* ------------------------------------------------------------------ */
     /*  Sales reports                                                      */
     /* ------------------------------------------------------------------ */
@@ -1140,7 +1154,7 @@ class RestaurantReportController extends Controller
                     COALESCE(SUM(sales.total_extradiscount),0) as discount,
                     COALESCE(SUM(sales.total_net),0) as net,
                     COALESCE(SUM(GREATEST(0, COALESCE(sales.cash,0) - COALESCE(sales.`change`,0)) + COALESCE(sales.card,0)),0) as paid")
-                ->groupBy('customers.customer_name', 'sales.walkin_name')
+                ->groupBy('sales.customer_id', 'customers.customer_name', DB::raw("CASE WHEN sales.customer_id IS NOT NULL THEN '' ELSE COALESCE(sales.walkin_name, '') END"))
                 ->orderByDesc('net')
         );
     }
@@ -1202,6 +1216,7 @@ class RestaurantReportController extends Controller
         if ($hasVariantId) {
             $query->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id');
         }
+        $netSql = $this->netSaleItemSql();
         $query->selectRaw("COALESCE(products.item_code, 'MANUAL') as code,
                 COALESCE(products.item_name, sale_items.product_name, 'Manual Item') as product,
                 sale_items.product_name as raw_item_name,
@@ -1209,7 +1224,7 @@ class RestaurantReportController extends Controller
                 COALESCE(sale_items.qty, 0) as qty,
                 COALESCE(sale_items.total + sale_items.discount_amount, 0) as gross,
                 COALESCE(sale_items.discount_amount, 0) as discount,
-                COALESCE(sale_items.total, 0) as net"
+                COALESCE({$netSql}, 0) as net"
                 . ($hasVariantData ? ', sale_items.variant_data as variant_data' : '')
                 . ($hasVariantId ? ', product_variants.name as db_variant_name' : ''));
 
@@ -1288,6 +1303,7 @@ class RestaurantReportController extends Controller
 
     private function salesProductDetails($from, $to, $branch, ?Request $req = null): array
     {
+        $netSql = $this->netSaleItemSql();
         return $this->rows(
             $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
@@ -1302,7 +1318,7 @@ class RestaurantReportController extends Controller
                     sale_items.qty as qty,
                     sale_items.price as price,
                     sale_items.discount_amount as discount,
-                    sale_items.total as total")
+                    COALESCE({$netSql}, 0) as total")
                 ->orderByDesc('sales.id')
         );
     }
@@ -1324,12 +1340,13 @@ class RestaurantReportController extends Controller
 
     private function salesByDepartments($from, $to, $branch, ?Request $req = null): array
     {
+        $netSql = $this->netSaleItemSql();
         return $this->rows(
             $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('product_departments as pd', 'pd.id', '=', 'products.department_id')
                 ->selectRaw("COALESCE(pd.name, 'Unassigned') as department,
                     COALESCE(SUM(sale_items.qty),0) as qty,
-                    COALESCE(SUM(sale_items.total),0) as net")
+                    COALESCE(SUM({$netSql}),0) as net")
                 ->groupBy('pd.name')
                 ->orderByDesc('net')
         );
@@ -1337,12 +1354,13 @@ class RestaurantReportController extends Controller
 
     private function salesByCategories($from, $to, $branch, ?Request $req = null): array
     {
+        $netSql = $this->netSaleItemSql();
         return $this->rows(
             $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
                 ->selectRaw("COALESCE(categories.name, 'Uncategorized') as category,
                     COALESCE(SUM(sale_items.qty),0) as qty,
-                    COALESCE(SUM(sale_items.total),0) as net")
+                    COALESCE(SUM({$netSql}),0) as net")
                 ->groupBy('categories.name')
                 ->orderByDesc('net')
         );
@@ -1350,12 +1368,13 @@ class RestaurantReportController extends Controller
 
     private function salesBySuppliers($from, $to, $branch, ?Request $req = null): array
     {
+        $netSql = $this->netSaleItemSql();
         return $this->rows(
             $this->saleItemsBase($from, $to, $branch, $req)
-                ->leftJoin('vendors', 'vendors.id', '=', 'sale_items.vendor_id')
+                ->leftJoin('vendors', 'vendors.id', '=', DB::raw('COALESCE(NULLIF(sale_items.vendor_id, 0), products.supplier_id)'))
                 ->selectRaw("COALESCE(vendors.name, 'Unassigned') as supplier,
                     COALESCE(SUM(sale_items.qty),0) as qty,
-                    COALESCE(SUM(sale_items.total),0) as net")
+                    COALESCE(SUM({$netSql}),0) as net")
                 ->groupBy('vendors.name')
                 ->orderByDesc('net')
         );
@@ -1377,6 +1396,7 @@ class RestaurantReportController extends Controller
 
     private function salesDetails($from, $to, $branch, ?Request $req = null): array
     {
+        $netSql = $this->netSaleItemSql();
         return $this->rows(
             $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
@@ -1392,13 +1412,14 @@ class RestaurantReportController extends Controller
                     COALESCE(NULLIF(sales.order_type,''), 'takeaway') as order_type,
                     COALESCE(users.name, 'Unassigned') as cashier,
                     sale_items.qty as qty,
-                    sale_items.total as total")
+                    COALESCE({$netSql}, 0) as total")
                 ->orderByDesc('sales.id')
         );
     }
 
     private function mostSelling($from, $to, $branch, ?Request $req = null): array
     {
+        $netSql = $this->netSaleItemSql();
         return $this->rows(
             $this->saleItemsBase($from, $to, $branch, $req)
                 ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_items.variant_id')
@@ -1408,7 +1429,7 @@ class RestaurantReportController extends Controller
                         ELSE COALESCE(NULLIF(sale_items.product_name, ''), products.item_name, 'Manual Item')
                     END as product,
                     COALESCE(SUM(sale_items.qty),0) as qty,
-                    COALESCE(SUM(sale_items.total),0) as net")
+                    COALESCE(SUM({$netSql}),0) as net")
                 ->groupBy('products.id', 'products.item_code', 'products.item_name', 'product_variants.name', 'sale_items.product_name')
                 ->orderByDesc('qty')
         );
@@ -1429,7 +1450,7 @@ class RestaurantReportController extends Controller
                     COALESCE(SUM(CASE WHEN sales.delivery_status = 'delivered' OR sales.order_status = 'completed' THEN 1 ELSE 0 END),0) as delivered,
                     COALESCE(SUM(sales.total_net),0) as amount,
                     COALESCE(SUM(GREATEST(0, COALESCE(sales.cash, 0) - COALESCE(sales.`change`, 0))),0) as cash_collected")
-                ->groupBy('sales.rider_id', 'sales.rider_name', 'riders.name')
+                ->groupBy('sales.rider_id', DB::raw("COALESCE(riders.name, NULLIF(sales.rider_name,''), 'Unassigned')"))
                 ->orderByDesc('amount')
         );
     }
@@ -1442,10 +1463,13 @@ class RestaurantReportController extends Controller
             ->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id')
             ->leftJoin('customers', 'customers.id', '=', 'sale_returns.customer_id');
 
+        if ($req && ($status = $this->filterValue($req, 'status')) !== null) {
+            $query->whereRaw('LOWER(COALESCE(sale_returns.status, \'posted\')) = ?', [strtolower($status)]);
+        } else {
+            $query->whereNotIn(DB::raw("LOWER(COALESCE(sale_returns.status, 'posted'))"), ['rejected', 'cancelled']);
+        }
+
         if ($req) {
-            if (($status = $this->filterValue($req, 'status')) !== null) {
-                $query->whereRaw('LOWER(COALESCE(sale_returns.status, \'posted\')) = ?', [strtolower($status)]);
-            }
             if (($customerId = $this->filterValue($req, 'customer_id')) !== null) {
                 $query->where('sale_returns.customer_id', (int) $customerId);
             }
@@ -1573,16 +1597,44 @@ class RestaurantReportController extends Controller
         }
 
         $deltas = [];
+        $unmatchedByProduct = [];
         foreach ($mq->groupBy('product_id', 'variant_id')->selectRaw("product_id, variant_id, COALESCE(SUM($signed),0) as delta")->get() as $d) {
-            $key = ((int) $d->product_id) . ':' . ($d->variant_id ? (int) $d->variant_id : '');
+            $pid = (int) $d->product_id;
+            $vid = $d->variant_id ? (int) $d->variant_id : 0;
+            $key = $pid . ':' . ($vid ?: '');
             $deltas[$key] = (float) $d->delta;
+            if ($vid === 0) {
+                $unmatchedByProduct[$pid] = ($unmatchedByProduct[$pid] ?? 0.0) + (float) $d->delta;
+            }
+        }
+
+        // Also attribute any inactive-variant movements to the product's first active variant row
+        $activeKeySet = [];
+        foreach ($stockRows as $sr) {
+            $k = ((int) $sr->product_id) . ':' . ($sr->variant_id ? (int) $sr->variant_id : '');
+            $activeKeySet[$k] = true;
+        }
+        foreach ($deltas as $k => $val) {
+            if (!isset($activeKeySet[$k])) {
+                [$pidStr, $vidStr] = explode(':', $k);
+                if ($vidStr !== '') {
+                    $pid = (int) $pidStr;
+                    $unmatchedByProduct[$pid] = ($unmatchedByProduct[$pid] ?? 0.0) + $val;
+                }
+            }
         }
 
         $rows = [];
+        $consumedUnmatched = [];
         foreach ($stockRows as $sr) {
-            $key = ((int) $sr->product_id) . ':' . ($sr->variant_id ? (int) $sr->variant_id : '');
+            $pid = (int) $sr->product_id;
+            $key = $pid . ':' . ($sr->variant_id ? (int) $sr->variant_id : '');
             $current = (float) $sr->quantity;
             $delta = (float) ($deltas[$key] ?? 0);
+            if ($sr->variant_id && !isset($consumedUnmatched[$pid]) && isset($unmatchedByProduct[$pid])) {
+                $delta += $unmatchedByProduct[$pid];
+                $consumedUnmatched[$pid] = true;
+            }
             $rows[] = [
                 'code'       => $sr->code,
                 'product'    => $sr->product,
@@ -1604,8 +1656,15 @@ class RestaurantReportController extends Controller
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
             ->where('stock_movements.branch_id', $branch)
             ->where('stock_movements.location_type', 'shop')
-            ->where('stock_movements.type', 'out')
-            ->where('stock_movements.ref_type', 'SALE_RECIPE')
+            ->where(function ($q) {
+                $q->where(function ($q1) {
+                    $q1->where('stock_movements.type', 'out')
+                        ->where('stock_movements.ref_type', 'SALE_RECIPE');
+                })->orWhere(function ($q2) {
+                    $q2->where('stock_movements.type', 'in')
+                        ->whereIn('stock_movements.ref_type', ['SALE_CANCEL', 'SALE_RETURN']);
+                });
+            })
             ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
 
         if ($req) {
@@ -1613,12 +1672,14 @@ class RestaurantReportController extends Controller
             $this->applyTextFilter($query, $req, ['products.item_name', 'products.item_code']);
         }
 
+        $signedRecipeQty = "CASE WHEN stock_movements.type = 'out' THEN ABS(stock_movements.qty) ELSE -ABS(stock_movements.qty) END";
         return $this->rows(
             $query->selectRaw("COALESCE(products.item_code,'-') as code, products.item_name as product,
                     COALESCE(pd.name,'-') as department, COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
-                    COALESCE(SUM(ABS(stock_movements.qty)),0) as qty,
-                    COALESCE(SUM(ABS(stock_movements.qty) * COALESCE(products.purchase_price_per_piece,0)),0) as value")
+                    COALESCE(SUM({$signedRecipeQty}),0) as qty,
+                    COALESCE(SUM(({$signedRecipeQty}) * COALESCE(products.purchase_price_per_piece,0)),0) as value")
                 ->groupBy('products.id', 'products.item_code', 'products.item_name', 'products.unit_label', 'pd.name', 'units.name')
+                ->havingRaw('qty > 0')
                 ->orderByDesc('value')
         );
     }
@@ -1733,6 +1794,7 @@ class RestaurantReportController extends Controller
     {
         return $this->rows(
             $this->shopStockBase($branch, $req)
+                ->where('shop_stocks.quantity', '>', 0)
                 ->whereNotNull('shop_stocks.expiry_date')
                 ->whereDate('shop_stocks.expiry_date', '<', now()->toDateString())
                 ->selectRaw("COALESCE(products.item_code,'-') as code,
@@ -1753,6 +1815,7 @@ class RestaurantReportController extends Controller
 
         return $this->rows(
             $this->shopStockBase($branch, $req)
+                ->where('shop_stocks.quantity', '>', 0)
                 ->whereNotNull('shop_stocks.expiry_date')
                 ->whereDate('shop_stocks.expiry_date', '>=', $today)
                 ->whereDate('shop_stocks.expiry_date', '<=', $limit)
@@ -1784,8 +1847,15 @@ class RestaurantReportController extends Controller
             ->leftJoin('branches', 'branches.id', '=', 'stock_movements.branch_id')
             ->where('stock_movements.branch_id', $branch)
             ->where('stock_movements.location_type', 'shop')
-            ->where('stock_movements.type', 'in')
-            ->whereIn('stock_movements.ref_type', ['SHOP_STOCK_IN', 'SHOP_OPENING'])
+            ->where(function ($q) {
+                $q->where(function ($q1) {
+                    $q1->where('stock_movements.type', 'in')
+                        ->whereIn('stock_movements.ref_type', ['SHOP_STOCK_IN', 'SHOP_OPENING']);
+                })->orWhere(function ($q2) {
+                    $q2->where('stock_movements.type', 'out')
+                        ->whereIn('stock_movements.ref_type', ['SHOP_PURCHASE_ROLLBACK', 'SHOP_PURCHASE_RETURN']);
+                });
+            })
             ->whereBetween('stock_movements.created_at', [$from.' 00:00:00', $to.' 23:59:59']);
 
         if ($req) {
@@ -1807,14 +1877,20 @@ class RestaurantReportController extends Controller
         return 'COALESCE(NULLIF(product_variants.purchase_price, 0), products.purchase_price_per_piece, 0)';
     }
 
+    private function signedPurchaseQtyExpr(): string
+    {
+        return "(CASE WHEN stock_movements.type = 'out' THEN -ABS(stock_movements.qty) ELSE ABS(stock_movements.qty) END)";
+    }
+
     private function purchasesBySupplier($from, $to, int $branch, ?Request $req = null): array
     {
+        $qtyExpr = $this->signedPurchaseQtyExpr();
         return $this->rows(
             $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(vendors.name, 'Unassigned') as supplier,
                     COUNT(*) as entries,
-                    COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
+                    COALESCE(SUM({$qtyExpr}),0) as qty,
+                    COALESCE(SUM(({$qtyExpr}) * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('vendors.name')
                 ->orderByDesc('value')
         );
@@ -1822,14 +1898,15 @@ class RestaurantReportController extends Controller
 
     private function purchasesSupplierDetail($from, $to, int $branch, ?Request $req = null): array
     {
+        $qtyExpr = $this->signedPurchaseQtyExpr();
         return $this->rows(
             $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("DATE(stock_movements.created_at) as date,
                     COALESCE(vendors.name, 'Unassigned') as supplier,
                     CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     COALESCE(NULLIF(products.unit_label,''), units.name, '-') as unit,
-                    stock_movements.qty as qty,
-                    (stock_movements.qty * ".$this->movementCostExpr().") as value,
+                    {$qtyExpr} as qty,
+                    (({$qtyExpr}) * ".$this->movementCostExpr().") as value,
                     COALESCE(stock_movements.note,'-') as note")
                 ->orderByDesc('stock_movements.id')
         );
@@ -1837,11 +1914,12 @@ class RestaurantReportController extends Controller
 
     private function purchasesByDepartment($from, $to, int $branch, ?Request $req = null): array
     {
+        $qtyExpr = $this->signedPurchaseQtyExpr();
         return $this->rows(
             $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(pd.name, 'Unassigned') as department,
-                    COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
+                    COALESCE(SUM({$qtyExpr}),0) as qty,
+                    COALESCE(SUM(({$qtyExpr}) * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('pd.name')
                 ->orderByDesc('value')
         );
@@ -1849,11 +1927,12 @@ class RestaurantReportController extends Controller
 
     private function purchasesByCategory($from, $to, int $branch, ?Request $req = null): array
     {
+        $qtyExpr = $this->signedPurchaseQtyExpr();
         return $this->rows(
             $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(categories.name, 'Uncategorized') as category,
-                    COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
+                    COALESCE(SUM({$qtyExpr}),0) as qty,
+                    COALESCE(SUM(({$qtyExpr}) * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('categories.name')
                 ->orderByDesc('value')
         );
@@ -1861,11 +1940,12 @@ class RestaurantReportController extends Controller
 
     private function purchasesByLocation($from, $to, int $branch, ?Request $req = null): array
     {
+        $qtyExpr = $this->signedPurchaseQtyExpr();
         return $this->rows(
             $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(branches.name, 'Shop') as location,
-                    COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
+                    COALESCE(SUM({$qtyExpr}),0) as qty,
+                    COALESCE(SUM(({$qtyExpr}) * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('branches.name')
                 ->orderByDesc('value')
         );
@@ -1873,11 +1953,12 @@ class RestaurantReportController extends Controller
 
     private function purchasesBySubcategory($from, $to, int $branch, ?Request $req = null): array
     {
+        $qtyExpr = $this->signedPurchaseQtyExpr();
         return $this->rows(
             $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("COALESCE(subcategories.name, 'Unassigned') as subcategory,
-                    COALESCE(SUM(stock_movements.qty),0) as qty,
-                    COALESCE(SUM(stock_movements.qty * ".$this->movementCostExpr()."),0) as value")
+                    COALESCE(SUM({$qtyExpr}),0) as qty,
+                    COALESCE(SUM(({$qtyExpr}) * ".$this->movementCostExpr()."),0) as value")
                 ->groupBy('subcategories.name')
                 ->orderByDesc('value')
         );
@@ -1885,14 +1966,15 @@ class RestaurantReportController extends Controller
 
     private function productPurchaseDetail($from, $to, int $branch, ?Request $req = null): array
     {
+        $qtyExpr = $this->signedPurchaseQtyExpr();
         return $this->rows(
             $this->stockInBase($from, $to, $branch, $req)
                 ->selectRaw("DATE(stock_movements.created_at) as date,
                     COALESCE(products.item_code,'-') as code,
                     CASE WHEN product_variants.name IS NOT NULL THEN CONCAT(products.item_name, ' — ', product_variants.name) ELSE products.item_name END as product,
                     COALESCE(pd.name,'-') as department,
-                    stock_movements.qty as qty,
-                    (stock_movements.qty * ".$this->movementCostExpr().") as value,
+                    {$qtyExpr} as qty,
+                    (({$qtyExpr}) * ".$this->movementCostExpr().") as value,
                     COALESCE(stock_movements.note,'-') as note")
                 ->orderByDesc('stock_movements.id')
         );
@@ -1978,10 +2060,19 @@ class RestaurantReportController extends Controller
 
         $cogs = max(0.0, $cogsOut - $cogsRestored);
 
-        $expenses = (float) DB::table('expense_vouchers')
+        $expensesV1 = (float) DB::table('expense_vouchers')
             ->where('branch_id', $branch)
             ->whereBetween('entry_date', [$from, $to])
             ->sum('total_amount');
+
+        $expensesV2 = (float) DB::table('voucher_masters')
+            ->where('branch_id', $branch)
+            ->where('voucher_type', 'expense')
+            ->where('status', 'posted')
+            ->whereBetween('date', [$from, $to])
+            ->sum('total_amount');
+
+        $expenses = $expensesV1 + $expensesV2;
 
         $payouts = (float) DB::table('pay_outs')
             ->where('branch_id', $branch)
@@ -2099,16 +2190,17 @@ class RestaurantReportController extends Controller
     {
         return $this->rows(
             $this->salesBase($from, $to, $branch, $req)
+                ->leftJoin('waiters', 'waiters.id', '=', 'sales.waiter_id')
                 ->where(function ($q) {
                     $q->whereNotNull('sales.waiter_id')->orWhereNotNull('sales.waiter_name');
                 })
-                ->selectRaw("COALESCE(sales.waiter_name, 'Unassigned') as waiter,
+                ->selectRaw("COALESCE(waiters.name, NULLIF(sales.waiter_name, ''), 'Unassigned') as waiter,
                     COUNT(*) as orders,
                     COALESCE(SUM(sales.total_items),0) as qty,
                     COALESCE(SUM(sales.total_bill_amount),0) as gross,
                     COALESCE(SUM(sales.total_net),0) as net,
                     COALESCE(SUM(sales.waiter_commission),0) as commission")
-                ->groupBy('sales.waiter_name')
+                ->groupBy('sales.waiter_id', DB::raw("COALESCE(waiters.name, NULLIF(sales.waiter_name, ''), 'Unassigned')"))
                 ->orderByDesc('net')
         );
     }
@@ -2313,6 +2405,9 @@ class RestaurantReportController extends Controller
         $catMap = Schema::hasTable('expense_categories')
             ? DB::table('expense_categories')->pluck('name', 'id')->all()
             : [];
+        $headMap = Schema::hasTable('account_heads')
+            ? DB::table('account_heads')->pluck('name', 'id')->all()
+            : [];
 
         $rows = [];
         $source = $req ? $this->filterValue($req, 'source') : null;
@@ -2327,7 +2422,10 @@ class RestaurantReportController extends Controller
                 ->get();
 
             foreach ($vouchers as $v) {
-                $catName = ucfirst((string) ($v->type ?: 'Expense'));
+                $headLabel = is_numeric($v->type) && isset($headMap[(int) $v->type])
+                    ? $headMap[(int) $v->type]
+                    : ($v->type ?: 'Expense');
+                $catName = ucfirst((string) $headLabel);
                 $accIds = json_decode((string) ($v->row_account_id ?? ''), true);
                 if (is_array($accIds) && ! empty($accIds)) {
                     $firstId = $accIds[0] ?? null;
@@ -2341,10 +2439,43 @@ class RestaurantReportController extends Controller
                     'source'   => 'Expense Voucher',
                     'ref_no'   => $v->evid ?? ('EV-' . $v->id),
                     'category' => $catName,
-                    'party'    => $v->type ?: 'Expense',
+                    'party'    => $headLabel,
                     'method'   => 'Voucher',
                     'amount'   => (float) ($v->total_amount ?? 0),
                     'note'     => $v->remarks ?: '-',
+                ];
+
+                if ($methodFilter !== null && strtolower($methodFilter) !== 'voucher') {
+                    continue;
+                }
+                if ($term !== null) {
+                    $haystack = strtolower($row['ref_no'] . ' ' . $row['category'] . ' ' . $row['party'] . ' ' . $row['note']);
+                    if (strpos($haystack, strtolower($term)) === false) {
+                        continue;
+                    }
+                }
+
+                $rows[] = $row;
+            }
+
+            $vMasters = DB::table('voucher_masters')
+                ->where('branch_id', $branch)
+                ->where('voucher_type', 'expense')
+                ->where('status', 'posted')
+                ->whereBetween('date', [$from, $to])
+                ->orderByDesc('id')
+                ->get();
+
+            foreach ($vMasters as $vm) {
+                $row = [
+                    'date'     => $vm->date,
+                    'source'   => 'Expense Voucher',
+                    'ref_no'   => $vm->voucher_no ?? ('VM-' . $vm->id),
+                    'category' => 'Expense',
+                    'party'    => 'Expense',
+                    'method'   => 'Voucher',
+                    'amount'   => (float) ($vm->total_amount ?? 0),
+                    'note'     => $vm->remarks ?: '-',
                 ];
 
                 if ($methodFilter !== null && strtolower($methodFilter) !== 'voucher') {

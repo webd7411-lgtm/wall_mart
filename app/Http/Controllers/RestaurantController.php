@@ -166,24 +166,8 @@ class RestaurantController extends Controller
             ->orderBy('updated_at', 'desc')
             ->get();
 
-        // 4. Accounts (Cash/Bank)
-        $cashAndBankHeads = AccountHead::where(function ($q) {
-            $q->whereIn('name', ['Cash', 'Bank', 'cash', 'bank'])
-              ->orWhere('name', 'like', '%cash%')
-              ->orWhere('name', 'like', '%bank%');
-        })->pluck('id');
-
-        $accounts = Account::where(function ($q) use ($cashAndBankHeads) {
-            if ($cashAndBankHeads->isNotEmpty()) {
-                $q->whereIn('head_id', $cashAndBankHeads);
-            }
-            $q->orWhere('title', 'like', '%cash%')
-              ->orWhere('title', 'like', '%bank%');
-        })->where('status', 1)->orderBy('title')->get();
-
-        if ($accounts->isEmpty()) {
-            $accounts = Account::where('status', 1)->orderBy('title')->get();
-        }
+        // 4. Accounts (Cash/Bank) - auto-creates default Cash in Hand if none exists
+        $accounts = app(\App\Services\BalanceService::class)->getCashAndBankAccounts();
 
         // 5. Customers
         $customersQuery = Customer::query();
@@ -523,24 +507,8 @@ class RestaurantController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Accounts for complete payment
-        $cashAndBankHeads = AccountHead::where(function ($q) {
-            $q->whereIn('name', ['Cash', 'Bank', 'cash', 'bank'])
-              ->orWhere('name', 'like', '%cash%')
-              ->orWhere('name', 'like', '%bank%');
-        })->pluck('id');
-
-        $accounts = Account::where(function ($q) use ($cashAndBankHeads) {
-            if ($cashAndBankHeads->isNotEmpty()) {
-                $q->whereIn('head_id', $cashAndBankHeads);
-            }
-            $q->orWhere('title', 'like', '%cash%')
-              ->orWhere('title', 'like', '%bank%');
-        })->where('status', 1)->orderBy('title')->get();
-
-        if ($accounts->isEmpty()) {
-            $accounts = Account::where('status', 1)->orderBy('title')->get();
-        }
+        // Accounts for complete payment - auto-creates default Cash in Hand if none exists
+        $accounts = app(\App\Services\BalanceService::class)->getCashAndBankAccounts();
 
         // Active bills/tables that can receive a transferred item
         $transferTargets = Sale::whereIn('order_status', ['running', 'served', 'on_delivery'])

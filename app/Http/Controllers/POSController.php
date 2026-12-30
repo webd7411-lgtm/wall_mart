@@ -264,12 +264,11 @@ class POSController extends Controller
         // 2. Fetch all customers
         $customers = Customer::orderBy('customer_name')->get();
 
-        // 3. Fetch all Cash/Bank Accounts
-        $cashAndBankHeads = AccountHead::whereIn('name', ['Cash', 'Bank'])->pluck('id');
-        $accounts = Account::whereIn('head_id', $cashAndBankHeads)->where('status', 1)->orderBy('title')->get();
+        // 3. Fetch all Cash/Bank Accounts (auto-creates default Cash in Hand if none exists)
+        $balanceService = app(\App\Services\BalanceService::class);
+        $accounts = $balanceService->getCashAndBankAccounts();
 
         // 4. Fetch all Vendors with balances (Instant Batch Query)
-        $balanceService = app(\App\Services\BalanceService::class);
         $apId = $balanceService->getAccountsPayableId();
         $vendorBalances = \App\Models\JournalEntry::where('party_type', \App\Models\Vendor::class)
             ->where('account_id', $apId)
@@ -528,53 +527,33 @@ class POSController extends Controller
             return response()->json(['error' => 'Invoice not found or is not posted.'], 404);
         }
 
-        // Calculate already returned quantities
-        $pastReturns = \App\Models\SaleReturn::where('sale_id', $sale->id)->with('items')->get();
-        $returnedQtyMap = []; // Key: product_id + '_' + size + '_' + color
+        // Calculate already returned quantities (valid returns only, shared identity keys).
+        $pastReturns = \App\Models\SaleReturn::where('sale_id', $sale->id)
+            ->whereRaw("LOWER(COALESCE(status, 'posted')) NOT IN ('rejected', 'cancelled')")
+            ->with('items')
+            ->get();
+        $returnedQtyMap = []; // Key: shared SaleReturnIdentity key
         foreach ($pastReturns as $sr) {
             foreach ($sr->items as $srItem) {
-                $variant = [];
-                if (!empty($srItem->color)) {
-                    $b64Decoded = base64_decode($srItem->color, true);
-                    $variant = $b64Decoded ? json_decode($b64Decoded, true) : json_decode($srItem->color, true);
-                }
-                $size = strtolower(trim($variant['size'] ?? ($variant['size_val'] ?? '-')));
-                $color = strtolower(trim($variant['color'] ?? ($variant['color_val'] ?? '-')));
-                $size = strtolower(trim($variant['size'] ?? ($variant['size_val'] ?? '-')));
-                $color = strtolower(trim($variant['color'] ?? ($variant['color_val'] ?? '-')));
-                
-                // For past returns of manual items, product_id is null, so group by product_name
-                if ($srItem->is_manual) {
-                    $key = 'MANUAL_' . strtolower(trim($srItem->product_name));
-                } else {
-                    $key = $srItem->product_id . '_' . $size . '_' . $color;
-                }
-
-                if (!isset($returnedQtyMap[$key])) {
-                    $returnedQtyMap[$key] = 0;
-                }
-                $returnedQtyMap[$key] += $srItem->qty; // total pieces returned
+                $key = \App\Support\SaleReturnIdentity::returnItemKey($srItem);
+                $returnedQtyMap[$key] = ($returnedQtyMap[$key] ?? 0) + (float) $srItem->qty;
             }
         }
 
         $items = [];
         foreach ($sale->items as $item) {
-            $variant = [];
-            if (!empty($item->color)) {
-                $b64Decoded = base64_decode($item->color, true);
-                $variant = $b64Decoded ? json_decode($b64Decoded, true) : json_decode($item->color, true);
-            }
+            $variant = \App\Support\SaleReturnIdentity::decodeVariant($item->color);
             $size = strtolower(trim($variant['size'] ?? ($variant['size_val'] ?? '-')));
             $color = strtolower(trim($variant['color'] ?? ($variant['color_val'] ?? '-')));
-            
-            if ($item->is_manual) {
-                $key = 'MANUAL_' . strtolower(trim($item->product_name));
-            } else {
-                $key = $item->product_id . '_' . $size . '_' . $color;
-            }
+            $key = \App\Support\SaleReturnIdentity::saleItemKey($item);
 
-            $alreadyReturned = $returnedQtyMap[$key] ?? 0;
-            $maxReturnable = max(0, (float)$item->total_pieces - $alreadyReturned);
+            $alreadyReturned = (float) ($returnedQtyMap[$key] ?? 0);
+            $soldQty = (float) ($item->total_pieces > 0 ? $item->total_pieces : $item->qty);
+            $maxReturnable = max(0, $soldQty - $alreadyReturned);
+            if ($alreadyReturned > 0 && isset($returnedQtyMap[$key])) {
+                // Consume returned quantity so duplicate sale lines each get correct remaining.
+                $returnedQtyMap[$key] = max(0, $alreadyReturned - $soldQty);
+            }
 
             if ($maxReturnable <= 0) {
                 continue;
@@ -594,6 +573,7 @@ class POSController extends Controller
             $items[] = [
                 'id' => $item->id,
                 'product_id' => $item->product_id,
+                'deal_id' => $item->deal_id ?? null,
                 'is_manual' => $item->is_manual ? 1 : 0,
                 'product_name' => $item->product_name,
                 'sku' => $item->product->item_code ?? '',

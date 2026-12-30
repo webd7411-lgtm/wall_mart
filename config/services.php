@@ -31,4 +31,9 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'cloud_sync' => [
+        'url' => env('CLOUD_SYNC_URL'),
+        'token' => env('SYNC_TOKEN'),
+    ],
+
 ];

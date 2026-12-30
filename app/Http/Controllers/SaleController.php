@@ -2165,14 +2165,107 @@ class SaleController extends Controller
             $returnProductIds = $request->input('return_product_id');
             $totalReturnAmountForNet = 0;
             if (is_array($returnProductIds) && count($returnProductIds) > 0) {
-                $originalSaleIds = array_filter(array_unique($request->input('original_sale_id') ?? []));
-                
-                foreach ($originalSaleIds as $origSaleId) {
-                    $origSale = Sale::with('items')->find($origSaleId);
-                    if (!$origSale) continue;
+                $restaurantStock = app(\App\Services\RestaurantStockService::class);
+                $exchangeRowsBySale = [];
 
-                    $restaurantStock = app(\App\Services\RestaurantStockService::class);
+                foreach ($returnProductIds as $idx => $rPid) {
+                    $rQty = (float) ($request->return_qty[$idx] ?? 0);
+                    if ($rQty <= 0) {
+                        continue;
+                    }
+                    $origSaleId = (int) ($request->original_sale_id[$idx] ?? 0);
+                    if ($origSaleId <= 0) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'return_qty' => 'Original sale is required for exchange return items.',
+                        ]);
+                    }
+                    $exchangeRowsBySale[$origSaleId][] = [
+                        'idx' => $idx,
+                        'qty' => $rQty,
+                        'product_id' => (int) ($rPid ?: 0),
+                        'price' => (float) ($request->return_price[$idx] ?? 0),
+                        'color' => $request->return_color[$idx] ?? null,
+                        'is_manual' => isset($request->return_is_manual[$idx]) && (string) $request->return_is_manual[$idx] === '1',
+                        'sale_item_id' => (int) ($request->return_sale_item_id[$idx] ?? 0),
+                    ];
+                }
+
+                foreach ($exchangeRowsBySale as $origSaleId => $rows) {
+                    $origSale = Sale::with('items')->lockForUpdate()->find($origSaleId);
+                    if (!$origSale || strtolower((string) $origSale->sale_status) === 'cancelled') {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'return_qty' => 'Original sale is not available for exchange return.',
+                        ]);
+                    }
+
                     $isRestaurantOriginal = $restaurantStock->isRestaurantSale($origSale);
+
+                    $soldByKey = [];
+                    foreach ($origSale->items as $si) {
+                        $k = \App\Support\SaleReturnIdentity::saleItemKey($si);
+                        $soldByKey[$k] = ($soldByKey[$k] ?? 0) + (float) ($si->total_pieces > 0 ? $si->total_pieces : $si->qty);
+                    }
+
+                    $returnedByKey = [];
+                    $pastReturns = \App\Models\SaleReturn::where('sale_id', $origSaleId)
+                        ->whereRaw("LOWER(COALESCE(status, 'posted')) NOT IN ('rejected', 'cancelled')")
+                        ->with('items')
+                        ->get();
+                    foreach ($pastReturns as $sr) {
+                        foreach ($sr->items as $sri) {
+                            $k = \App\Support\SaleReturnIdentity::returnItemKey($sri);
+                            $returnedByKey[$k] = ($returnedByKey[$k] ?? 0) + (float) $sri->qty;
+                        }
+                    }
+
+                    $requestedByKey = [];
+                    $resolvedRows = [];
+                    foreach ($rows as $row) {
+                        $origSaleItem = null;
+                        if ($row['sale_item_id'] > 0) {
+                            $origSaleItem = $origSale->items->firstWhere('id', $row['sale_item_id']);
+                        }
+                        if (!$origSaleItem) {
+                            $fallbackKey = \App\Support\SaleReturnIdentity::requestKey(
+                                0,
+                                $row['is_manual'],
+                                null,
+                                $row['product_id'],
+                                $row['color']
+                            );
+                            $origSaleItem = $origSale->items->first(function ($si) use ($fallbackKey) {
+                                return \App\Support\SaleReturnIdentity::saleItemKey($si) === $fallbackKey;
+                            });
+                        }
+                        if (!$origSaleItem) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'return_qty' => 'A return item does not belong to the selected original invoice.',
+                            ]);
+                        }
+                        $isManualItem = !empty($origSaleItem->is_manual);
+                        if ($row['is_manual'] !== $isManualItem) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'return_qty' => 'Return item type does not match the original sale item.',
+                            ]);
+                        }
+                        if (!$isManualItem && $row['product_id'] > 0 && (int) $origSaleItem->product_id !== $row['product_id']) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'return_qty' => 'Return product does not match the original sale item.',
+                            ]);
+                        }
+
+                        $key = \App\Support\SaleReturnIdentity::saleItemKey($origSaleItem);
+                        $requestedByKey[$key] = ($requestedByKey[$key] ?? 0) + $row['qty'];
+                        $remaining = ($soldByKey[$key] ?? 0) - ($returnedByKey[$key] ?? 0);
+                        if ($requestedByKey[$key] > ($remaining + 0.0001)) {
+                            $productName = $origSaleItem->product_name ?? ('Item #' . $origSaleItem->id);
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'return_qty' => "Cannot return {$requestedByKey[$key]} pieces of '{$productName}'. Maximum returnable: " . max(0, $remaining) . ' pieces.',
+                            ]);
+                        }
+
+                        $resolvedRows[] = $row + ['sale_item' => $origSaleItem];
+                    }
 
                     $lastReturnId = \App\Models\SaleReturn::max('id') ?? 0;
                     do {
@@ -2180,11 +2273,12 @@ class SaleController extends Controller
                         $nextInvoice = 'SR-' . str_pad($lastReturnId, 4, '0', STR_PAD_LEFT);
                     } while (\App\Models\SaleReturn::where('return_invoice', $nextInvoice)->exists());
 
+                    $firstItemWarehouse = $resolvedRows[0]['sale_item']->warehouse_id ?? 1;
                     $returnHeader = \App\Models\SaleReturn::create([
                         'sale_id' => $origSaleId,
                         'return_invoice' => $nextInvoice,
                         'customer_id' => $sale->customer_id ?: null,
-                        'warehouse_id' => 1,
+                        'warehouse_id' => $firstItemWarehouse ?: 1,
                         'branch_id' => $origSale->branch_id ?: \App\Helpers\BranchHelper::getActiveBranchId(),
                         'return_date' => now()->format('Y-m-d'),
                         'remarks' => 'POS Exchange Return (Sales Invoice #' . $sale->invoice_no . ')',
@@ -2192,118 +2286,113 @@ class SaleController extends Controller
                     ]);
 
                     $movements = [];
-                    $saleReturnTotalAmount = 0;
-
                     $manualVendorReturnsForLedger = [];
 
-                    foreach ($returnProductIds as $idx => $rPid) {
-                        if ($request->original_sale_id[$idx] == $origSaleId) {
-                            $rQty = (float)$request->return_qty[$idx];
-                            if ($rQty <= 0) continue;
+                    foreach ($resolvedRows as $row) {
+                        $rQty = (float) $row['qty'];
+                        $rPrice = (float) $row['price'];
+                        $origSaleItem = $row['sale_item'];
+                        $rIsManual = !empty($origSaleItem->is_manual);
+                        $rPid = (int) ($origSaleItem->product_id ?? 0);
+                        $rColor = $origSaleItem->color ?? $row['color'];
+                        $lineTotal = $rQty * $rPrice;
+                        $totalReturnAmountForNet += $lineTotal;
 
-                            $rPrice = (float)$request->return_price[$idx];
-                            $rColor = $request->return_color[$idx];
-                            
-                            $rIsManual = isset($request->return_is_manual[$idx]) && $request->return_is_manual[$idx] == '1';
-                            $rSaleItemId = $request->return_sale_item_id[$idx] ?? null;
+                        if ($rIsManual) {
+                            $ppb = 1;
+                        } else {
+                            $rProduct = \App\Models\Product::find($rPid);
+                            $ppb = $rProduct && $rProduct->pieces_per_box > 0 ? $rProduct->pieces_per_box : 1;
+                        }
 
-                            if ($rIsManual) {
-                                $origSaleItem = $origSale->items->where('id', $rSaleItemId)->first();
-                            } else {
-                                $origSaleItem = $origSale->items->where('product_id', $rPid)->first();
+                        $dealId = (int) ($origSaleItem->deal_id ?? 0);
+                        $origDealItems = $origSaleItem->deal_items;
+                        if (is_string($origDealItems)) {
+                            $origDealItems = json_decode($origDealItems, true);
+                        }
+                        $isDealItem = $dealId > 0 || (!empty($origDealItems) && is_array($origDealItems) && empty($origSaleItem->product_id));
+
+                        if ($isDealItem) {
+                            $components = [];
+                            $dealName = (string) ($origSaleItem->product_name ?? 'Deal');
+                            if ($dealId > 0) {
+                                $deal = \App\Models\ProductDeal::with(['items.product', 'items.variant'])->find($dealId);
+                                if ($deal) {
+                                    $dealName = $deal->name ?: $dealName;
+                                    foreach ($deal->items as $di) {
+                                        if (!$di->product_id) {
+                                            continue;
+                                        }
+                                        $compName = $di->product->item_name ?? 'Item';
+                                        if ($di->variant) {
+                                            $compName .= ' — ' . $di->variant->name;
+                                        }
+                                        $components[] = [
+                                            'product_id' => (int) $di->product_id,
+                                            'variant_id' => $di->variant_id ? (int) $di->variant_id : null,
+                                            'name' => $compName,
+                                            'qty' => max(1, (int) $di->quantity) * $rQty,
+                                        ];
+                                    }
+                                }
+                            } elseif (is_array($origDealItems)) {
+                                foreach ($origDealItems as $di) {
+                                    $baseQty = max(1, (int) ($di['qty'] ?? 1));
+                                    $components[] = [
+                                        'product_id' => (int) ($di['product_id'] ?? 0),
+                                        'variant_id' => !empty($di['variant_id']) ? (int) $di['variant_id'] : null,
+                                        'name' => (string) ($di['name'] ?? ''),
+                                        'qty' => $baseQty * $rQty,
+                                    ];
+                                }
                             }
-
-                            if (!$origSaleItem || $rQty > $origSaleItem->total_pieces) {
-                                $productName = $origSaleItem->product_name ?? "Product #" . ($rIsManual ? $rSaleItemId : $rPid);
-                                $maxReturnable = $origSaleItem ? $origSaleItem->total_pieces : 0;
-                                throw \Illuminate\Validation\ValidationException::withMessages([
-                                    'return_qty' => "Cannot return {$rQty} pieces of '{$productName}'. Maximum returnable: {$maxReturnable} pieces.",
-                                ]);
-                            }
-
-                            if ($rIsManual) {
-                                $ppb = 1;
-                            } else {
-                                $rProduct = \App\Models\Product::find($rPid);
-                                $ppb = $rProduct && $rProduct->pieces_per_box > 0 ? $rProduct->pieces_per_box : 1;
-                            }
-                            
-                            $lineTotal = $rQty * $rPrice;
-                            $saleReturnTotalAmount += $lineTotal;
-                            $totalReturnAmountForNet += $lineTotal;
 
                             \App\Models\SaleReturnItem::create([
                                 'sale_return_id' => $returnHeader->id,
-                                'product_id' => $rIsManual ? null : $rPid,
-                                'is_manual' => $rIsManual ? 1 : 0,
-                                'product_name' => $rIsManual ? $origSaleItem->product_name : null,
-                                'vendor_id' => $rIsManual ? $origSaleItem->vendor_id : null,
-                                'purchase_price' => $rIsManual ? $origSaleItem->purchase_price : null,
+                                'product_id' => null,
+                                'deal_id' => $dealId ?: null,
+                                'deal_items' => $components,
+                                'product_name' => $dealName,
                                 'color' => $rColor,
-                                'warehouse_id' => 1,
+                                'warehouse_id' => $returnHeader->warehouse_id,
                                 'qty' => $rQty,
-                                'boxes' => $rQty / $ppb,
-                                'loose_pieces' => $rQty % $ppb,
+                                'boxes' => $rQty,
+                                'loose_pieces' => 0,
                                 'price' => $rPrice,
                                 'item_discount' => 0,
                                 'unit' => 'pc',
                                 'line_total' => $lineTotal,
                             ]);
 
-                            if ($rIsManual) {
-                                $manualVendorReturnsForLedger[] = [
-                                    'vendor_id' => $origSaleItem->vendor_id,
-                                    'product_name' => $origSaleItem->product_name,
-                                    'qty' => $rQty,
-                            // Normalize qty for stock based on variant conv_factor
-                                    'purchase_price' => $origSaleItem->purchase_price,
-                                ];
-                            } else {
-                                // Normalize qty for stock based on variant conv_factor
-                                $stockQty = $rQty;
-                                if (!empty($rColor)) {
-                                    try {
-                                        $b64Decoded = base64_decode($rColor, true);
-                                        $variantData = $b64Decoded !== false ? json_decode($b64Decoded, true) : null;
-                                        if (!is_array($variantData)) {
-                                            $variantData = is_string($rColor) ? json_decode($rColor, true) : $rColor;
-                                        }
-                                        if (is_array($variantData) && isset($variantData['conv_factor'])) {
-                                            $factor = (float)$variantData['conv_factor'];
-                                            if ($factor > 0) {
-                                                $stockQty = $stockQty * $factor;
-                                            }
-                                        }
-                                    } catch (\Exception $e) {}
-                                }
-
-                                if (!$isRestaurantOriginal) {
-                                    // Restore warehouse stock (mart)
-                                    $stock = \App\Models\WarehouseStock::where('warehouse_id', 1)
-                                        ->where('product_id', $rPid)
+                            if (!$isRestaurantOriginal) {
+                                foreach ($components as $comp) {
+                                    $compQty = (float) $comp['qty'];
+                                    if ($compQty <= 0 || empty($comp['product_id'])) {
+                                        continue;
+                                    }
+                                    $compProd = \App\Models\Product::find($comp['product_id']);
+                                    $compPpb = $compProd && $compProd->pieces_per_box > 0 ? $compProd->pieces_per_box : 1;
+                                    $stock = \App\Models\WarehouseStock::where('warehouse_id', $returnHeader->warehouse_id)
+                                        ->where('product_id', $comp['product_id'])
                                         ->lockForUpdate()
                                         ->first();
-
                                     if ($stock) {
-                                        $newTotalPieces = $stock->total_pieces + $stockQty;
-                                        $stock->total_pieces = $newTotalPieces;
-                                        $stock->quantity = $newTotalPieces / $ppb;
+                                        $stock->total_pieces = (float) $stock->total_pieces + $compQty;
+                                        $stock->quantity = $stock->total_pieces / $compPpb;
                                         $stock->save();
                                     } else {
                                         \App\Models\WarehouseStock::create([
-                                            'warehouse_id' => 1,
-                                            'product_id' => $rPid,
-                                            'total_pieces' => $stockQty,
-                                            'quantity' => $stockQty / $ppb,
-                                            'price' => 0
+                                            'warehouse_id' => $returnHeader->warehouse_id,
+                                            'product_id' => $comp['product_id'],
+                                            'total_pieces' => $compQty,
+                                            'quantity' => $compQty / $compPpb,
+                                            'price' => 0,
                                         ]);
                                     }
-
-                                    // Movement
                                     $movements[] = [
-                                        'product_id' => $rPid,
+                                        'product_id' => $comp['product_id'],
                                         'type' => 'in',
-                                        'qty' => $stockQty,
+                                        'qty' => $compQty,
                                         'ref_type' => 'SALE_RETURN',
                                         'ref_id' => $returnHeader->id,
                                         'note' => "Exchange Return #{$nextInvoice} on Sale #{$sale->invoice_no}",
@@ -2312,18 +2401,71 @@ class SaleController extends Controller
                                     ];
                                 }
                             }
-                            
-                            // Note: We DO NOT decrement from the original Sale Item.
-                            // A Sale Return is a separate transaction and does not alter the historical Sale Invoice.
+                            continue;
+                        }
+
+                        \App\Models\SaleReturnItem::create([
+                            'sale_return_id' => $returnHeader->id,
+                            'product_id' => $rIsManual ? null : $rPid,
+                            'variant_id' => $rIsManual ? null : \App\Support\SaleReturnIdentity::variantIdFromColor($rColor),
+                            'is_manual' => $rIsManual ? 1 : 0,
+                            'product_name' => $rIsManual ? $origSaleItem->product_name : null,
+                            'vendor_id' => $rIsManual ? $origSaleItem->vendor_id : null,
+                            'purchase_price' => $rIsManual ? $origSaleItem->purchase_price : null,
+                            'color' => $rColor,
+                            'warehouse_id' => $returnHeader->warehouse_id,
+                            'qty' => $rQty,
+                            'boxes' => $rQty / $ppb,
+                            'loose_pieces' => $rQty % $ppb,
+                            'price' => $rPrice,
+                            'item_discount' => 0,
+                            'unit' => 'pc',
+                            'line_total' => $lineTotal,
+                        ]);
+
+                        if ($rIsManual) {
+                            $manualVendorReturnsForLedger[] = [
+                                'vendor_id' => $origSaleItem->vendor_id,
+                                'product_name' => $origSaleItem->product_name,
+                                'qty' => $rQty,
+                                'purchase_price' => $origSaleItem->purchase_price,
+                            ];
+                        } elseif (!$isRestaurantOriginal) {
+                            $stockQty = $rQty * \App\Support\SaleReturnIdentity::convFactorFromColor($rColor);
+                            $stock = \App\Models\WarehouseStock::where('warehouse_id', $returnHeader->warehouse_id)
+                                ->where('product_id', $rPid)
+                                ->lockForUpdate()
+                                ->first();
+                            if ($stock) {
+                                $stock->total_pieces = (float) $stock->total_pieces + $stockQty;
+                                $stock->quantity = $stock->total_pieces / $ppb;
+                                $stock->save();
+                            } else {
+                                \App\Models\WarehouseStock::create([
+                                    'warehouse_id' => $returnHeader->warehouse_id,
+                                    'product_id' => $rPid,
+                                    'total_pieces' => $stockQty,
+                                    'quantity' => $stockQty / $ppb,
+                                    'price' => 0,
+                                ]);
+                            }
+                            $movements[] = [
+                                'product_id' => $rPid,
+                                'type' => 'in',
+                                'qty' => $stockQty,
+                                'ref_type' => 'SALE_RETURN',
+                                'ref_id' => $returnHeader->id,
+                                'note' => "Exchange Return #{$nextInvoice} on Sale #{$sale->invoice_no}",
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ];
                         }
                     }
 
                     if (!empty($movements)) {
                         DB::table('stock_movements')->insert($movements);
                     }
-
                     if ($isRestaurantOriginal) {
-                        // Restore shop stock for all exchange-returned items at once
                         $restaurantStock->restoreForReturn($returnHeader);
                     }
 
@@ -2332,26 +2474,14 @@ class SaleController extends Controller
                     $sale->reference = "Exchange for " . $origSale->invoice_no;
                     $sale->save();
 
-                    // Update Original Sale Header Totals
-                    $allSaleItems = \App\Models\SaleItem::where('sale_id', $origSale->id)->get();
-                    $origSale->total_bill_amount = $allSaleItems->sum('total');
-                    $origDelivery = (float) ($origSale->delivery_charges ?? 0);
-                    $origSale->total_net = max(0, ($origSale->total_bill_amount + $origDelivery) - ($origSale->total_extradiscount ?? 0));
-                    $origSale->total_items = $allSaleItems->sum('total_pieces');
-                    $origSale->save();
-
-                    // Exchange Mode: We DO NOT record the full Sales Return journal entry here.
-                    // The difference will be settled later during Sale posting.
-
-
                     // --- MANUAL PRODUCT VENDOR RETURN LEDGER ---
-                    if (isset($manualVendorReturnsForLedger) && count($manualVendorReturnsForLedger) > 0) {
+                    if (count($manualVendorReturnsForLedger) > 0) {
                         try {
                             $journalService = app(\App\Services\JournalEntryService::class);
                             $balanceService = app(\App\Services\BalanceService::class);
                             $date = now()->format('Y-m-d');
                             $purchasesAccount = \App\Models\Account::where('title', 'like', '%Purchase%')->first();
-                            $purchasesAccountId = $purchasesAccount ? $purchasesAccount->id : $balanceService->getSalesRevenueId(); 
+                            $purchasesAccountId = $purchasesAccount ? $purchasesAccount->id : $balanceService->getSalesRevenueId();
 
                             foreach ($manualVendorReturnsForLedger as $mRetItem) {
                                 $vendor = \App\Models\Vendor::find($mRetItem['vendor_id']);
@@ -2359,9 +2489,8 @@ class SaleController extends Controller
 
                                 $cogsReturnAmount = $mRetItem['qty'] * $mRetItem['purchase_price'];
 
-                                // Debit Vendor, Credit Purchases/COGS
                                 $journalService->recordEntry(
-                                    clone $returnHeader, 
+                                    clone $returnHeader,
                                     $balanceService->getAccountsPayableId(),
                                     $cogsReturnAmount,
                                     0,
@@ -2369,10 +2498,9 @@ class SaleController extends Controller
                                     $date,
                                     $vendor
                                 );
-
                                 $journalService->recordEntry(
                                     clone $returnHeader,
-                                    $purchasesAccountId, 
+                                    $purchasesAccountId,
                                     0,
                                     $cogsReturnAmount,
                                     "Manual Purchase Return for POS Sale Exchange #{$sale->invoice_no} ({$mRetItem['product_name']})",

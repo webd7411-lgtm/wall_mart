@@ -54,17 +54,11 @@ class SaleReturnController extends Controller
         $returnedQtyMap = [];
         foreach ($pastReturns as $sr) {
             foreach ($sr->items as $srItem) {
-                if ($srItem->deal_id) {
-                    $key = 'DEAL_' . $srItem->deal_id;
-                } elseif ($srItem->is_manual) {
-                    $key = 'MANUAL_' . strtolower(trim($srItem->product_name));
-                } else {
-                    $key = $srItem->product_id . '_' . ($srItem->color ?? '');
-                }
+                $key = \App\Support\SaleReturnIdentity::returnItemKey($srItem);
                 if (!isset($returnedQtyMap[$key])) {
                     $returnedQtyMap[$key] = 0;
                 }
-                $returnedQtyMap[$key] += $srItem->qty;
+                $returnedQtyMap[$key] += (float) $srItem->qty;
             }
         }
 
@@ -72,15 +66,7 @@ class SaleReturnController extends Controller
         $sale->items->each(function ($item) use ($returnedQtyMap) {
             $product = $item->product;
             $isDeal = !empty($item->deal_id) || (!empty($item->deal_items) && empty($item->product_id));
-
-            if ($isDeal) {
-                $dealId = (int) ($item->deal_id ?? 0);
-                $key = 'DEAL_' . $dealId;
-            } elseif ($item->is_manual) {
-                $key = 'MANUAL_' . strtolower(trim($item->product_name));
-            } else {
-                $key = $item->product_id . '_' . ($item->color ?? '');
-            }
+            $key = \App\Support\SaleReturnIdentity::saleItemKey($item);
             $alreadyReturned = $returnedQtyMap[$key] ?? 0;
 
             if ($isDeal) {
@@ -175,6 +161,10 @@ class SaleReturnController extends Controller
             'product_id.*' => 'nullable|exists:products,id',
             'deal_id' => 'nullable|array',
             'deal_id.*' => 'nullable|integer',
+            'is_manual' => 'nullable|array',
+            'is_manual.*' => 'nullable|in:0,1',
+            'manual_product_name' => 'nullable|array',
+            'manual_product_name.*' => 'nullable|string|max:255',
             'color' => 'nullable|array',
             'qty' => 'required|array',
             'qty.*' => 'required|numeric|min:0',
@@ -233,6 +223,46 @@ class SaleReturnController extends Controller
             $restaurantStock = app(RestaurantStockService::class);
             $isRestaurantSale = $sale && $restaurantStock->isRestaurantSale($sale);
 
+            // Server-side over-return protection when returning against an existing sale.
+            // Validate all rows before creating the return header or moving stock/money.
+            $maxReturnableByKey = null;
+            $requestRowKeys = [];
+            if (! empty($sale)) {
+                $this->prepareReturnableSaleItems($sale);
+                $sale->loadMissing('items');
+                $maxReturnableByKey = [];
+                foreach ($sale->items as $sItem) {
+                    $sKey = \App\Support\SaleReturnIdentity::saleItemKey($sItem);
+                    $maxReturnableByKey[$sKey] = ($maxReturnableByKey[$sKey] ?? 0.0) + (float) ($sItem->max_returnable ?? 0);
+                }
+
+                foreach ($request->product_id as $idx => $productId) {
+                    $rowQty = (float) ($request->qty[$idx] ?? 0);
+                    $rowDealId = (int) ($request->deal_id[$idx] ?? 0);
+                    $rowIsManual = isset($request->is_manual[$idx]) && (string) $request->is_manual[$idx] === '1';
+                    $rowManualName = trim((string) ($request->manual_product_name[$idx] ?? ''));
+                    $reqKey = \App\Support\SaleReturnIdentity::requestKey(
+                        $rowDealId,
+                        $rowIsManual,
+                        $rowManualName,
+                        $productId,
+                        $request->color[$idx] ?? null
+                    );
+                    $requestRowKeys[$idx] = $reqKey;
+                    if ($rowQty <= 0) {
+                        continue;
+                    }
+                    if (! array_key_exists($reqKey, $maxReturnableByKey) || ($maxReturnableByKey[$reqKey] ?? 0) <= 0) {
+                        throw new \Exception('Selected item does not belong to this sale or is already fully returned.');
+                    }
+                    $allowedQty = (float) $maxReturnableByKey[$reqKey];
+                    if ($rowQty > ($allowedQty + 0.0001)) {
+                        throw new \Exception("Return quantity ({$rowQty}) exceeds remaining returnable quantity ({$allowedQty}).");
+                    }
+                    $maxReturnableByKey[$reqKey] = max(0.0, $allowedQty - $rowQty);
+                }
+            }
+
             // Create Sale Return Header
             $return = SaleReturn::create([
                 'sale_id' => $validated['sale_id'] ?? null,
@@ -250,24 +280,6 @@ class SaleReturnController extends Controller
             $subtotal = 0;
             $totalItemDiscount = 0;
 
-            // Server-side over-return protection when returning against an existing sale
-            $maxReturnableByKey = null;
-            if (! empty($sale)) {
-                $this->prepareReturnableSaleItems($sale);
-                $maxReturnableByKey = [];
-                foreach ($sale->items as $sItem) {
-                    $sIsDeal = ! empty($sItem->deal_id) || (! empty($sItem->deal_items) && empty($sItem->product_id));
-                    if ($sIsDeal) {
-                        $sKey = 'DEAL_' . ((int) ($sItem->deal_id ?? 0));
-                    } elseif ($sItem->is_manual) {
-                        $sKey = 'MANUAL_' . strtolower(trim((string) $sItem->product_name));
-                    } else {
-                        $sKey = ((int) $sItem->product_id) . '_' . ((string) ($sItem->color ?? ''));
-                    }
-                    $maxReturnableByKey[$sKey] = ($maxReturnableByKey[$sKey] ?? 0.0) + (float) ($sItem->max_returnable ?? 0);
-                }
-            }
-
             // Process Each Return Item
             foreach ($request->product_id as $idx => $productId) {
                 $qty = (float) $request->qty[$idx]; // Total pieces
@@ -275,19 +287,27 @@ class SaleReturnController extends Controller
 
                 $price = (float) $request->price[$idx];
                 $itemDisc = (float) ($request->item_disc[$idx] ?? 0);
-
-                // Product Deal return: keep one return line with deal name, expand products for stock restore
                 $dealId = (int) ($request->deal_id[$idx] ?? 0);
-                if ($maxReturnableByKey !== null) {
-                    $reqKey = $dealId > 0
-                        ? ('DEAL_' . $dealId)
-                        : (((int) $productId) . '_' . ((string) ($request->color[$idx] ?? '')));
-                    $allowedQty = (float) ($maxReturnableByKey[$reqKey] ?? 0);
-                    if ($qty > ($allowedQty + 0.0001)) {
-                        throw new \Exception("Return quantity ({$qty}) exceeds remaining returnable quantity ({$allowedQty}).");
+                $isManualRow = isset($request->is_manual[$idx]) && (string) $request->is_manual[$idx] === '1';
+                $manualRowName = trim((string) ($request->manual_product_name[$idx] ?? ''));
+                $rowKey = $requestRowKeys[$idx] ?? \App\Support\SaleReturnIdentity::requestKey(
+                    $dealId,
+                    $isManualRow,
+                    $manualRowName,
+                    $productId,
+                    $request->color[$idx] ?? null
+                );
+
+                $matchedSaleItem = null;
+                if ($sale) {
+                    foreach ($sale->items as $si) {
+                        if (\App\Support\SaleReturnIdentity::saleItemKey($si) === $rowKey) {
+                            $matchedSaleItem = $si;
+                            break;
+                        }
                     }
-                    $maxReturnableByKey[$reqKey] = max(0.0, $allowedQty - $qty);
                 }
+
                 if ($dealId > 0) {
                     $deal = ProductDeal::with(['items.product', 'items.variant'])->find($dealId);
                     if (! $deal) {
@@ -365,8 +385,39 @@ class SaleReturnController extends Controller
                     continue;
                 }
 
+                // Manual (outsourced) item: no product/warehouse stock effect.
+                if ($isManualRow) {
+                    $manualName = $manualRowName !== ''
+                        ? $manualRowName
+                        : (string) ($matchedSaleItem->product_name ?? 'Manual Product');
+                    $lineTotal = ($qty * $price) - $itemDisc;
+                    SaleReturnItem::create([
+                        'sale_return_id' => $return->id,
+                        'product_id' => null,
+                        'is_manual' => 1,
+                        'product_name' => $manualName,
+                        'vendor_id' => $matchedSaleItem->vendor_id ?? null,
+                        'purchase_price' => $matchedSaleItem->purchase_price ?? null,
+                        'color' => $request->color[$idx] ?? null,
+                        'warehouse_id' => $validated['warehouse_id'],
+                        'qty' => $qty,
+                        'boxes' => $qty,
+                        'loose_pieces' => 0,
+                        'price' => $price,
+                        'item_discount' => $itemDisc,
+                        'unit' => 'pc',
+                        'line_total' => $lineTotal,
+                    ]);
+                    $subtotal += $lineTotal;
+                    $totalItemDiscount += $itemDisc;
+                    continue;
+                }
+
                 // Get product for PPB and size_mode calculation
                 $product = Product::find($productId);
+                if (! $product) {
+                    throw new \Exception('Product not found for return.');
+                }
                 $ppb = $product->pieces_per_box > 0 ? $product->pieces_per_box : 1;
                 $sizeMode = $product->size_mode ?? 'by_pieces';
                 $ppm2 = $product->m2_of_box ?? 0;
@@ -387,15 +438,8 @@ class SaleReturnController extends Controller
                 $loosePieces = $qty % $ppb;
 
                 // Create Return Item
-                $resolvedRetVariantId = null;
                 $rawRetColor = $request->color[$idx] ?? null;
-                if (!empty($rawRetColor)) {
-                    $decColor = base64_decode($rawRetColor, true);
-                    $vArr = $decColor !== false ? json_decode($decColor, true) : json_decode($rawRetColor, true);
-                    if (is_array($vArr) && !empty($vArr['variant_id'])) {
-                        $resolvedRetVariantId = (int) $vArr['variant_id'];
-                    }
-                }
+                $resolvedRetVariantId = \App\Support\SaleReturnIdentity::variantIdFromColor($rawRetColor);
 
                 SaleReturnItem::create([
                     'sale_return_id' => $return->id,
@@ -413,19 +457,7 @@ class SaleReturnController extends Controller
                 ]);
 
                 // Calculate Stock Qty with Variant Conv Factor
-                $stockQty = $qty;
-                $rColor = $request->color[$idx] ?? null;
-                if (!empty($rColor)) {
-                    try {
-                        $variantData = is_string($rColor) ? json_decode($rColor, true) : $rColor;
-                        if (is_array($variantData) && isset($variantData['conv_factor'])) {
-                            $factor = (float)$variantData['conv_factor'];
-                            if ($factor > 0) {
-                                $stockQty = $qty * $factor;
-                            }
-                        }
-                    } catch (\Exception $e) {}
-                }
+                $stockQty = $qty * \App\Support\SaleReturnIdentity::convFactorFromColor($rawRetColor);
 
                 // Restaurant returns restore shop stock; mart returns restore warehouse stock.
                 if (! $isRestaurantSale) {
@@ -546,12 +578,15 @@ class SaleReturnController extends Controller
 
             // Update Sale Status (only if it is a full return)
             if ($sale) {
-                $totalSold = $sale->items->sum('total_pieces');
+                $totalSold = $sale->items->sum(function ($it) {
+                    return (float) ($it->total_pieces > 0 ? $it->total_pieces : $it->qty);
+                });
                 $totalReturned = SaleReturnItem::join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
                     ->where('sale_returns.sale_id', $sale->id)
+                    ->whereRaw("LOWER(COALESCE(sale_returns.status, 'posted')) NOT IN ('rejected', 'cancelled')")
                     ->sum('sale_return_items.qty');
                 
-                if ($totalReturned >= $totalSold) {
+                if ($totalSold > 0 && $totalReturned >= ($totalSold - 0.0001)) {
                     $sale->update(['sale_status' => 'returned']);
                 }
             }
@@ -609,6 +644,7 @@ class SaleReturnController extends Controller
                 $return->original_net_amount = $sale->total_net;
                 
                 $totalReturned = SaleReturn::where('sale_id', $sale->id)
+                    ->whereRaw("LOWER(COALESCE(status, 'posted')) NOT IN ('rejected', 'cancelled')")
                     ->sum('net_amount');
                 
                 $return->new_net_amount = max(0, $sale->total_net - $totalReturned);

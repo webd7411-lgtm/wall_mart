@@ -641,15 +641,6 @@
             <a href="{{ route('restaurant.tables.index') }}" class="db-pill"><i class="fa-solid fa-chair"             style="color: var(--amber);"></i>  Tables Management</a>
             <a href="{{ route('restaurant.deliveries.index') }}" class="db-pill"><i class="fa-solid fa-motorcycle"    style="color: var(--blue);"></i>   Deliveries & Riders</a>
             <a href="{{ route('all_expense_vochers') }}" class="db-pill"><i class="fa-solid fa-file-invoice"       style="color: var(--red);"></i>    Expense Vouchers</a>
-        @else
-            <a href="{{ route('report.purchase') }}"       class="db-pill"><i class="fa-solid fa-cart-shopping"        style="color: var(--blue);"></i>   Purchase Report</a>
-            <a href="{{ route('report.profit_loss') }}"    class="db-pill"><i class="fa-solid fa-chart-line"           style="color: var(--cyan);"></i>   Profit & Loss</a>
-            <a href="{{ route('report.executive') }}"      class="db-pill"><i class="fa-solid fa-briefcase"            style="color: var(--purple);"></i>  Executive Report</a>
-            <a href="{{ route('report.recovery') }}"       class="db-pill"><i class="fa-solid fa-file-invoice-dollar"  style="color: var(--amber);"></i>  Recovery Report</a>
-            <a href="{{ route('report.payable') }}"        class="db-pill"><i class="fa-solid fa-hand-holding-dollar"  style="color: var(--red);"></i>    Payable Report</a>
-            <a href="{{ route('report.parties_balance') }}" class="db-pill"><i class="fa-solid fa-users-viewfinder"   style="color: var(--blue);"></i>   Parties Balance</a>
-            <a href="{{ route('reports.onhand') }}"        class="db-pill"><i class="fa-solid fa-boxes-stacked"        style="color: var(--green);"></i>  On-Hand Stock</a>
-            <a href="{{ route('report.balance_sheet') }}"  class="db-pill"><i class="fa-solid fa-scale-balanced"      style="color: var(--muted);"></i>  Balance Sheet</a>
         @endif
     </div>
 
@@ -750,8 +741,8 @@
                 <span class="kpi-trend up"><i class="fas fa-arrow-up"></i> 12.3% <span class="kpi-trend-sub">vs last month</span></span>
             </a>
 
-            <a href="{{ route('report.profit_loss', ['start_date' => $kpiMonthStartDt, 'end_date' => $kpiMonthEndDt]) }}"
-               class="kpi-card kpi-card-link" title="Open this month's profit & loss report"
+            <a href="{{ route('restaurant.reports.index') }}"
+               class="kpi-card kpi-card-link" title="Open reports center"
                style="--kpi-color: var(--amber); --kpi-icon-bg: #fffbeb;">
                 <div class="kpi-top">
                     <span class="kpi-label">Gross Profit (This Month)</span>
@@ -772,8 +763,8 @@
                 <span class="kpi-trend down"><i class="fas fa-arrow-down"></i> 5.4% <span class="kpi-trend-sub">vs last month</span></span>
             </a>
 
-            <a href="{{ route('report.profit_loss', ['start_date' => $kpiMonthStartDt, 'end_date' => $kpiMonthEndDt]) }}"
-               class="kpi-card kpi-card-link" title="Open this month's profit & loss report"
+            <a href="{{ route('restaurant.reports.index') }}"
+               class="kpi-card kpi-card-link" title="Open reports center"
                style="--kpi-color: var(--green); --kpi-icon-bg: #ecfdf5;">
                 <div class="kpi-top">
                     <span class="kpi-label">Net Profit (This Month)</span>
@@ -1215,7 +1206,6 @@
                     <div class="kpi-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($totalReceivables, 0) }}</div>
-                <a href="{{ route('report.recovery') }}" style="font-size:0.7rem; color:var(--indigo); font-weight:700; text-decoration:none;">View Recovery Report →</a>
             </div>
 
             <div class="kpi-card" style="--kpi-color: var(--amber); --kpi-icon-bg: #fffbeb;">
@@ -1224,7 +1214,6 @@
                     <div class="kpi-icon"><i class="fa-solid fa-hand-holding-dollar"></i></div>
                 </div>
                 <div class="kpi-value">Rs {{ number_format($totalPayables, 0) }}</div>
-                <a href="{{ route('report.payable') }}" style="font-size:0.7rem; color:var(--amber); font-weight:700; text-decoration:none;">View Payable Report →</a>
             </div>
 
             <div class="kpi-card" style="--kpi-color: var(--purple); --kpi-icon-bg: #faf5ff;">

@@ -204,7 +204,6 @@
                         </li>
                         @endcanany
 
-                        @if(\App\Helpers\BranchHelper::isRestaurantBranch())
                         <li class="nav-item">
                             <a href="{{ route('restaurant.pos') }}" class="nav-link"><i
                                     class="menu_icon fas fa-cash-register text-warning"></i><span
@@ -215,7 +214,6 @@
                                     class="menu_icon fas fa-clock text-danger"></i><span
                                     class="menu-title">Running Orders</span></a>
                         </li>
-                        @endif
                         <!--=========================*
                               UI Features
                     *===========================-->
@@ -250,10 +248,6 @@
                                                                 <li class="nav-item"><a class="nav-link"
                                                                         href="{{ url('customer') }}"><i
                                                                             class="menu_icon ti-alert"></i><span>customer</span></a>
-                                                                </li>
-                                                                <li class="nav-item"><a class="nav-link"
-                                                                        href="{{ url('transport') }}"><i
-                                                                            class="menu_icon ti-alert"></i><span>Transport</span></a>
                                                                 </li>
                                                                 {{-- <li class="nav-item"><a class="nav-link" href="accordion.html"><i class="menu_icon ti-layout-accordion-separated"></i><span>Accordion</span></a></li>
                                                                 <li class="nav-item"><a class="nav-link" href="buttons.html"><i class="menu_icon icon-focus"></i><span>Buttons</span></a></li>
@@ -360,16 +354,8 @@
                                     <li class="nav-item"><a class="nav-link" href="{{ route('report.product_sale_customer_wise') }}"><i class="fa-solid fa-users-between-lines mr-2"></i><span>Product Sale (Customer Wise)</span></a></li>
                                     <li class="nav-item"><a class="nav-link" href="{{ route('report.customer.ledger') }}"><i class="fa-solid fa-book mr-2"></i><span>Customer Ledger</span></a></li>
                                     <li class="nav-item"><a class="nav-link" href="{{ route('report.vendor.ledger') }}"><i class="fa-solid fa-truck mr-2"></i><span>Vendor Ledger</span></a></li>
-                                    <li class="nav-item"><a class="nav-link" href="{{ route('report.profit_loss') }}"><i class="fa-solid fa-chart-line mr-2"></i><span>Profit & Loss</span></a></li>
                                 </ul>
                             </div>
-                        </li>
-
-                        <!-- Cashbook / Checkbook -->
-                        <li class="nav-item">
-                            <a href="{{ route('checkbook.index') }}" class="nav-link"><i
-                                    class="menu_icon fas fa-book"></i><span
-                                    class="menu-title">Cashbook</span></a>
                         </li>
 
                         <!-- Settings -->

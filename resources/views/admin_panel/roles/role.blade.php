@@ -844,25 +844,12 @@
                             <div class="role-card" data-role-id="{{ $role->id }}"
                                 data-name="{{ strtolower($role->name) }}"
                                 data-branch-id="{{ $role->branch_id ?? '' }}"
-                                data-branch-type="{{ $role->branch?->type ?? 'global' }}"
-                                data-branch-name="{{ $role->branch ? $role->branch->name . ' (' . ucfirst($role->branch->type) . ')' : 'Global (All Branches)' }}"
                                 data-permissions="{{ json_encode($role->getPermissionNames()) }}">
                                 <div class="role-card-header">
                                     <div class="d-flex align-items-center">
                                         <div class="role-avatar">{{ strtoupper(substr($role->name, 0, 2)) }}</div>
                                         <div class="role-info">
                                             <h4 class="role-name">{{ $role->name }}</h4>
-                                            <div class="mb-1">
-                                                @if($role->branch)
-                                                    <span class="badge {{ $role->branch->type === 'restaurant' ? 'bg-danger text-white' : 'bg-primary text-white' }}" style="font-size: 11px; padding: 3px 8px; border-radius: 6px;">
-                                                        <i class="fa {{ $role->branch->type === 'restaurant' ? 'fa-utensils' : 'fa-store' }}"></i> {{ $role->branch->name }}
-                                                    </span>
-                                                @else
-                                                    <span class="badge bg-secondary text-white" style="font-size: 11px; padding: 3px 8px; border-radius: 6px;">
-                                                        <i class="fa fa-globe"></i> Global Scope
-                                                    </span>
-                                                @endif
-                                            </div>
                                             <div class="role-meta">ID: {{ $role->id }} • Created
                                                 {{ $role->created_at?->diffForHumans() ?? 'N/A' }}</div>
                                         </div>
@@ -947,39 +934,7 @@
                             </div>
                         </div>
 
-                        @if(!empty($activeBranchId) && !empty($currentBranch))
-                            <div class="form-group-modern">
-                                <label class="form-label">
-                                    <i class="fa fa-code-branch"></i>
-                                    Branch Scope
-                                </label>
-                                <div class="p-3 rounded border bg-light d-flex align-items-center justify-content-between">
-                                    <div>
-                                        <strong><i class="fa {{ $currentBranch->type === 'restaurant' ? 'fa-utensils text-danger' : 'fa-store text-primary' }}"></i> {{ $currentBranch->name }}</strong>
-                                        <span class="badge {{ $currentBranch->type === 'restaurant' ? 'bg-danger text-white' : 'bg-primary text-white' }} ms-2" style="font-size: 11px;">{{ ucfirst($currentBranch->type) }} Branch</span>
-                                    </div>
-                                    <small class="text-muted"><i class="fa fa-lock"></i> Auto-assigned to current branch</small>
-                                </div>
-                                <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
-                            </div>
-                        @else
-                            <div class="form-group-modern">
-                                <label class="form-label">
-                                    <i class="fa fa-code-branch"></i>
-                                    Branch Scope
-                                </label>
-                                <select name="branch_id" id="roleBranchId" class="form-control" style="height: 48px;">
-                                    <option value="">Global (All Branches / Head Office)</option>
-                                    @foreach($branches ?? [] as $b)
-                                        <option value="{{ $b->id }}" data-type="{{ $b->type }}">{{ $b->name }} ({{ ucfirst($b->type) }})</option>
-                                    @endforeach
-                                </select>
-                                <div class="form-hint">
-                                    <i class="fa fa-info-circle"></i>
-                                    Select a specific branch or keep Global for all branches.
-                                </div>
-                            </div>
-                        @endif
+                        <input type="hidden" name="branch_id" value="{{ $activeBranchId }}">
                     </div>
 
                     <div class="modal-footer-modern">
@@ -1140,17 +1095,13 @@
                 var card = $(this).closest('.role-card');
                 var id = card.data('role-id');
                 var name = card.find('.role-name').text().trim();
-                var rawBranchType = card.data('branch-type');
-                var activeBranchType = '{{ $currentBranch?->type ?? "" }}';
-                var branchType = (rawBranchType && rawBranchType !== 'global') ? rawBranchType : (activeBranchType || 'global');
-                var branchName = card.data('branch-name') || (activeBranchType ? '{{ $currentBranch?->name ?? "Current Branch" }}' : 'Global');
                 var assignedPerms = card.data('permissions') || [];
 
                 $('#permEditId').val(id);
-                $('#permRoleName').html('Role: <strong>' + name + '</strong> &nbsp;•&nbsp; <span class="badge ' + (branchType === 'restaurant' ? 'bg-danger text-white' : (branchType === 'mart' ? 'bg-primary text-white' : 'bg-secondary text-white')) + '" style="font-size: 11px; padding: 4px 10px;">' + branchName + '</span>');
+                $('#permRoleName').html('Role: <strong>' + name + '</strong>');
                 $('#permRoleNameInput').val(name);
 
-                buildPermissionGroups(assignedPerms, branchType);
+                buildPermissionGroups(assignedPerms);
                 $('#permissionModal').modal('show');
             });
 
@@ -1201,97 +1152,100 @@
                     'website-settings': 'fa-sliders'
                 };
 
-                var martExclusiveModules = [
-                    'inward.gatepass',
-                    'vendor.bilties',
-                    'warehouse',
-                    'warehouse.stock',
-                    'stock.transfer',
-                    'stock.adjust',
-                    'purchases',
-                    'purchase.returns',
-                    'purchase_pos',
-                    'vendors',
-                    'vendor.payments',
-                    'subcategories',
-                    'brands',
-                    'units',
-                    'zones',
-                    'sales.officers',
-                    'checkbook',
-                    'bookings',
-                    'receipts.voucher',
-                    'journal.voucher',
-                    'payment.voucher',
-                    'income.voucher',
-                    'branches',
-                    'executive.report',
-                    'item.stock.report',
-                    'purchase.report',
-                    'vendor.ledger',
-                    'inventory.onhand',
-                    'profit.loss.report',
-                    'recovery.report',
-                    'payable.report',
-                    'parties.balance.report',
-                    'aging.report',
-                    'balance.sheet.report'
-                ];
-
-                // Map granular permission prefixes into clean parent module boxes
+                // Map each page/module prefix into its own separate box
                 function getBoxInfo(permName) {
-                    var n = permName.toLowerCase();
-                    if (n.startsWith('sales.') || n.startsWith('payments.') || n === 'restaurant.pos.view') {
-                        return { key: 'sales_pos', title: 'Sales & POS', icon: 'fa-cash-register', order: 1 };
-                    }
-                    if (n.startsWith('restaurant.reports')) {
-                        return { key: 'reports', title: 'Reports', icon: 'fa-chart-bar', order: 7 };
-                    }
-                    if (n.startsWith('restaurant.')) {
-                        return { key: 'restaurant', title: 'Restaurant Operations', icon: 'fa-utensils', order: 2 };
-                    }
-                    if (n.startsWith('products.') || n.startsWith('product.') || n.startsWith('categories.') || n.startsWith('subcategories.') || n.startsWith('brands.') || n.startsWith('units.') || n.startsWith('discount.')) {
-                        return { key: 'products_menu', title: 'Products, Deals & Menu', icon: 'fa-box-open', order: 3 };
-                    }
-                    if (n.startsWith('customers.') || n.startsWith('customer.')) {
-                        return { key: 'customers', title: 'Customers & Payments', icon: 'fa-user-tag', order: 4 };
-                    }
-                    if (n.startsWith('purchases.') || n.startsWith('purchase.') || n.startsWith('vendors.') || n.startsWith('vendor.')) {
-                        return { key: 'purchases_vendors', title: 'Purchases & Vendors', icon: 'fa-truck', order: 5 };
-                    }
-                    if (n.startsWith('warehouse.') || n.startsWith('stock.')) {
-                        return { key: 'inventory', title: 'Inventory & Stock', icon: 'fa-warehouse', order: 6 };
-                    }
-                    if (n.includes('.report.') || n.startsWith('inventory.onhand')) {
-                        return { key: 'reports', title: 'Reports', icon: 'fa-chart-bar', order: 7 };
-                    }
-                    if (n.startsWith('chart.of.accounts') || n.includes('.voucher.')) {
-                        return { key: 'finance', title: 'Finance & Vouchers', icon: 'fa-wallet', order: 8 };
-                    }
-                    if (n.startsWith('hr.') || n.startsWith('attendance.') || n.startsWith('payroll.') || n.startsWith('leave.') || n.startsWith('loan.') || n.startsWith('shift.') || n.startsWith('holiday.') || n.startsWith('employee.') || n.startsWith('designation.') || n.startsWith('department.')) {
-                        return { key: 'hr', title: 'HR & Payroll', icon: 'fa-users', order: 9 };
-                    }
-                    if (n.startsWith('users.') || n.startsWith('roles.') || n.startsWith('permissions.') || n.startsWith('settings.')) {
-                        return { key: 'users_settings', title: 'Users, Roles & Settings', icon: 'fa-user-shield', order: 10 };
-                    }
-                    if (n.startsWith('dashboard.') || n.startsWith('home.')) {
+                    var n = permName.toLowerCase().trim();
+                    var parts = n.split('.');
+                    var mod = parts.length > 1 ? parts.slice(0, -1).join('.') : 'general';
+
+                    if (mod === 'dashboard' || mod === 'home') {
                         return { key: 'dashboard', title: 'Dashboard', icon: 'fa-tachometer-alt', order: 0 };
                     }
-                    return { key: 'other', title: 'Other', icon: 'fa-folder-open', order: 99 };
+
+                    var pageBoxes = {
+                        'restaurant.pos':           { title: 'POS Screen',              icon: 'fa-cash-register',       order: 1 },
+                        'payments':                 { title: 'POS Payments & Refunds',  icon: 'fa-credit-card',         order: 2 },
+                        'sales':                    { title: 'Sales / Sale Details',    icon: 'fa-shopping-cart',       order: 3 },
+                        'sales.returns':            { title: 'Sale Returns',            icon: 'fa-undo',                order: 4 },
+
+                        'restaurant.tables':        { title: 'Tables',                  icon: 'fa-chair',               order: 10 },
+                        'restaurant.deliveries':    { title: 'Deliveries',              icon: 'fa-shipping-fast',       order: 11 },
+                        'restaurant.riders':        { title: 'Riders',                  icon: 'fa-motorcycle',          order: 12 },
+                        'restaurant.waiters':       { title: 'Waiters',                 icon: 'fa-user-tie',            order: 13 },
+                        'restaurant.kds':           { title: 'Kitchen Display (KDS)',   icon: 'fa-fire',                order: 14 },
+                        'restaurant.online_orders': { title: 'Online Orders',           icon: 'fa-globe',               order: 15 },
+
+                        'products':                 { title: 'Products / Menu Items',   icon: 'fa-box-open',            order: 20 },
+                        'product.deals':            { title: 'Product Deals',           icon: 'fa-tags',                order: 21 },
+                        'product.departments':      { title: 'Product Departments',     icon: 'fa-sitemap',             order: 22 },
+                        'discount.products':        { title: 'Discount Products',       icon: 'fa-percent',             order: 23 },
+                        'categories':               { title: 'Categories',              icon: 'fa-folder',              order: 24 },
+                        'subcategories':            { title: 'Subcategories',           icon: 'fa-folder-open',         order: 25 },
+                        'brands':                   { title: 'Brands',                  icon: 'fa-copyright',           order: 26 },
+                        'units':                    { title: 'Units',                   icon: 'fa-balance-scale',       order: 27 },
+
+                        'customers':                { title: 'Customers',               icon: 'fa-user-tag',            order: 30 },
+                        'customer.payments':        { title: 'Customer Payments',       icon: 'fa-money-bill-wave',     order: 31 },
+                        'customer.ledger':          { title: 'Customer Ledger',         icon: 'fa-file-invoice-dollar', order: 32 },
+
+                        'purchases':                { title: 'Purchases',               icon: 'fa-cart-plus',           order: 40 },
+                        'purchase.returns':         { title: 'Purchase Returns',        icon: 'fa-undo-alt',            order: 41 },
+                        'purchase_pos':             { title: 'Purchase POS',            icon: 'fa-cash-register',       order: 42 },
+                        'vendors':                  { title: 'Vendors',                 icon: 'fa-truck',               order: 43 },
+                        'vendor.payments':          { title: 'Vendor Payments',         icon: 'fa-hand-holding-usd',    order: 44 },
+                        'vendor.ledger':            { title: 'Vendor Ledger',           icon: 'fa-book',                order: 45 },
+                        'vendor.bilties':           { title: 'Vendor Bilties',          icon: 'fa-file-invoice',        order: 46 },
+                        'inward.gatepass':          { title: 'Inward Gatepass',         icon: 'fa-dolly',               order: 47 },
+
+                        'warehouse':                { title: 'Warehouses',              icon: 'fa-warehouse',           order: 50 },
+                        'warehouse.stock':          { title: 'Warehouse Stock',         icon: 'fa-cubes',               order: 51 },
+                        'stock.adjust':             { title: 'Stock Adjustment',        icon: 'fa-sliders-h',           order: 52 },
+                        'stock.transfer':           { title: 'Stock Transfer',          icon: 'fa-exchange-alt',        order: 53 },
+                        'inventory.onhand':         { title: 'Inventory On Hand',       icon: 'fa-boxes',               order: 54 },
+
+                        'sale.report':              { title: 'Sale Report',             icon: 'fa-chart-line',          order: 60 },
+                        'purchase.report':          { title: 'Purchase Report',         icon: 'fa-chart-bar',           order: 61 },
+                        'item.stock.report':        { title: 'Item Stock Report',       icon: 'fa-chart-pie',           order: 62 },
+                        'profit.loss.report':       { title: 'Profit & Loss Report',    icon: 'fa-chart-area',          order: 63 },
+                        'restaurant.reports':       { title: 'Restaurant Reports',      icon: 'fa-chart-bar',           order: 64 },
+                        'executive.report':         { title: 'Executive Report',        icon: 'fa-chart-line',          order: 65 },
+                        'recovery.report':          { title: 'Recovery Report',         icon: 'fa-chart-bar',           order: 66 },
+                        'payable.report':           { title: 'Payable Report',          icon: 'fa-chart-bar',           order: 67 },
+                        'parties.balance.report':   { title: 'Parties Balance Report',  icon: 'fa-balance-scale',       order: 68 },
+                        'aging.report':             { title: 'Aging Report',            icon: 'fa-clock',               order: 69 },
+                        'balance.sheet.report':     { title: 'Balance Sheet Report',    icon: 'fa-file-alt',            order: 70 },
+
+                        'chart.of.accounts':        { title: 'Chart of Accounts',       icon: 'fa-sitemap',             order: 80 },
+                        'expense.voucher':          { title: 'Expense Voucher',         icon: 'fa-file-invoice',        order: 81 },
+                        'income.voucher':           { title: 'Income Voucher',          icon: 'fa-coins',               order: 82 },
+                        'journal.voucher':          { title: 'Journal Voucher',         icon: 'fa-book',                order: 83 },
+                        'payment.voucher':          { title: 'Payment Voucher',         icon: 'fa-wallet',              order: 84 },
+                        'receipts.voucher':         { title: 'Receipts Voucher',        icon: 'fa-receipt',             order: 85 },
+
+                        'users':                    { title: 'Users',                   icon: 'fa-user',                order: 90 },
+                        'roles':                    { title: 'Roles',                   icon: 'fa-user-shield',         order: 91 },
+                        'permissions':              { title: 'Permissions',             icon: 'fa-key',                 order: 92 },
+                        'settings':                 { title: 'Settings',                icon: 'fa-cog',                 order: 93 },
+                        'branches':                 { title: 'Branches',                icon: 'fa-code-branch',         order: 94 }
+                    };
+
+                    if (pageBoxes[mod]) {
+                        return {
+                            key: mod,
+                            title: pageBoxes[mod].title,
+                            icon: pageBoxes[mod].icon,
+                            order: pageBoxes[mod].order
+                        };
+                    }
+
+                    var prettyTitle = mod.replace(/[._-]+/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+                    return { key: mod, title: prettyTitle, icon: 'fa-folder-open', order: 99 };
                 }
 
                 var boxMeta = {};
                 allPermissions.forEach(function(p) {
                     var parts = p.name.split('.');
                     var module = parts.length > 1 ? parts.slice(0, -1).join('.') : 'General';
-
-                    // Branch-type filtering
-                    if (branchType === 'restaurant' && martExclusiveModules.includes(module)) {
-                        return;
-                    }
-                    if (branchType === 'mart' && module.startsWith('restaurant.')) {
-                        return;
-                    }
 
                     var info = getBoxInfo(p.name);
                     if (!groups[info.key]) {

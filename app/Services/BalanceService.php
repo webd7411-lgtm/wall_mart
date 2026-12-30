@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Account;
+use App\Models\AccountHead;
 use App\Models\Customer;
 use App\Models\JournalEntry;
 use App\Models\VoucherDetail;
@@ -514,26 +515,73 @@ class BalanceService
     }
 
     /**
-     * Get Cash account ID
+     * Ensure a default "Cash in Hand" account exists under the "Cash" head.
      */
-    public function getCashAccountId(): int
+    public function ensureDefaultCashInHandAccount(): Account
     {
-        $account = Account::where('title', 'like', '%Cash%')
-            ->orWhere('account_code', 'CASH')
+        $cashHead = AccountHead::whereRaw("LOWER(TRIM(name)) = 'cash'")->first();
+        if (! $cashHead) {
+            $cashHead = AccountHead::create([
+                'name' => 'Cash',
+                'opening_balance' => 0,
+            ]);
+        }
+
+        $account = Account::where('status', 1)
+            ->where(function ($q) use ($cashHead) {
+                $q->where('head_id', $cashHead->id)
+                    ->orWhere('account_code', 'CASH')
+                    ->orWhere('title', 'like', '%cash%');
+            })
+            ->orderByRaw("CASE WHEN LOWER(title) = 'cash in hand' THEN 0 WHEN account_code = 'CASH' THEN 1 ELSE 2 END")
             ->first();
 
         if (! $account) {
             $account = Account::create([
-                'title' => 'Cash Account',
+                'title' => 'Cash in Hand',
                 'account_code' => 'CASH',
-                'type' => 'Debit', // Asset is Debit nature
-                'head_id' => null,
+                'type' => 'Debit',
+                'head_id' => $cashHead->id,
                 'opening_balance' => 0,
+                'current_balance' => 0,
                 'status' => 1,
             ]);
         }
 
-        return $account->id;
+        return $account;
+    }
+
+    /**
+     * Fetch all active Cash/Bank accounts, guaranteeing a default Cash in Hand account exists.
+     */
+    public function getCashAndBankAccounts()
+    {
+        $this->ensureDefaultCashInHandAccount();
+
+        $cashAndBankHeads = AccountHead::where(function ($q) {
+            $q->whereIn('name', ['Cash', 'Bank', 'cash', 'bank'])
+                ->orWhere('name', 'like', '%cash%')
+                ->orWhere('name', 'like', '%bank%');
+        })->pluck('id');
+
+        return Account::where('status', 1)
+            ->where(function ($q) use ($cashAndBankHeads) {
+                if ($cashAndBankHeads->isNotEmpty()) {
+                    $q->whereIn('head_id', $cashAndBankHeads);
+                }
+                $q->orWhere('title', 'like', '%cash%')
+                    ->orWhere('title', 'like', '%bank%');
+            })
+            ->orderBy('title')
+            ->get();
+    }
+
+    /**
+     * Get Cash account ID
+     */
+    public function getCashAccountId(): int
+    {
+        return $this->ensureDefaultCashInHandAccount()->id;
     }
 
     /**

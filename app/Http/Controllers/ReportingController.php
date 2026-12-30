@@ -177,8 +177,12 @@ class ReportingController extends Controller
                 $salesQuery = DB::table('sale_items')
                     ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
                     ->where('sale_items.product_id', $product->id)
-                    ->where('sales.order_status', '!=', 'cancelled')
-                    ->where('sales.sale_status', '!=', 'cancelled');
+                    ->where(function ($q) {
+                        $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+                    });
                 if ($warehouseId && $warehouseId !== 'all') {
                     $salesQuery->where('warehouse_id', $warehouseId);
                 }
@@ -228,7 +232,8 @@ class ReportingController extends Controller
                 $purchasesQuery = DB::table('purchase_items as pi')
                     ->join('purchases as pur', 'pur.id', '=', 'pi.purchase_id')
                     ->where('pi.product_id', $product->id)
-                    ->whereIn('pur.status_purchase', ['approved', 'Returned', 'Partial']);
+                    ->whereNull('pur.deleted_at')
+                    ->whereIn('pur.status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
                 if ($warehouseId && $warehouseId !== 'all') {
                     $purchasesQuery->where('pur.warehouse_id', $warehouseId);
                 }
@@ -809,522 +814,6 @@ class ReportingController extends Controller
         ]);
     }
 
-    public function profit_loss_report()
-    {
-        $products = Product::orderBy('item_name')->get();
-        $categories = Category::orderBy('name')->get();
-        $customers = DB::table('customers')->orderBy('customer_name')->get();
-
-        return view('admin_panel.reporting.profit_loss_report', compact('products', 'categories', 'customers'));
-    }
-
-    public function fetchProfitLoss(Request $request)
-    {
-        $start = $request->start_date ?: now()->startOfDay()->toDateTimeString();
-        $end = $request->end_date ?: now()->endOfDay()->toDateTimeString();
-
-        if (strlen($start) === 10) {
-            $start .= ' 00:00:00';
-        } elseif (strlen($start) === 16) {
-            $start .= ':00';
-        }
-
-        if (strlen($end) === 10) {
-            $end .= ' 23:59:59';
-        } elseif (strlen($end) === 16) {
-            $end .= ':59';
-        }
-
-        $productId = $request->product_id;
-        $categoryId = $request->category_id;
-        $customerId = $request->customer_id;
-
-        $productsQuery = Product::query();
-        if ($productId && $productId !== 'all') {
-            $productsQuery->where('id', $productId);
-        }
-        if ($categoryId && $categoryId !== 'all') {
-            $productsQuery->where('category_id', $categoryId);
-        }
-        
-        $products = $productsQuery->get();
-        $productStats = [];
-        $totalGrossProfit = 0;
-        $avgPriceMap = [];
-
-        foreach ($products as $product) {
-            // Determine default purchase price per piece
-            $productPurchPrice = 0;
-            if ($product->size_mode === 'by_size') {
-                $m2PerPiece = (float) ($product->pieces_per_m2 ?? 0);
-                $purchPerM2 = (float) ($product->purchase_price_per_m2 ?? 0);
-                $productPurchPrice = $m2PerPiece * $purchPerM2;
-            } else {
-                $productPurchPrice = (float) ($product->purchase_price_per_piece ?? 0);
-            }
-
-            // Calculate overall product average price (for fallback)
-            $initial = (float) DB::table('stock_movements')
-                ->where('product_id', $product->id)
-                ->where('ref_type', 'INIT')
-                ->sum('qty');
-
-            [$purchased, $purchaseAmount] = $this->getPurchasedQtyAndNetAmount($product->id);
-
-            $initialAmount = $initial * $productPurchPrice;
-            $totalQtyIn = $initial + $purchased;
-            $totalAmountIn = $initialAmount + $purchaseAmount;
-            $averagePrice = $totalQtyIn > 0 ? ($totalAmountIn / $totalQtyIn) : $productPurchPrice;
-            $avgPriceMap[$product->id] = $averagePrice;
-
-            // Check if product has variants
-            $parsedVariants = [];
-            if ($product->color) {
-                try {
-                    $decoded = json_decode($product->color, true);
-                    if (is_array($decoded) && count($decoded) > 0 && isset($decoded[0]['name'])) {
-                        $parsedVariants = $decoded;
-                    }
-                } catch (\Exception $e) {}
-            }
-
-            if (count($parsedVariants) > 0) {
-                // Fetch all sales and returns for this product to distribute
-                $saleQuery = DB::table('sale_items')
-                    ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                    ->where('sale_items.product_id', $product->id)
-                    ->where('sales.order_status', '!=', 'cancelled')
-                    ->where('sales.sale_status', '!=', 'cancelled');
-                
-                if ($start && $end) {
-                    $saleQuery->whereBetween('sales.created_at', [$start, $end]);
-                }
-                if ($customerId && $customerId !== 'all') {
-                    $saleQuery->where('sales.customer_id', $customerId);
-                }
-
-                $salesList = $saleQuery->select(
-                    'sale_items.total_pieces',
-                    'sale_items.qty',
-                    'sale_items.total',
-                    'sale_items.color',
-                    'sales.total_extradiscount',
-                    'sales.total_bill_amount'
-                )->get();
-
-                // Fetch confirmed web sales
-                $webSalesQuery = DB::table('ecommerce_order_items as eoi')
-                    ->join('ecommerce_orders as eo', 'eo.id', '=', 'eoi.ecommerce_order_id')
-                    ->where('eoi.product_id', $product->id)
-                    ->where('eo.status', '!=', 'cancelled')
-                    ->where('eo.is_stock_deducted', 1);
-
-                if ($start && $end) {
-                    $webSalesQuery->whereBetween('eo.created_at', [$start, $end]);
-                }
-                if ($customerId && $customerId !== 'all') {
-                    $webSalesQuery->whereRaw('1 = 0');
-                }
-
-                $webSalesList = $webSalesQuery->select(
-                    'eoi.quantity as total_pieces',
-                    'eoi.quantity as qty',
-                    'eoi.total',
-                    'eoi.color',
-                    'eoi.size',
-                    'eo.discount as total_extradiscount',
-                    'eo.subtotal as total_bill_amount'
-                )->get();
-
-                $salesListArray = $salesList->toArray();
-                foreach ($webSalesList as $wItem) {
-                    $salesListArray[] = (object) [
-                        'total_pieces' => $wItem->total_pieces,
-                        'qty' => $wItem->qty,
-                        'total' => $wItem->total,
-                        'total_extradiscount' => $wItem->total_extradiscount,
-                        'total_bill_amount' => $wItem->total_bill_amount,
-                        'color' => json_encode([
-                            'color' => $wItem->color ?: '-',
-                            'size' => $wItem->size ?: '-'
-                        ])
-                    ];
-                }
-                $salesList = collect($salesListArray);
-
-                $returnQuery = DB::table('sale_return_items as sri')
-                    ->join('sale_returns as sr', 'sr.id', '=', 'sri.sale_return_id')
-                    ->where('sri.product_id', $product->id);
-                
-                if ($start && $end) {
-                    $returnQuery->whereBetween('sr.created_at', [$start, $end]);
-                }
-                $returnsList = $returnQuery->select('sri.qty', 'sri.color', 'sr.sale_id', 'sri.line_total')
-                    ->get();
-
-                $saleIds = $returnsList->pluck('sale_id')->unique()->toArray();
-                $saleItemsMap = [];
-                if (!empty($saleIds)) {
-                    $siList = DB::table('sale_items')
-                        ->whereIn('sale_id', $saleIds)
-                        ->where('product_id', $product->id)
-                        ->select('sale_id', 'color')
-                        ->get();
-                    foreach ($siList as $si) {
-                        $saleItemsMap[$si->sale_id][] = $si->color;
-                    }
-                }
-
-                foreach ($parsedVariants as $v) {
-                    $vName = $v['name'] ?? $product->item_name;
-                    $vSize = $v['size'] ?? '-';
-                    $vColor = $v['color'] ?? '-';
-
-                    $soldQty = 0;
-                    $soldQtyPieces = 0;
-                    $soldAmount = 0;
-                    foreach ($salesList as $sItem) {
-                        if ($this->matchSaleItemToVariant($sItem, $v)) {
-                            $soldQty += (float) $sItem->qty;
-                            $soldQtyPieces += (float) $sItem->total_pieces;
-                            
-                            $itemNet = (float) $sItem->total;
-                            if ($sItem->total_bill_amount > 0 && $sItem->total_extradiscount > 0) {
-                                $proportion = $itemNet / (float) $sItem->total_bill_amount;
-                                $itemNet -= ($sItem->total_extradiscount * $proportion);
-                            }
-                            $soldAmount += $itemNet;
-                        }
-                    }
-
-                    $returnedQtyPieces = 0;
-                    $returnedAmount = 0;
-                    foreach ($returnsList as $rItem) {
-                        $rColor = $rItem->color;
-                        if (empty($rColor)) {
-                            $saleColors = $saleItemsMap[$rItem->sale_id] ?? [];
-                            $rColor = !empty($saleColors) ? $saleColors[0] : '';
-                        }
-                        $rItemCopy = (object)[
-                            'qty' => $rItem->qty,
-                            'color' => $rColor
-                        ];
-                        if ($this->matchSaleItemToVariant($rItemCopy, $v)) {
-                            $returnedQtyPieces += (float) $rItem->qty;
-                            $returnedAmount += (float) $rItem->line_total;
-                        }
-                    }
-
-                    $vAveragePrice = (float) ($v['purch_price'] ?? $productPurchPrice);
-                    $netSoldAmount = $soldAmount - $returnedAmount;
-                    $netQtyPieces = $soldQtyPieces - $returnedQtyPieces;
-                    $costOfGoodsSold = $netQtyPieces * $vAveragePrice;
-                    $grossProfit = $netSoldAmount - $costOfGoodsSold;
-
-                    if ($soldQty > 0 || $returnedQtyPieces > 0) {
-                        $productStats[] = [
-                            'item_code' => $product->item_code,
-                            'item_name' => $vName . ' (' . $vSize . ' | ' . $vColor . ')',
-                            'sold_qty' => $soldQty,
-                            'returned_qty' => $returnedQtyPieces,
-                            'revenue' => $netSoldAmount,
-                            'avg_cost' => $vAveragePrice,
-                            'cogs' => $costOfGoodsSold,
-                            'profit' => $grossProfit
-                        ];
-                        $totalGrossProfit += $grossProfit;
-                    }
-                }
-            } else {
-                // Product has no variants: original logic
-                $saleQuery = DB::table('sale_items')
-                    ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                    ->where('sale_items.product_id', $product->id)
-                    ->where('sales.order_status', '!=', 'cancelled')
-                    ->where('sales.sale_status', '!=', 'cancelled');
-                
-                if ($start && $end) {
-                    $saleQuery->whereBetween('sales.created_at', [$start, $end]);
-                }
-
-                if ($customerId && $customerId !== 'all') {
-                    $saleQuery->where('sales.customer_id', $customerId);
-                }
-
-                $salesList = $saleQuery->select(
-                    'sale_items.total_pieces',
-                    'sale_items.qty',
-                    'sale_items.total',
-                    'sales.total_extradiscount',
-                    'sales.total_bill_amount'
-                )->get();
-
-                $soldQty = 0;
-                $soldQtyPieces = 0;
-                $soldAmount = 0;
-                foreach ($salesList as $sItem) {
-                    $soldQty += (float) $sItem->qty;
-                    $soldQtyPieces += (float) $sItem->total_pieces;
-                    
-                    $itemNet = (float) $sItem->total;
-                    if ($sItem->total_bill_amount > 0 && $sItem->total_extradiscount > 0) {
-                        $proportion = $itemNet / (float) $sItem->total_bill_amount;
-                        $itemNet -= ($sItem->total_extradiscount * $proportion);
-                    }
-                    $soldAmount += $itemNet;
-                }
-                
-                $returnQuery = DB::table('sale_return_items as sri')
-                    ->join('sale_returns as sr', 'sr.id', '=', 'sri.sale_return_id')
-                    ->where('sri.product_id', $product->id);
-                
-                if ($start && $end) {
-                    $returnQuery->whereBetween('sr.created_at', [$start, $end]);
-                }
-                $returnsList = $returnQuery->select('sri.qty', 'sri.line_total')->get();
-
-                $returnedQtyPieces = 0;
-                $returnedAmount = 0;
-                foreach ($returnsList as $rItem) {
-                    $returnedQtyPieces += (float) $rItem->qty;
-                    $returnedAmount += (float) $rItem->line_total;
-                }
-
-                $netSoldAmount = $soldAmount - $returnedAmount;
-                $netQtyPieces = $soldQtyPieces - $returnedQtyPieces;
-                $costOfGoodsSold = $netQtyPieces * $averagePrice;
-                $grossProfit = $netSoldAmount - $costOfGoodsSold;
-
-                if ($soldQty > 0 || $returnedQtyPieces > 0) {
-                     $productStats[] = [
-                        'item_code' => $product->item_code,
-                        'item_name' => $product->item_name,
-                        'sold_qty' => $soldQty,
-                        'returned_qty' => $returnedQtyPieces,
-                        'revenue' => $netSoldAmount,
-                        'avg_cost' => $averagePrice,
-                        'cogs' => $costOfGoodsSold,
-                        'profit' => $grossProfit
-                    ];
-                    $totalGrossProfit += $grossProfit;
-                }
-            }
-        }
-
-        // 2b. Manual Products P&L
-        $manualSaleQuery = DB::table('sale_items')
-            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-            ->where('sale_items.is_manual', 1);
-
-        if ($start && $end) {
-            $manualSaleQuery->whereBetween('sales.created_at', [$start, $end]);
-        }
-        if ($customerId && $customerId !== 'all') {
-            $manualSaleQuery->where('sales.customer_id', $customerId);
-        }
-
-        $manualSalesList = $manualSaleQuery->select(
-            'sale_items.product_name',
-            'sale_items.total_pieces',
-            'sale_items.qty',
-            'sale_items.total',
-            'sale_items.purchase_price',
-            'sales.total_extradiscount',
-            'sales.total_bill_amount'
-        )->get();
-
-        if ($manualSalesList->isNotEmpty()) {
-            $manualGrouped = $manualSalesList->groupBy('product_name');
-
-            foreach ($manualGrouped as $mName => $mItems) {
-                $soldQty = 0;
-                $soldQtyPieces = 0;
-                $soldAmount = 0;
-                $cogs = 0;
-
-                foreach ($mItems as $sItem) {
-                    $soldQty += (float) $sItem->qty;
-                    $soldQtyPieces += (float) $sItem->total_pieces;
-                    $cogs += ((float) $sItem->total_pieces) * ((float) $sItem->purchase_price);
-
-                    $itemNet = (float) $sItem->total;
-                    if ($sItem->total_bill_amount > 0 && $sItem->total_extradiscount > 0) {
-                        $proportion = $itemNet / (float) $sItem->total_bill_amount;
-                        $itemNet -= ($sItem->total_extradiscount * $proportion);
-                    }
-                    $soldAmount += $itemNet;
-                }
-
-                $manualRetQuery = DB::table('sale_return_items')
-                    ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
-                    ->where('sale_return_items.is_manual', 1)
-                    ->where('sale_return_items.product_name', $mName);
-
-                if ($start && $end) {
-                    $manualRetQuery->whereBetween('sale_returns.created_at', [$start, $end]);
-                }
-                if ($customerId && $customerId !== 'all') {
-                    $manualRetQuery->where('sale_returns.customer_id', $customerId);
-                }
-
-                $manualReturns = $manualRetQuery->select(
-                    'sale_return_items.qty',
-                    'sale_return_items.line_total',
-                    'sale_return_items.purchase_price'
-                )->get();
-
-                $returnedQtyPieces = 0;
-                foreach ($manualReturns as $mr) {
-                    $returnedQtyPieces += (float) $mr->qty;
-                    $soldAmount -= (float) $mr->line_total;
-                    $cogs -= ((float) $mr->qty) * ((float) $mr->purchase_price);
-                }
-
-                $grossProfit = $soldAmount - $cogs;
-                $averageCost = $soldQtyPieces > 0 ? ($cogs / $soldQtyPieces) : 0;
-
-                if ($soldQty > 0 || $returnedQtyPieces > 0) {
-                     $productStats[] = [
-                        'item_code' => 'MANUAL',
-                        'item_name' => $mName ? $mName . ' (Manual)' : 'Manual Product',
-                        'sold_qty' => $soldQty,
-                        'returned_qty' => $returnedQtyPieces,
-                        'revenue' => $soldAmount,
-                        'avg_cost' => $averageCost,
-                        'cogs' => $cogs,
-                        'profit' => $grossProfit
-                    ];
-                    $totalGrossProfit += $grossProfit;
-                }
-            }
-        }
-
-        // 3. Calculate Expenses
-        $expenseQueryV1 = DB::table('expense_vouchers');
-        $expenseQueryV2 = DB::table('voucher_masters')->where('voucher_type', 'expense');
-
-        if ($start && $end) {
-            $expenseQueryV1->whereBetween('entry_date', [$start, $end]);
-            $expenseQueryV2->whereBetween('date', [$start, $end]);
-        }
-
-        $totalExpenses = $expenseQueryV1->sum('total_amount') + $expenseQueryV2->sum('total_amount');
-
-        // 4. Top 10 Customers by Profit
-        $allCustomers = DB::table('customers')->get();
-        $customerProfits = [];
-
-        $balanceService = app(\App\Services\BalanceService::class);
-        foreach ($allCustomers as $customer) {
-            $custSaleQuery = DB::table('sale_items')
-                ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                ->where('sales.customer_id', $customer->id);
-
-            if ($start && $end) {
-                $custSaleQuery->whereBetween('sales.created_at', [$start, $end]);
-            }
-
-            $custSaleItems = $custSaleQuery->select(
-                'sale_items.product_id', 
-                'sale_items.is_manual',
-                'sale_items.purchase_price',
-                'sale_items.color',
-                'sale_items.total_pieces',
-                'sale_items.total',
-                'sales.total_extradiscount',
-                'sales.total_bill_amount'
-            )->get();
-
-            $custRevenue = 0;
-            $custCogs = 0;
-
-            foreach ($custSaleItems as $item) {
-                $avgPrice = 0;
-                
-                if ($item->is_manual) {
-                    $avgPrice = (float) $item->purchase_price;
-                } else {
-                    $product = $products->firstWhere('id', $item->product_id);
-                    if ($product) {
-                        $itemColor = $item->color;
-                        $itemVariant = null;
-                        if (!empty($itemColor)) {
-                            $b64Decoded = base64_decode($itemColor, true);
-                            if ($b64Decoded !== false) {
-                                $itemVariant = json_decode($b64Decoded, true);
-                            }
-                            if (empty($itemVariant)) {
-                                $itemVariant = json_decode($itemColor, true);
-                            }
-                        }
-
-                        if (is_array($itemVariant) && isset($itemVariant['color'])) {
-                            $vColor = strtolower(trim($itemVariant['color'] ?? '-'));
-                            $vSize = strtolower(trim($itemVariant['size'] ?? '-'));
-                            if ($vColor === '') $vColor = '-';
-                            if ($vSize === '') $vSize = '-';
-
-                            $decoded = json_decode($product->color, true);
-                            if (is_array($decoded)) {
-                                foreach ($decoded as $v) {
-                                    $vC = strtolower(trim($v['color'] ?? '-'));
-                                    $vS = strtolower(trim($v['size'] ?? '-'));
-                                    if ($vC === '') $vC = '-';
-                                    if ($vS === '') $vS = '-';
-
-                                    if ($vC === $vColor && $vS === $vSize) {
-                                        $avgPrice = (float) ($v['purch_price'] ?? 0);
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        if ($avgPrice <= 0) {
-                            $avgPrice = $avgPriceMap[$item->product_id] ?? 0;
-                        }
-                    }
-                }
-
-                $itemNet = (float) $item->total;
-                if ($item->total_bill_amount > 0 && $item->total_extradiscount > 0) {
-                    $proportion = $itemNet / (float) $item->total_bill_amount;
-                    $itemNet -= ($item->total_extradiscount * $proportion);
-                }
-
-                $custRevenue += $itemNet;
-                $custCogs += (float) ($item->total_pieces ?? 0) * $avgPrice;
-            }
-
-            $custProfit = $custRevenue - $custCogs;
-
-            if ($custRevenue > 0) {
-                $customerProfits[] = [
-                    'id' => $customer->id,
-                    'name' => $customer->customer_name,
-                    'balance' => $balanceService->getCustomerBalance($customer->id),
-                    'revenue' => round($custRevenue, 2),
-                    'cogs' => round($custCogs, 2),
-                    'profit' => round($custProfit, 2),
-                ];
-            }
-        }
-
-        // Sort by profit descending and take top 10
-        usort($customerProfits, function($a, $b) {
-            return $b['profit'] <=> $a['profit'];
-        });
-        $topCustomers = array_slice($customerProfits, 0, 10);
-
-        return response()->json([
-            'products' => $productStats,
-            'total_gross_profit' => round($totalGrossProfit, 2),
-            'total_expenses' => round($totalExpenses, 2),
-            'net_profit' => round($totalGrossProfit - $totalExpenses, 2),
-            'top_customers' => $topCustomers
-        ]);
-    }
-
     public function purchase_report()
     {
         $products = \App\Models\Product::orderBy('item_name')->get();
@@ -1344,6 +833,8 @@ class ReportingController extends Controller
             ->join('products', 'purchase_items.product_id', '=', 'products.id')
             ->join('vendors', 'purchases.vendor_id', '=', 'vendors.id') // join vendor table
             ->leftJoin('units', 'products.unit_id', '=', 'units.id')
+            ->whereNull('purchases.deleted_at')
+            ->whereIn('purchases.status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
             ->select(
                 'purchases.purchase_date',
                 'purchases.invoice_no',
@@ -1394,6 +885,12 @@ class ReportingController extends Controller
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->leftJoin('vendors', 'sale_items.vendor_id', '=', 'vendors.id')
             ->where('sale_items.is_manual', 1)
+            ->where(function ($q) {
+                $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+            })
+            ->where(function ($q) {
+                $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+            })
             ->select(
                 'sales.created_at as purchase_date',
                 'sales.invoice_no',
@@ -1782,8 +1279,8 @@ class ReportingController extends Controller
                 ->pluck('party_id')
                 ->toArray();
 
-            // Also include customers with opening balance
-            $obCustomerIds = \App\Models\Customer::where('opening_balance', '>', 0)
+            // Also include customers with non-zero opening balance
+            $obCustomerIds = \App\Models\Customer::where('opening_balance', '!=', 0)
                 ->pluck('id')
                 ->toArray();
 
@@ -1986,8 +1483,8 @@ class ReportingController extends Controller
                 ->pluck('party_id')
                 ->toArray();
 
-            // Also include vendors with opening balance
-            $obVendorIds = \App\Models\Vendor::where('opening_balance', '>', 0)
+            // Also include vendors with non-zero opening balance
+            $obVendorIds = \App\Models\Vendor::where('opening_balance', '!=', 0)
                 ->pluck('id')
                 ->toArray();
 
@@ -2128,703 +1625,12 @@ class ReportingController extends Controller
         ]);
     }
 
-    public function balance_sheet_report()
-    {
-        return view('admin_panel.reporting.balance_sheet');
-    }
-
-    public function fetch_balance_sheet(Request $request)
-    {
-        $date = $request->date ?: date('Y-m-d');
-        // Let's get "As Of Date" balances. If a future date is given, it still acts up to that point.
-        // We will include ending day inclusive so we add time OR use <=
-        $dateEnd = $date . ' 23:59:59';
-
-        $balanceService = app(\App\Services\BalanceService::class);
-
-        // 1. Current Assets
-        // Cash in Hand (head_id = 1)
-        // Cash at Bank (Usually head_id = 1, we can split them if we can identify them, but we'll show all assets)
-        $assetAccounts = DB::table('accounts')->whereIn('head_id', [1, 2])->get();
-        $cashAccounts = [];
-        $totalCashBank = 0;
-
-        foreach ($assetAccounts as $acc) {
-            // Need balance up to Date from Journal Entries
-            $balance = DB::table('journal_entries')
-                ->where('account_id', $acc->id)
-                ->where('entry_date', '<=', $dateEnd)
-                ->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as total')
-                ->value('total') ?? 0;
-            
-            $computed_balance = $acc->opening_balance + $balance;
-            if ($computed_balance != 0) {
-                $cashAccounts[] = [
-                    'name' => $acc->title,
-                    'balance' => $computed_balance
-                ];
-                $totalCashBank += $computed_balance;
-            }
-        }
-
-        // Account Receivables
-        $customers = DB::table('customers')->get();
-        $totalReceivables = 0;
-        foreach ($customers as $c) {
-            $bal = $balanceService->getCustomerBalanceBeforeDate($c->id, $dateEnd);
-            $totalReceivables += $bal;
-        }
-
-        // Stock in Trade
-        // Current Stock = Initial + Purchased - Sold
-        $products = DB::table('products')->get();
-        $totalInventory = 0;
-        foreach ($products as $p) {
-            // Initial
-            $initial = (float) DB::table('stock_movements')
-                ->where('product_id', $p->id)
-                ->where('ref_type', 'INIT')
-                ->where('created_at', '<=', $dateEnd)
-                ->sum('qty');
-
-            // Purchased
-            [$purchased, $purchaseAmount] = $this->getPurchasedQtyAndNetAmount($p->id, ['before' => $dateEnd]);
-
-            // Sold
-            $saleStats = DB::table('sale_items')
-                ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                ->where('sale_items.product_id', $p->id)
-                ->where('sales.created_at', '<=', $dateEnd)
-                ->selectRaw('COALESCE(SUM(sale_items.qty),0) as total_qty')
-                ->first();
-
-            $sold = (float) $saleStats->total_qty;
-
-            $balance = $initial + $purchased - $sold;
-
-            // Average Cost
-            $productPurchPrice = 0;
-            if ($p->size_mode === 'by_size') {
-                $m2PerPiece = (float) ($p->pieces_per_m2 ?? 0);
-                $purchPerM2 = (float) ($p->purchase_price_per_m2 ?? 0);
-                $productPurchPrice = $m2PerPiece * $purchPerM2;
-            } else {
-                $productPurchPrice = (float) ($p->purchase_price_per_piece ?? 0);
-            }
-
-            $initialAmount = $initial * $productPurchPrice;
-            $totalQtyIn = $initial + $purchased;
-            $avgCost = $totalQtyIn > 0 ? ($initialAmount + $purchaseAmount) / $totalQtyIn : $productPurchPrice;
-
-            if ($balance > 0) {
-                $totalInventory += ($balance * $avgCost);
-            }
-        }
-
-        $currentAssetsTotal = $totalCashBank + $totalReceivables + $totalInventory;
-        $fixedAssetsTotal = 0; // if you have fixed assets head, you can add here
-        $totalAssets = $currentAssetsTotal + $fixedAssetsTotal;
-
-        // 2. Liabilities
-        $vendors = DB::table('vendors')->get();
-        $totalPayables = 0;
-        foreach ($vendors as $v) {
-            $bal = $balanceService->getVendorBalanceBeforeDate($v->id, $dateEnd);
-            $totalPayables += $bal; // Vendor Balance (Cr is positive from BalanceService view)
-        }
-        $currentLiabilitiesTotal = $totalPayables;
-
-        // 3. Owner's Equity (Equity = Assets - Liabilities)
-        $equityTotal = $totalAssets - $currentLiabilitiesTotal;
-        $totalLiabilitiesAndEquity = $currentLiabilitiesTotal + $equityTotal;
-
-        return response()->json([
-            'date' => date('d-M-Y', strtotime($date)),
-            'assets' => [
-                'cash_bank' => $cashAccounts,
-                'total_cash_bank' => $totalCashBank,
-                'receivables' => $totalReceivables,
-                'inventory' => $totalInventory,
-                'current_total' => $currentAssetsTotal,
-                'fixed_total' => $fixedAssetsTotal,
-                'total' => $totalAssets
-            ],
-            'liabilities' => [
-                'payables' => $totalPayables,
-                'current_total' => $currentLiabilitiesTotal,
-                'equity' => $equityTotal,
-                'total' => $totalLiabilitiesAndEquity
-            ]
-        ]);
-    }
-
-    public function recovery_report()
-    {
-        return view('admin_panel.reporting.recovery_report');
-    }
-
-    public function fetch_recovery(Request $request)
-    {
-        $startDate = $request->start_date ?: '2000-01-01';
-        $endDate = $request->end_date ?: date('Y-m-d');
-        $dateEndParams = $endDate . ' 23:59:59';
-        
-        $balanceService = app(\App\Services\BalanceService::class);
-        $customers = DB::table('customers')->orderBy('customer_name')->get();
-        
-        $rows = [];
-        $totalOpening = 0;
-        $totalSales = 0;
-        $totalReceived = 0;
-        $totalFinal = 0;
-
-        foreach ($customers as $index => $c) {
-            $initialOpening = (float) ($c->opening_balance ?? 0);
-
-            $priorStats = DB::table('journal_entries')
-                ->where('party_type', \App\Models\Customer::class)
-                ->where('party_id', $c->id)
-                ->where('entry_date', '<', $startDate)
-                ->where('description', 'NOT LIKE', 'Opening Balance%')
-                ->selectRaw('COALESCE(SUM(debit), 0) as debits, COALESCE(SUM(credit), 0) as credits')
-                ->first();
-
-            $priorDebits = (float) ($priorStats->debits ?? 0);
-            $priorCredits = (float) ($priorStats->credits ?? 0);
-
-            $opening = $initialOpening + $priorDebits - $priorCredits;
-
-            $periodStats = DB::table('journal_entries')
-                ->where('party_type', \App\Models\Customer::class)
-                ->where('party_id', $c->id)
-                ->whereBetween('entry_date', [$startDate, $dateEndParams])
-                ->where('description', 'NOT LIKE', 'Opening Balance%')
-                ->selectRaw('COALESCE(SUM(debit), 0) as debits, COALESCE(SUM(credit), 0) as credits')
-                ->first();
-
-            $sales = (float) ($periodStats->debits ?? 0);
-            $received = (float) ($periodStats->credits ?? 0);
-
-            $final = $opening + $sales - $received;
-
-            if (abs($opening) > 0 || abs($sales) > 0 || abs($received) > 0 || abs($final) > 0) {
-                $rows[] = [
-                    'sr' => count($rows) + 1,
-                    'party' => $c->customer_name,
-                    'opening' => $opening,
-                    'sales' => $sales,
-                    'received' => $received,
-                    'final' => $final
-                ];
-
-                $totalOpening += $opening;
-                $totalSales += $sales;
-                $totalReceived += $received;
-                $totalFinal += $final;
-            }
-        }
-
-        return response()->json([
-            'date_range' => date('d-m-Y', strtotime($startDate)) . ' to ' . date('d-m-Y', strtotime($endDate)),
-            'rows' => $rows,
-            'totals' => [
-                'opening' => $totalOpening,
-                'sales' => $totalSales,
-                'received' => $totalReceived,
-                'final' => $totalFinal
-            ]
-        ]);
-    }
-
-    public function payable_report()
-    {
-        return view('admin_panel.reporting.payable_report');
-    }
-
-    public function fetch_payable(Request $request)
-    {
-        $startDate = $request->start_date ?: '2000-01-01';
-        $endDate = $request->end_date ?: date('Y-m-d');
-        $dateEndParams = $endDate . ' 23:59:59';
-        
-        $balanceService = app(\App\Services\BalanceService::class);
-        $vendors = DB::table('vendors')->orderBy('name')->get();
-        $apId = $balanceService->getAccountsPayableId();
-        
-        $rows = [];
-        $totalOpening = 0;
-        $totalPurchases = 0;
-        $totalPaid = 0;
-        $totalFinal = 0;
-
-        foreach ($vendors as $v) {
-            $initialOpening = (float) ($v->opening_balance ?? 0);
-
-            $priorStats = DB::table('journal_entries')
-                ->where('party_type', \App\Models\Vendor::class)
-                ->where('party_id', $v->id)
-                ->where('entry_date', '<', $startDate)
-                ->where('description', 'NOT LIKE', 'Opening Balance%')
-                ->selectRaw('COALESCE(SUM(credit), 0) as credits, COALESCE(SUM(debit), 0) as debits')
-                ->first();
-
-            $priorCredits = (float) ($priorStats->credits ?? 0);
-            $priorDebits = (float) ($priorStats->debits ?? 0);
-
-            $opening = $initialOpening + $priorCredits - $priorDebits;
-            
-            $purchasesRaw = DB::table('purchases')
-                ->where('vendor_id', $v->id)
-                ->where('status_purchase', 'approved')
-                ->whereBetween('purchase_date', [$startDate, $endDate])
-                ->sum('net_amount');
-
-            $returnsRaw = DB::table('purchase_returns')
-                ->where('vendor_id', $v->id)
-                ->whereBetween('return_date', [$startDate, $endDate])
-                ->sum('net_amount');
-            
-            $purchases = (float) $purchasesRaw - (float) $returnsRaw;
-
-            $paid = (float) \App\Models\JournalEntry::where('party_type', \App\Models\Vendor::class)
-                ->where('party_id', $v->id)
-                ->where('account_id', $apId)
-                ->whereBetween('entry_date', [$startDate, $dateEndParams])
-                ->where('description', 'NOT LIKE', 'Opening Balance%')
-                ->sum('debit');
-            
-            $final = $opening + $purchases - $paid;
-
-            if (abs($opening) > 0.01 || abs($purchases) > 0.01 || abs($paid) > 0.01 || abs($final) > 0.01) {
-                $rows[] = [
-                    'sr' => count($rows) + 1,
-                    'party' => $v->name,
-                    'opening' => $opening,
-                    'purchases' => $purchases,
-                    'paid' => $paid,
-                    'final' => $final
-                ];
-
-                $totalOpening += $opening;
-                $totalPurchases += $purchases;
-                $totalPaid += $paid;
-                $totalFinal += $final;
-            }
-        }
-
-        return response()->json([
-            'date_range' => date('d-m-Y', strtotime($startDate)) . ' to ' . date('d-m-Y', strtotime($endDate)),
-            'rows' => $rows,
-            'totals' => [
-                'opening' => $totalOpening,
-                'purchases' => $totalPurchases,
-                'paid' => $totalPaid,
-                'final' => $totalFinal
-            ]
-        ]);
-    }
-
-    public function parties_balance_report()
-    {
-        return view('admin_panel.reporting.parties_balance_report');
-    }
-
-    public function fetch_parties_balance(Request $request)
-    {
-        $reportType = $request->report_type ?: 'BOTH'; // RECEIVABLE, PAYABLE, BOTH
-        $showZero = $request->show_zero == 'true';
-        $searchParty = $request->party_name;
-        $searchMobile = $request->mobile;
-        
-        $balanceService = app(\App\Services\BalanceService::class);
-        $apId = $balanceService->getAccountsPayableId();
-        
-        $parties = [];
-        
-        // Fetch Customers in 1 Batch Query
-        if ($reportType == 'BOTH' || $reportType == 'RECEIVABLE') {
-            $custBalances = DB::table('journal_entries')
-                ->where('party_type', \App\Models\Customer::class)
-                ->selectRaw('party_id, COALESCE(SUM(debit) - SUM(credit), 0) as balance')
-                ->groupBy('party_id')
-                ->pluck('balance', 'party_id');
-
-            $customers = DB::table('customers')->get();
-            foreach ($customers as $c) {
-                if ($searchParty && stripos($c->customer_name, $searchParty) === false) continue;
-                if ($searchMobile && stripos($c->mobile, $searchMobile) === false) continue;
-                
-                $balance = (float) ($custBalances[$c->id] ?? 0);
-                $parties[] = [
-                    'code' => sprintf("C%04d", $c->id),
-                    'title' => $c->customer_name,
-                    'mobile' => $c->mobile,
-                    'balance' => $balance,
-                    'type' => 'customer'
-                ];
-            }
-        }
-
-        // Fetch Vendors in 1 Batch Query
-        if ($reportType == 'BOTH' || $reportType == 'PAYABLE') {
-            $vendorBalances = DB::table('journal_entries')
-                ->where('party_type', \App\Models\Vendor::class)
-                ->where('account_id', $apId)
-                ->selectRaw('party_id, COALESCE(SUM(credit) - SUM(debit), 0) as balance')
-                ->groupBy('party_id')
-                ->pluck('balance', 'party_id');
-
-            $vendors = DB::table('vendors')->get();
-            foreach ($vendors as $v) {
-                if ($searchParty && stripos($v->name, $searchParty) === false) continue;
-                if ($searchMobile && stripos($v->phone, $searchMobile) === false) continue;
-                
-                $balance = (float) ($vendorBalances[$v->id] ?? 0);
-                $parties[] = [
-                    'code' => sprintf("V%04d", $v->id),
-                    'title' => $v->name,
-                    'mobile' => $v->phone,
-                    'balance' => -$balance,
-                    'type' => 'vendor'
-                ];
-            }
-        }
-
-        $rows = [];
-        $totalReceivable = 0;
-        $totalPayable = 0;
-        $sr = 1;
-
-        foreach ($parties as $p) {
-            $bal = $p['balance'];
-            
-            $receivable = 0;
-            $payable = 0;
-
-            if ($bal > 0) {
-                $receivable = $bal;
-            } elseif ($bal < 0) {
-                $payable = abs($bal);
-            }
-
-            // Apply strict type filters if there's any overflow
-            if ($reportType == 'RECEIVABLE' && $receivable == 0 && !$showZero) continue;
-            if ($reportType == 'PAYABLE' && $payable == 0 && !$showZero) continue;
-            
-            if (!$showZero && $receivable == 0 && $payable == 0) continue;
-
-            $rows[] = [
-                'sr' => $sr++,
-                'code' => $p['code'],
-                'title' => $p['title'],
-                'mobile' => $p['mobile'] ?? '-',
-                'receivable' => $receivable,
-                'payable' => $payable,
-                'notes' => ''
-            ];
-
-            $totalReceivable += $receivable;
-            $totalPayable += $payable;
-        }
-
-        return response()->json([
-            'rows' => $rows,
-            'totals' => [
-                'receivable' => $totalReceivable,
-                'payable' => $totalPayable
-            ]
-        ]);
-    }
-    public function aging_report()
-    {
-        return view('admin_panel.reporting.aging_report');
-    }
-
-    public function fetch_aging(Request $request)
-    {
-        $type     = $request->type ?: 'receivable'; // receivable | payable
-        $asOfDate = $request->as_of_date ?: date('Y-m-d');
-        $today    = \Carbon\Carbon::parse($asOfDate);
-
-        $balanceService = app(\App\Services\BalanceService::class);
-
-        $rows = [];
-        $grandTotal     = 0;
-        $grandCurrent   = 0;
-        $grand15        = 0;
-        $grand30        = 0;
-        $grand45        = 0;
-        $grand60        = 0;
-        $grand75        = 0;
-        $grand90plus    = 0;
-
-        if ($type === 'receivable') {
-            // Customer Aging: Each Sale invoice outstanding
-            $customers = DB::table('customers')->get();
-
-            foreach ($customers as $c) {
-                $totalBalance = $balanceService->getCustomerBalance($c->id);
-                if ($totalBalance <= 0) continue; // skip if no balance
-
-                // Get all sale invoices for this customer
-                $invoices = DB::table('sales')
-                    ->where('customer_id', $c->id)
-                    ->where('created_at', '<=', $asOfDate . ' 23:59:59')
-                    ->select('id', 'invoice_no', 'total_net', 'created_at')
-                    ->orderBy('created_at')
-                    ->get();
-
-                // Distribute total balance across invoices by age (FIFO)
-                $remaining = $totalBalance;
-
-                $bucket_current = 0;
-                $bucket_15 = 0;
-                $bucket_30 = 0;
-                $bucket_45 = 0;
-                $bucket_60 = 0;
-                $bucket_75 = 0;
-                $bucket_90plus = 0;
-
-                foreach ($invoices as $inv) {
-                    if ($remaining <= 0) break;
-                    $invAmt  = min((float) $inv->total_net, $remaining);
-                    $days    = (int) \Carbon\Carbon::parse($inv->created_at)->diffInDays($today);
-                    $remaining -= $invAmt;
-
-                    if ($days == 0)      $bucket_current += $invAmt;
-                    elseif ($days <= 15) $bucket_15      += $invAmt;
-                    elseif ($days <= 30) $bucket_30      += $invAmt;
-                    elseif ($days <= 45) $bucket_45      += $invAmt;
-                    elseif ($days <= 60) $bucket_60      += $invAmt;
-                    elseif ($days <= 75) $bucket_75      += $invAmt;
-                    else                 $bucket_90plus  += $invAmt;
-                }
-
-                // Any remaining (from opening balance) goes to 90+
-                if ($remaining > 0) $bucket_90plus += $remaining;
-
-                $rows[] = [
-                    'name'      => $c->customer_name,
-                    'mobile'    => $c->mobile ?? '',
-                    'total'     => $totalBalance,
-                    'current'   => $bucket_current,
-                    '15d'       => $bucket_15,
-                    '30d'       => $bucket_30,
-                    '45d'       => $bucket_45,
-                    '60d'       => $bucket_60,
-                    '75d'       => $bucket_75,
-                    '90plus'    => $bucket_90plus,
-                ];
-
-                $grandTotal   += $totalBalance;
-                $grandCurrent += $bucket_current;
-                $grand15      += $bucket_15;
-                $grand30      += $bucket_30;
-                $grand45      += $bucket_45;
-                $grand60      += $bucket_60;
-                $grand75      += $bucket_75;
-                $grand90plus  += $bucket_90plus;
-            }
-        } else {
-            // Vendor Aging (Payable)
-            $vendors = DB::table('vendors')->get();
-
-            foreach ($vendors as $v) {
-                $totalBalance = $balanceService->getVendorBalance($v->id);
-                if ($totalBalance <= 0) continue; // we owe them
-
-                $invoices = DB::table('purchases')
-                    ->where('vendor_id', $v->id)
-                    ->where('purchase_date', '<=', $asOfDate)
-                    ->where('status_purchase', 'approved')
-                    ->select('id', 'invoice_no', 'net_amount', 'purchase_date')
-                    ->orderBy('purchase_date')
-                    ->get();
-
-                $remaining = $totalBalance;
-
-                $bucket_current = 0;
-                $bucket_15 = 0;
-                $bucket_30 = 0;
-                $bucket_45 = 0;
-                $bucket_60 = 0;
-                $bucket_75 = 0;
-                $bucket_90plus = 0;
-
-                foreach ($invoices as $inv) {
-                    if ($remaining <= 0) break;
-                    $invAmt  = min((float) $inv->net_amount, $remaining);
-                    $days    = (int) \Carbon\Carbon::parse($inv->purchase_date)->diffInDays($today);
-                    $remaining -= $invAmt;
-
-                    if ($days == 0)      $bucket_current += $invAmt;
-                    elseif ($days <= 15) $bucket_15      += $invAmt;
-                    elseif ($days <= 30) $bucket_30      += $invAmt;
-                    elseif ($days <= 45) $bucket_45      += $invAmt;
-                    elseif ($days <= 60) $bucket_60      += $invAmt;
-                    elseif ($days <= 75) $bucket_75      += $invAmt;
-                    else                 $bucket_90plus  += $invAmt;
-                }
-
-                if ($remaining > 0) $bucket_90plus += $remaining;
-
-                $rows[] = [
-                    'name'      => $v->name,
-                    'mobile'    => $v->phone ?? '',
-                    'total'     => $totalBalance,
-                    'current'   => $bucket_current,
-                    '15d'       => $bucket_15,
-                    '30d'       => $bucket_30,
-                    '45d'       => $bucket_45,
-                    '60d'       => $bucket_60,
-                    '75d'       => $bucket_75,
-                    '90plus'    => $bucket_90plus,
-                ];
-
-                $grandTotal   += $totalBalance;
-                $grandCurrent += $bucket_current;
-                $grand15      += $bucket_15;
-                $grand30      += $bucket_30;
-                $grand45      += $bucket_45;
-                $grand60      += $bucket_60;
-                $grand75      += $bucket_75;
-                $grand90plus  += $bucket_90plus;
-            }
-        }
-
-        return response()->json([
-            'as_of_date' => $today->format('d-M-Y'),
-            'rows'       => $rows,
-            'totals'     => [
-                'total'     => $grandTotal,
-                'current'   => $grandCurrent,
-                '15d'       => $grand15,
-                '30d'       => $grand30,
-                '45d'       => $grand45,
-                '60d'       => $grand60,
-                '75d'       => $grand75,
-                '90plus'    => $grand90plus,
-            ]
-        ]);
-    }
-    public function executive_report()
-    {
-        return view('admin_panel.reporting.executive_report');
-    }
-
-    public function fetch_executive_report(Request $request)
-    {
-        $today = date('Y-m-d');
-        $startOfMonth = date('Y-m-01');
-        $endOfMonth = date('Y-m-t');
-
-        // Sales
-        $salesToday = DB::table('sales')->whereDate('created_at', $today)->sum('total_net');
-        $salesMonth = DB::table('sales')->whereBetween('created_at', [$startOfMonth . ' 00:00:00', $endOfMonth . ' 23:59:59'])->sum('total_net');
-
-        // Purchases
-        $purchasesToday = DB::table('purchases')->whereDate('purchase_date', $today)->sum('net_amount');
-        $purchasesMonth = DB::table('purchases')->whereBetween('purchase_date', [$startOfMonth, $endOfMonth])->sum('net_amount');
-
-        // Expenses
-        $expensesTodayV1 = DB::table('expense_vouchers')->where('entry_date', $today)->sum('total_amount');
-        $expensesTodayV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->where('date', $today)->sum('total_amount');
-        $expensesToday = $expensesTodayV1 + $expensesTodayV2;
-
-        $expensesMonthV1 = DB::table('expense_vouchers')->whereBetween('entry_date', [$startOfMonth, $endOfMonth])->sum('total_amount');
-        $expensesMonthV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->whereBetween('date', [$startOfMonth, $endOfMonth])->sum('total_amount');
-        $expensesMonth = $expensesMonthV1 + $expensesMonthV2;
-
-        // Cash & Bank Balances
-        $cashAccounts = DB::table('accounts')
-            ->join('account_heads', 'accounts.head_id', '=', 'account_heads.id')
-            ->where('account_heads.name', 'like', '%Cash%')
-            ->select('accounts.title', 'accounts.current_balance')
-            ->get();
-
-        $bankAccounts = DB::table('accounts')
-            ->join('account_heads', 'accounts.head_id', '=', 'account_heads.id')
-            ->where('account_heads.name', 'like', '%Bank%')
-            ->select('accounts.title', 'accounts.current_balance')
-            ->get();
-
-        $balanceService = app(\App\Services\BalanceService::class);
-        
-        // Receivables (Customers) in Single Query
-        $totalReceivables = DB::table('journal_entries')
-            ->where('party_type', \App\Models\Customer::class)
-            ->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as total')
-            ->value('total') ?? 0;
-
-        // Payables (Vendors) in Single Query
-        $apId = $balanceService->getAccountsPayableId();
-        $totalPayables = DB::table('journal_entries')
-            ->where('party_type', \App\Models\Vendor::class)
-            ->where('account_id', $apId)
-            ->selectRaw('COALESCE(SUM(credit) - SUM(debit), 0) as total')
-            ->value('total') ?? 0;
-
-        // Top 10 Customers by Profit
-        $customers = DB::table('customers')->get();
-        $customerProfits = [];
-        foreach ($customers as $c) {
-            $saleStats = DB::table('sale_items')
-                ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                ->join('products', 'products.id', '=', 'sale_items.product_id')
-                ->where('sales.customer_id', $c->id)
-                ->selectRaw('
-                    SUM(sale_items.total) as revenue, 
-                    SUM(sale_items.total_pieces * products.purchase_price_per_piece) as cogs
-                ')
-                ->first();
-
-            $revenue = (float) ($saleStats->revenue ?? 0);
-            $cogs = (float) ($saleStats->cogs ?? 0);
-            $profit = $revenue - $cogs;
-
-            if ($revenue > 0) {
-                $customerProfits[] = [
-                    'id' => $c->id,
-                    'name' => $c->customer_name,
-                    'profit' => $profit,
-                    'revenue' => $revenue,
-                    'balance' => $balanceService->getCustomerBalance($c->id)
-                ];
-            }
-        }
-
-        // Sort by profit descending
-        usort($customerProfits, fn($a, $b) => $b['profit'] <=> $a['profit']);
-        $topCustomers = array_slice($customerProfits, 0, 10);
-
-        return response()->json([
-            'sales' => [
-                'today' => $salesToday,
-                'month' => $salesMonth,
-            ],
-            'purchases' => [
-                'today' => $purchasesToday,
-                'month' => $purchasesMonth,
-            ],
-            'expenses' => [
-                'today' => $expensesToday,
-                'month' => $expensesMonth,
-            ],
-            'accounts' => [
-                'cash' => $cashAccounts,
-                'bank' => $bankAccounts,
-            ],
-            'receivables' => $totalReceivables,
-            'payables' => $totalPayables,
-            'top_customers' => $topCustomers,
-        ]);
-    }
-
     private function getPurchasedQtyAndNetAmount(int $productId, $dateFilter = [], $warehouseId = null): array
     {
         $query = DB::table('purchase_items')
             ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->where('purchase_items.product_id', $productId)
+            ->whereNull('purchases.deleted_at')
             ->whereIn('purchases.status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
 
         if ($warehouseId && $warehouseId !== 'all') {
@@ -3037,11 +1843,14 @@ class ReportingController extends Controller
                 DB::raw("COALESCE(product_departments.name, '-') as department_name"),
                 DB::raw("COALESCE(categories.name, '-') as category_name"),
                 'sale_items.total_pieces as sold_qty',
-                'sale_items.total as gross_amount'
+                DB::raw('CASE WHEN COALESCE(sales.is_complementary, 0) = 1 THEN 0 ELSE sale_items.total END as gross_amount')
             )
-            ->whereIn('sales.sale_status', ['posted', 'completed', 'booked', 'draft'])
-            ->where('sales.order_status', '!=', 'cancelled')
-            ->where('sales.sale_status', '!=', 'cancelled');
+            ->where(function ($q) {
+                $q->whereNull('sales.sale_status')->orWhereNotIn('sales.sale_status', ['cancelled', 'draft']);
+            })
+            ->where(function ($q) {
+                $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
+            });
 
         if ($activeBranchId !== null) {
             $salesQuery->where('sales.branch_id', $activeBranchId);
@@ -3153,11 +1962,17 @@ class ReportingController extends Controller
         // 2. Query Returns Data (restricted to active branch)
         $returnQuery = DB::table('sale_return_items')
             ->join('sale_returns', 'sale_return_items.sale_return_id', '=', 'sale_returns.id')
+            ->leftJoin('products', 'sale_return_items.product_id', '=', 'products.id')
+            ->leftJoin('product_variants', 'sale_return_items.variant_id', '=', 'product_variants.id')
             ->select(
                 'sale_returns.customer_id',
                 'sale_return_items.product_id',
-                DB::raw("SUM(sale_return_items.qty) as return_qty"),
-                DB::raw("SUM(sale_return_items.line_total) as return_amount")
+                'sale_return_items.variant_id',
+                'sale_return_items.product_name as raw_item_name',
+                'products.item_name as base_product_name',
+                'product_variants.name as db_variant_name',
+                'sale_return_items.qty as return_qty',
+                'sale_return_items.line_total as return_amount'
             )
             ->whereIn('sale_returns.status', ['approved', 'posted', 'completed']);
 
@@ -3177,18 +1992,52 @@ class ReportingController extends Controller
         if (!empty($productIds)) {
             $returnQuery->whereIn('sale_return_items.product_id', $productIds);
         }
-
-        $returnsData = $returnQuery->groupBy('sale_returns.customer_id', 'sale_return_items.product_id')->get();
-
-        // Build Lookup key for returns: "cust_id_prod_id"
-        $returnsLookup = [];
-        foreach ($returnsData as $r) {
-            $key = ($r->customer_id ?? 0) . '_' . ($r->product_id ?? 0);
-            $returnsLookup[$key] = [
-                'return_qty' => (float) $r->return_qty,
-                'return_amount' => (float) $r->return_amount,
-            ];
+        if (!empty($categoryIds)) {
+            $returnQuery->whereIn('products.category_id', $categoryIds);
         }
+        if (!empty($brandIds)) {
+            $returnQuery->whereIn('products.brand_id', $brandIds);
+        }
+        if (!empty($departmentIds)) {
+            $returnQuery->whereIn('products.department_id', $departmentIds);
+        }
+
+        $returnsData = $returnQuery->get();
+
+        // Build Lookup key for returns matching the exact (customer_id, product_id, displayName) key, plus fallback (customer_id, product_id)
+        $returnsLookupExact = [];
+        $returnsLookupFallback = [];
+        foreach ($returnsData as $r) {
+            $baseName = trim((string) ($r->base_product_name ?? ''));
+            $rawName = trim((string) ($r->raw_item_name ?? ''));
+            $variantLabel = trim((string) ($r->db_variant_name ?? ''));
+            if ($baseName !== '' && $variantLabel !== '') {
+                if (stripos($variantLabel, $baseName . ' ') === 0) {
+                    $variantLabel = trim(substr($variantLabel, strlen($baseName)));
+                }
+                $displayName = $baseName . ' — ' . $variantLabel;
+            } else {
+                $displayName = $baseName !== '' ? $baseName : ($rawName !== '' ? $rawName : 'Manual Item');
+            }
+
+            $cId = $r->customer_id ?? 0;
+            $pId = $r->product_id ?? 0;
+            $exactKey = $cId . '|' . $pId . '|' . strtolower($displayName);
+            $fallbackKey = $cId . '_' . $pId;
+
+            if (!isset($returnsLookupExact[$exactKey])) {
+                $returnsLookupExact[$exactKey] = ['return_qty' => 0.0, 'return_amount' => 0.0];
+            }
+            $returnsLookupExact[$exactKey]['return_qty'] += (float) $r->return_qty;
+            $returnsLookupExact[$exactKey]['return_amount'] += (float) $r->return_amount;
+
+            if (!isset($returnsLookupFallback[$fallbackKey])) {
+                $returnsLookupFallback[$fallbackKey] = ['return_qty' => 0.0, 'return_amount' => 0.0];
+            }
+            $returnsLookupFallback[$fallbackKey]['return_qty'] += (float) $r->return_qty;
+            $returnsLookupFallback[$fallbackKey]['return_amount'] += (float) $r->return_amount;
+        }
+        $consumedFallbackKeys = [];
 
         // 3. Group by Customer
         $grouped = [];
@@ -3222,9 +2071,20 @@ class ReportingController extends Controller
             }
 
             $prodId = $row->product_id ?? 0;
+            $exactKey = $custId . '|' . $prodId . '|' . strtolower($row->product_name);
             $lookupKey = $custId . '_' . $prodId;
-            $retQty = isset($returnsLookup[$lookupKey]) ? $returnsLookup[$lookupKey]['return_qty'] : 0;
-            $retAmt = isset($returnsLookup[$lookupKey]) ? $returnsLookup[$lookupKey]['return_amount'] : 0;
+            if (isset($returnsLookupExact[$exactKey])) {
+                $retQty = $returnsLookupExact[$exactKey]['return_qty'];
+                $retAmt = $returnsLookupExact[$exactKey]['return_amount'];
+                unset($returnsLookupExact[$exactKey]);
+            } elseif (isset($returnsLookupFallback[$lookupKey]) && !isset($consumedFallbackKeys[$lookupKey]) && $prodId > 0) {
+                $retQty = $returnsLookupFallback[$lookupKey]['return_qty'];
+                $retAmt = $returnsLookupFallback[$lookupKey]['return_amount'];
+                $consumedFallbackKeys[$lookupKey] = true;
+            } else {
+                $retQty = 0.0;
+                $retAmt = 0.0;
+            }
 
             $soldQty = (float) $row->sold_qty;
             $grossAmt = (float) $row->gross_amount;
@@ -3261,9 +2121,9 @@ class ReportingController extends Controller
             $totalGrossAmount += $grossAmt;
             $totalReturnAmount += $retAmt;
             $totalNetSaleAmount += $netAmt;
-            $totalInvoicesCount += (int) $row->invoice_count;
         }
 
+        $totalInvoicesCount = count($distinctSaleIds);
         $totalCustomersCount = count($grouped);
 
         $summary = [
@@ -3295,7 +2155,7 @@ class ReportingController extends Controller
                 $q->whereNull('sales.order_status')->orWhere('sales.order_status', '!=', 'cancelled');
             })
             ->where(function ($q) {
-                $q->whereNull('sales.sale_status')->orWhere('sales.sale_status', '!=', 'cancelled');
+                $q->whereNull('sales.sale_status')->orWhereNotIn('sales.sale_status', ['cancelled', 'draft', 'booked']);
             });
 
         if ($request->filled('order_type')) {
@@ -3345,13 +2205,21 @@ class ReportingController extends Controller
             ->get()
             ->keyBy('sale_date');
 
+        $dailyReturns = DB::table('sale_returns')
+            ->whereIn('status', ['approved', 'posted', 'completed'])
+            ->whereYear('created_at', $year)
+            ->whereMonth('created_at', $month)
+            ->selectRaw('DATE(created_at) as ret_date, COALESCE(SUM(net_amount), 0) as total_returns')
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->pluck('total_returns', 'ret_date');
+
         $days = [];
         $monthTotal = 0;
         $monthOrders = 0;
         $bestDay = null;
 
         foreach ($dailyRows as $dateStr => $row) {
-            $sales = (float) $row->total_sales;
+            $sales = (float) $row->total_sales - (float) ($dailyReturns[$dateStr] ?? 0);
             $count = (int) $row->orders_count;
             $days[$dateStr] = [
                 'total_sales' => $sales,

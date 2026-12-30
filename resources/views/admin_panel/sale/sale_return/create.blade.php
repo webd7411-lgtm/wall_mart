@@ -339,6 +339,8 @@
                                     <tr>
                                         <input type="hidden" name="product_id[]" value="{{ $item['product_id'] }}">
                                         <input type="hidden" name="deal_id[]" value="{{ $item['deal_id'] ?? '' }}">
+                                        <input type="hidden" name="is_manual[]" value="{{ !empty($item['is_manual']) ? 1 : 0 }}">
+                                        <input type="hidden" name="manual_product_name[]" value="{{ !empty($item['is_manual']) ? ($item['product_name'] ?? '') : '' }}">
                                         <input type="hidden" name="color[]" value="{{ $item['color'] ?? '' }}">
                                         {{-- Hidden Discount to preserve refund math if needed --}}
                                         <input type="hidden" name="item_disc[]" class="item_disc"

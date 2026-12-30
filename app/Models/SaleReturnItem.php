@@ -12,6 +12,7 @@ class SaleReturnItem extends Model
     protected $fillable = [
         'sale_return_id',
         'product_id',
+        'variant_id',
         'deal_id',
         'deal_items',
         'is_manual',
