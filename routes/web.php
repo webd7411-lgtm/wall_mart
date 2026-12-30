@@ -635,4 +635,14 @@ Route::get('/notifications/fetch', [\App\Http\Controllers\SystemNotificationCont
 
 require __DIR__.'/auth.php';
 
+
 require __DIR__.'/hr.php';
+
+// License pages (no auth, stay open while locked)
+Route::get('/license/locked', function (\App\Services\LicenseService $license) {
+    return response()->view('license.locked', $license->lockData());
+})->name('license.locked');
+
+Route::get('/license', [\App\Http\Controllers\LicenseController::class, 'show'])->name('license.status');
+Route::post('/license/upload', [\App\Http\Controllers\LicenseController::class, 'upload'])->name('license.upload');
+

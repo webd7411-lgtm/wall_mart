@@ -1350,6 +1350,12 @@
                             </a>
                         @endcanany
 
+                        <!-- License Update Button -->
+                        <a href="{{ route('license.status') }}" class="header-support-btn d-none d-md-flex" title="License Status &amp; Update" style="text-decoration: none;">
+                            <i class="fas fa-id-card" style="color: #38bdf8; font-size: 13.5px;"></i>
+                            <span>License</span>
+                        </a>
+
                         <!-- Stacked on mobile: Branch Dropdown on top, Notification Bell underneath -->
                         <div class="header-branch-bell-wrapper">
 
@@ -1404,6 +1410,9 @@
                                         <i class="fas fa-cog text-secondary mr-2"></i> Settings
                                     </a>
                                 @endcanany
+                                <a class="dropdown-item d-flex align-items-center text-dark font-weight-bold py-2 mb-1" href="{{ route('license.status') }}" style="border-radius: 8px;">
+                                    <i class="fas fa-id-card text-secondary mr-2"></i> License &amp; Update
+                                </a>
                                 <form method="POST" action="{{ route('logout') }}" class="m-0">
                                     @csrf
                                     <button type="submit" class="dropdown-item d-flex align-items-center text-danger font-weight-bold py-2" style="border-radius: 8px; cursor: pointer;">
@@ -2341,6 +2350,9 @@
                                         </div>
                                     </div>
                                 </div>
+                                <a href="{{ route('license.status') }}" class="btn btn-outline-primary btn-block font-weight-bold d-flex align-items-center justify-content-center py-2 mb-2" style="border-radius: 8px; font-size: 13px; gap: 6px;">
+                                    <i class="fas fa-id-card"></i> License &amp; Update
+                                </a>
                                 <form method="POST" action="{{ route('logout') }}" class="px-2">
                                     @csrf
                                     <button type="submit" class="btn btn-danger btn-block font-weight-bold d-flex align-items-center justify-content-center py-2" style="border-radius: 8px; font-size: 13px; gap: 6px;">
@@ -2410,6 +2422,7 @@
         @endif
 
         <div class="app-page-body">
+            @include('license.banner')
             @yield('content')
         </div>
 
