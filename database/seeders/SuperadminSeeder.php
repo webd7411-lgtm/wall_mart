@@ -24,15 +24,17 @@ class SuperAdminSeeder extends Seeder
         // We will assign all existing permissions just in case.
         $role->syncPermissions(Permission::all());
 
-        // Create Super Admin User
+        // Create Super Admin User. The desktop installer supplies a random
+        // password through .env; local development keeps the old default.
+        $email = env('SUPERADMIN_EMAIL', 'superadmin@example.com');
+        $password = env('SUPERADMIN_PASSWORD', 'password123');
+
         $user = User::firstOrCreate(
-            ['email' => 'superadmin@example.com'],
+            ['email' => $email],
             [
                 'name' => 'Super Admin',
-                'password' => bcrypt('password123') // Default password
+                'password' => bcrypt($password),
             ]
-            // atif@gmail.com
-            // 12345678
         );
 
         $user->assignRole($role);

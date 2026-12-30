@@ -105,7 +105,7 @@ return new class extends Migration
             if (!$restaurant) {
                 DB::table('branches')->insert([
                     'id' => 2,
-                    'name' => 'Restaurant',
+                    'name' => 'Gupshup Restaurant',
                     'type' => 'restaurant',
                     'address' => 'Food Branch',
                     'number' => '0000000000',

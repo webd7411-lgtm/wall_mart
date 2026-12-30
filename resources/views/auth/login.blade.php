@@ -1,5 +1,5 @@
 @php
-    $companyName = \App\Models\Setting::get('company_name', 'TrendHub');
+    $companyName = \App\Models\Setting::get('company_name', 'Gupshup Restaurant');
 @endphp
 <!DOCTYPE html>
 <html lang="en">
