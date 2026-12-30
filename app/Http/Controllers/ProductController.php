@@ -496,6 +496,7 @@ class ProductController extends Controller
             'sub_category_relation',
             'unit',
             'brand',
+            'activeDiscount',
         ])->withSum('warehouseStocks', 'total_pieces');
 
         // ── Filters ──
@@ -769,6 +770,7 @@ class ProductController extends Controller
         $query = Product::with([
                 'category_relation',
                 'department',
+                'activeDiscount',
                 'activeVariants.shopStocks' => function ($q) use ($branchId) {
                     $q->withoutBranch()->where('branch_id', $branchId);
                 },
