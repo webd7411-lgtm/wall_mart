@@ -180,7 +180,7 @@ $buildInfo = @(
     'Gupshup Restaurant Offline Bundle',
     "Bundle version: $Version",
     'Built: ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'),
-    'Built from branch: feature/licensing',
+    'Built from branch: restaurant',
     '',
     'Run INSTALL.bat to install. The installer automatically runs migrations and DatabaseSeeder.'
 ) -join "`r`n"

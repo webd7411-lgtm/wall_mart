@@ -11,7 +11,7 @@ return [
     | into storage/app/updater/feed_url.json.
     |
     */
-    'default_feed_url' => env('UPDATE_FEED_URL', 'https://yourdomain.com/updates/desktop/latest.json'),
+    'default_feed_url' => env('UPDATE_FEED_URL', 'https://gupshup.prowave.pk/updates/desktop/latest.json'),
 
     'feed_url_file' => storage_path('app/updater/feed_url.json'),
 

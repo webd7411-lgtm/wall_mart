@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$Version,
-    [string]$BaseUrl = 'https://yourdomain.com/updates/desktop',
+    [string]$BaseUrl = 'https://gupshup.prowave.pk/updates/desktop',
     [string]$ReleaseNotes = '',
     [switch]$FullInstallerRequired,
     [string]$Root = '',
