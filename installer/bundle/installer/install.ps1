@@ -142,8 +142,15 @@ try {
             $chosenDbPort = Find-FreePort 3307 100
         }
 
+        $bundleVersion = '1.0.0'
+        $versionFile = Join-Path $sourceRoot 'installer\version.txt'
+        if (Test-Path $versionFile) {
+            $vText = (Get-Content $versionFile -Raw).Trim()
+            if ($vText) { $bundleVersion = $vText }
+        }
+
         $info = [pscustomobject]@{
-            version           = '1.0.0'
+            version           = $bundleVersion
             installed_at      = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
             install_dir       = $InstallDir
             web_port          = $chosenWebPort
@@ -180,6 +187,8 @@ try {
         '__DB_USER__'       = [string]$info.db_user
         '__DB_PASSWORD__'   = [string]$info.db_password
         '__APP_KEY__'       = ''
+        '__APP_VERSION__'   = $(if ($info.version) { [string]$info.version } else { '1.0.0' })
+        '__UPDATE_FEED_URL__' = 'https://yourdomain.com/updates/desktop/latest.json'
         '__ADMIN_EMAIL__'   = [string]$info.admin_email
         '__ADMIN_PASSWORD__' = [string]$info.admin_password
     }

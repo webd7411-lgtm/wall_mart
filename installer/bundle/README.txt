@@ -53,9 +53,20 @@ DATA AND BACKUPS
 - Database files    : <install folder>\data\mysql
 - Logs              : <install folder>\logs and <install folder>\app\storage\logs
 - Uploaded files    : <install folder>\app\public\uploads
+- Update backups    : <install folder>\backups
 
 Copy data\mysql (and app\public\uploads) for backups while services are stopped,
 or use mysqldump from runtime\mysql\bin.
+
+SOFTWARE UPDATES
+----------------
+1. Open Settings -> Software Update in the admin panel.
+2. Confirm the Update Feed URL (or set UPDATE_FEED_URL in app\.env).
+3. Click "Check for Updates".
+4. If a new version is available, click "Install Update" and do not use the POS
+   until the update completes and the page reloads.
+5. Before replacing code, the updater automatically backs up the database and
+   current code to <install folder>\backups\ and rolls back on failure.
 
 IMPORTANT
 ---------

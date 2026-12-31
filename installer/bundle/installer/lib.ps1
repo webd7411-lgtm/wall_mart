@@ -280,6 +280,7 @@ function Get-ApacheConf([string]$Root) {
 }
 
 function Test-ApacheConfig([string]$Root) {
+    Remove-Item Env:AP_PARENT_PID -ErrorAction SilentlyContinue
     $httpd = Get-ApacheExe $Root
     $conf = Get-ApacheConf $Root
     $r = Invoke-Captured $httpd @('-f', $conf, '-t')
@@ -299,6 +300,7 @@ function Get-ApacheProcesses([string]$Root) {
 }
 
 function Start-ApacheServer([string]$Root, $Info) {
+    Remove-Item Env:AP_PARENT_PID -ErrorAction SilentlyContinue
     $httpd = Get-ApacheExe $Root
     $conf = Get-ApacheConf $Root
     $port = [int]$Info.web_port

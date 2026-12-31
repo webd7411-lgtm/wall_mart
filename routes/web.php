@@ -558,6 +558,13 @@ Route::middleware('auth')->group(function () {
     // Settings & Notifications
     Route::get('/settings', [App\Http\Controllers\SettingsController::class, 'index'])->middleware('permission:settings.view|settings.read')->name('settings.index');
     Route::post('/settings', [App\Http\Controllers\SettingsController::class, 'update'])->middleware('permission:settings.edit|settings.update')->name('settings.update');
+
+    // Software Update
+    Route::get('/software-update', [App\Http\Controllers\SoftwareUpdateController::class, 'index'])->middleware('permission:settings.view|settings.read')->name('software.update');
+    Route::post('/software-update/feed-url', [App\Http\Controllers\SoftwareUpdateController::class, 'saveFeedUrl'])->middleware('permission:settings.edit|settings.update')->name('software.update.feed-url');
+    Route::post('/software-update/check', [App\Http\Controllers\SoftwareUpdateController::class, 'check'])->middleware('permission:settings.view|settings.read')->name('software.update.check');
+    Route::post('/software-update/install', [App\Http\Controllers\SoftwareUpdateController::class, 'install'])->middleware('permission:settings.edit|settings.update')->name('software.update.install');
+    Route::get('/software-update/status', [App\Http\Controllers\SoftwareUpdateController::class, 'status'])->middleware('permission:settings.view|settings.read')->name('software.update.status');
     // Return Policy Settings
     Route::get('/settings/return-policy', [App\Http\Controllers\SettingsController::class, 'returnSettings'])->middleware('permission:settings.view|settings.read')->name('settings.return-policy');
     Route::post('/settings/return-policy', [App\Http\Controllers\SettingsController::class, 'updateReturnSettings'])->middleware('permission:settings.edit|settings.update')->name('settings.return-policy.update');

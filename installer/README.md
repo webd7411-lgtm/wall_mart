@@ -74,3 +74,22 @@ Installed folder contains:
 - `Start Services (Background).vbs` - starts services silently (used by Startup shortcut)
 - `Stop Gupshup Restaurant.vbs` - stops MySQL and Apache
 - `Uninstall Gupshup Restaurant.bat` - stops services, removes shortcuts, optionally keeps data
+
+## Building and publishing desktop software updates
+
+Clients on an updater-enabled build can update in-app via **Settings → Software Update → Check for Updates → Install Update**. (Existing clients on older builds without the updater must run the full installer once to receive the updater.)
+
+Release workflow:
+
+1. Edit and test your code on `feature/licensing`.
+2. Build the update zip and `latest.json` manifest:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-update.ps1 `
+  -Version 1.0.1 -BaseUrl "https://yourdomain.com/updates/desktop"
+```
+
+3. Upload the contents of `dist\updates\` (`Gupshup-Restaurant-1.0.1.zip` and `latest.json`) to `https://yourdomain.com/updates/desktop/`.
+4. On the client PC, the admin opens **Settings → Software Update**, clicks **Check for Updates**, and clicks **Install Update**.
+
+The updater verifies SHA-256, backs up the database (`backups\db-*.sql`) and code (`backups\code-*`), replaces only application code, runs `php artisan migrate --force`, restarts Apache/MySQL, and rolls back automatically if any step fails. `.env`, `data\mysql`, `public\uploads`, and `license.lic` are never overwritten.

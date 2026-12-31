@@ -7,11 +7,18 @@
                 <div class="card">
                     <div class="card-header d-flex flex-wrap align-items-center justify-content-between">
                         <h3 class="card-title mb-0">{{ !empty($isRestaurant) ? 'Restaurant POS Settings' : 'ERP Settings' }}</h3>
-                        @if(isset($selectedBranch))
-                            <span class="badge badge-primary px-3 py-2 font-weight-bold" style="font-size: 0.85rem;">
-                                <i class="fas fa-building mr-1"></i> Branch: {{ $selectedBranch->name }}
-                            </span>
-                        @endif
+                        <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                            @canany(['settings.view', 'settings.read'])
+                                <a href="{{ route('software.update') }}" class="btn btn-sm btn-outline-primary font-weight-bold">
+                                    <i class="fas fa-cloud-download-alt mr-1"></i> Software Update
+                                </a>
+                            @endcanany
+                            @if(isset($selectedBranch))
+                                <span class="badge badge-primary px-3 py-2 font-weight-bold" style="font-size: 0.85rem;">
+                                    <i class="fas fa-building mr-1"></i> Branch: {{ $selectedBranch->name }}
+                                </span>
+                            @endif
+                        </div>
                     </div>
                     <div class="card-body">
                         <!-- Branch Selection Banner -->

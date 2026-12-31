@@ -2,6 +2,7 @@ param(
     [string]$Root = '',
     [string]$XamppDir = 'C:\xampp',
     [string]$OutputDir = '',
+    [string]$Version = '1.0.0',
     [switch]$SkipZip
 )
 
@@ -173,9 +174,10 @@ Ok 'MySQL runtime copied.'
 # ---------------------------------------------------------------------------
 Step 'Copying installer scripts and templates...'
 Copy-Tree (Join-Path $Root 'installer\bundle') $bundleDir
+Set-Content -Path (Join-Path $bundleDir 'installer\version.txt') -Value $Version.Trim() -Encoding ASCII
 $buildInfo = @(
     'Gupshup Restaurant Offline Bundle',
-    'Bundle version: 1.0.0',
+    "Bundle version: $Version",
     'Built: ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'),
     'Built from branch: feature/licensing',
     '',

@@ -1914,7 +1914,7 @@
 
                             {{-- 9. Settings & Roles --}}
                             @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update', 'users.view', 'roles.view', 'permissions.view'])
-                            <li class="nav-item has-dropdown {{ request()->is('settings*') || request()->is('users*') || request()->is('roles*') || request()->is('permissions*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('settings*') || request()->is('software-update*') || request()->is('users*') || request()->is('roles*') || request()->is('permissions*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-user-cog text-info"></i>
                                     <span class="menu-title">Settings &amp; Roles</span>
@@ -1926,6 +1926,11 @@
                                         <li>
                                             <a href="{{ route('settings.index') }}">
                                                 <i class="fas fa-sliders-h text-secondary"></i> POS Settings
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('software.update') }}">
+                                                <i class="fas fa-cloud-download-alt text-primary"></i> Software Update
                                             </a>
                                         </li>
                                         @endcanany
