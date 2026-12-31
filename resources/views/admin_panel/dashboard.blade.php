@@ -624,11 +624,6 @@
             <h1>Welcome back, {{ Auth::user()->name }}! 👋</h1>
             <p>Here's what's happening with your business today — <span id="db-live-date">{{ date('l, d M Y') }}</span> &nbsp;|&nbsp; <span id="db-live-time">{{ date('h:i:s A') }}</span></p>
         </div>
-        @if(Auth::user()->usertype == 'admin')
-            <button class="db-btn-sync" id="btnSyncCloud">
-                <i class="fas fa-cloud-arrow-up"></i> Sync to Cloud
-            </button>
-        @endif
     </div>
 
     {{-- =============================================
@@ -1576,34 +1571,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
             });
         }
-    }
-
-    // ── 7. SYNC BUTTON ─────────────────────────────────────
-    const syncBtn = document.getElementById('btnSyncCloud');
-    if (syncBtn) {
-        syncBtn.addEventListener('click', function () {
-            syncBtn.disabled = true;
-            syncBtn.innerHTML = '<i class="fa fa-sync-alt fa-spin"></i> Syncing...';
-            Swal.fire({ title: 'Syncing Cloud...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            fetch('{{ route('admin.sync_to_cloud') }}', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' }
-            })
-            .then(r => r.json()).then(d => {
-                syncBtn.disabled = false;
-                syncBtn.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Sync to Cloud';
-                if (d.status === 'success') {
-                    Swal.fire({ icon:'success', title:'Sync Successful', text:d.message, confirmButtonColor:'#6366f1' })
-                        .then(() => location.reload());
-                } else {
-                    Swal.fire({ icon:'error', title:'Sync Failed', text: d.message || 'Error occurred.', confirmButtonColor:'#6366f1' });
-                }
-            }).catch(() => {
-                syncBtn.disabled = false;
-                syncBtn.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Sync to Cloud';
-                Swal.fire({ icon:'error', title:'Connection Error', text:'Could not reach cloud server.', confirmButtonColor:'#6366f1' });
-            });
-        });
     }
 
 });
