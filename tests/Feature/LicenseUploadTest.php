@@ -109,6 +109,17 @@ class LicenseUploadTest extends TestCase
         $status->assertSee('active');
     }
 
+    public function test_unlocked_updater_health_probe_returns_ok_without_login(): void
+    {
+        $file = UploadedFile::fake()->createWithContent('license.lic', $this->licenseContent());
+
+        $this->post('/license/upload', ['license_file' => $file])->assertRedirect('/home');
+
+        $this->withHeader('User-Agent', 'GupshupRestaurantInstaller/1.0')
+            ->get('/license')
+            ->assertOk();
+    }
+
     public function test_upload_rejects_another_machines_license(): void
     {
         $file = UploadedFile::fake()->createWithContent(

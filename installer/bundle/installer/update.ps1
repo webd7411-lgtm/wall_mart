@@ -260,12 +260,12 @@ try {
     Write-UpdaterStatus 'start' 90 'Starting Apache web server and verifying application...'
     Start-ApacheServer $InstallDir $info
     $baseUrl = "http://127.0.0.1:$($info.web_port)"
-    if (-not (Wait-HttpUp "$baseUrl/license" 45)) {
-        throw "Apache did not respond on $baseUrl/license after update."
+    if (-not (Wait-HttpUp "$baseUrl/license/locked" 45)) {
+        throw "Apache did not respond on $baseUrl/license/locked after update."
     }
-    $health = Get-HttpInfo "$baseUrl/license" 15000
+    $health = Get-HttpInfo "$baseUrl/license/locked" 15000
     if ($health.Status -ne 200) {
-        throw "Application health check failed on $baseUrl/license (HTTP $($health.Status))."
+        throw "Application health check failed on $baseUrl/license/locked (HTTP $($health.Status))."
     }
 
     # Update install.json version and updated_at

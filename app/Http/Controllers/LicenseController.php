@@ -25,8 +25,15 @@ class LicenseController extends Controller
         }
     }
 
-    public function show()
+    public function show(Request $request)
     {
+        // Desktop installer/updater health checks call GET /license without a
+        // session and expect HTTP 200 once the license is active.
+        if (! $this->license->isLocked()
+            && str_starts_with((string) $request->userAgent(), 'GupshupRestaurant')) {
+            return response('OK', 200);
+        }
+
         $this->authorizeIfUnlocked();
         return response()->view('license.status', $this->license->statusData());
     }
