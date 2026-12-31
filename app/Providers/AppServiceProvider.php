@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Services\Licensing\LicensePublicKey;
+use App\Services\Licensing\LicenseVerifier;
+use App\Services\Licensing\MachineIdProvider;
+use App\Services\Licensing\NativeMachineIdProvider;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +15,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(MachineIdProvider::class, NativeMachineIdProvider::class);
+        $this->app->singleton(LicenseVerifier::class, function () {
+            return new LicenseVerifier(LicensePublicKey::pem());
+        });
     }
 
     /**

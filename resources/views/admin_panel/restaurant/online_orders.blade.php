@@ -1011,10 +1011,77 @@
         window.open(url, '_blank', 'width=420,height=650,top=100,left=100,toolbar=no,scrollbars=yes');
     }
 
-    // Print KOT Popup
+    // Print KOT Popup (fallback) + auto department printer printing
+    function openKotPopup(url) {
+        window.open(url, '_blank', 'width=420,height=600,top=100,left=100,toolbar=no,scrollbars=yes');
+    }
+
+    function escapeKotHtml(text) {
+        return String(text === null || text === undefined ? '' : text).replace(/[&<>"']/g, function (c) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+    }
+
     function printKot(orderId) {
         const url = `{{ url('restaurant/online-orders') }}/${orderId}/kot`;
-        window.open(url, '_blank', 'width=420,height=600,top=100,left=100,toolbar=no,scrollbars=yes');
+        $.ajax({
+            url: url + '/print',
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+            success: function (res) {
+                if (!res || res.fallback || res.status === 'none') {
+                    openKotPopup(url);
+                    return;
+                }
+                var groups = res.groups || [];
+                var failed = groups.filter(function (g) { return !g.success; });
+                var missing = res.missing || [];
+                if (failed.length === 0 && missing.length === 0) {
+                    if (window.toastr) toastr.success('KOT printed.');
+                    else Swal.fire({ icon: 'success', title: 'KOT Printed', timer: 900, showConfirmButton: false });
+                    return;
+                }
+                var html = '';
+                if (failed.length) {
+                    html += '<div class="text-start mb-2"><strong>Print failed:</strong><ul class="mb-0 ps-3">';
+                    failed.forEach(function (g) {
+                        html += '<li>' + escapeKotHtml(g.printer) + ' &mdash; ' + escapeKotHtml(g.error || 'Unknown printer error') + '</li>';
+                    });
+                    html += '</ul></div>';
+                }
+                if (missing.length) {
+                    var depts = {};
+                    missing.forEach(function (m) { depts[m.department || 'General'] = true; });
+                    html += '<div class="text-start mb-2"><strong>No printer assigned:</strong><br>' + escapeKotHtml(Object.keys(depts).join(', ')) + '</div>';
+                }
+                var okGroups = groups.filter(function (g) { return g.success; });
+                if (okGroups.length) {
+                    html += '<div class="text-start small text-muted mb-2">Printed on: ' + escapeKotHtml(okGroups.map(function (g) { return g.printer; }).join(', ')) + '</div>';
+                }
+                html += '<div class="small text-muted">Departments page par printer assign karein ya retry karein.</div>';
+
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'KOT Print Issue',
+                    html: html,
+                    showCancelButton: true,
+                    confirmButtonText: 'Retry KOT',
+                    cancelButtonText: 'Open Browser KOT',
+                    confirmButtonColor: '#2563eb',
+                    cancelButtonColor: '#64748b',
+                    allowOutsideClick: false
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        printKot(orderId);
+                    } else if (result.dismiss === Swal.DismissReason.cancel) {
+                        openKotPopup(url);
+                    }
+                });
+            },
+            error: function () {
+                openKotPopup(url);
+            }
+        });
     }
 
     // ==========================================

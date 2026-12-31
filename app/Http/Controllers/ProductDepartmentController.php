@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Helpers\BranchHelper;
 use App\Models\ProductDepartment;
+use App\Services\KotPrintService;
+use App\Services\PrinterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -19,7 +21,17 @@ class ProductDepartmentController extends Controller
             ->orderBy('name', 'asc')
             ->get();
 
-        return view('admin_panel.departments.index', compact('departments'));
+        $printerService = app(PrinterService::class);
+        $printers = [];
+        $printerError = '';
+        try {
+            $printers = $printerService->listPrinters();
+        } catch (\Throwable $e) {
+            $printerError = $e->getMessage();
+        }
+        $defaultPrinter = $printerService->defaultPrinter();
+
+        return view('admin_panel.departments.index', compact('departments', 'printers', 'printerError', 'defaultPrinter'));
     }
 
     public function store(Request $request)
@@ -37,6 +49,7 @@ class ProductDepartmentController extends Controller
                     ->ignore($editId),
             ],
             'description' => 'nullable|string|max:255',
+            'printer_name' => 'nullable|string|max:150',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:2048',
             'sort_order' => 'nullable|integer|min:0|max:9999',
             'remove_image' => 'nullable|boolean',
@@ -72,6 +85,7 @@ class ProductDepartmentController extends Controller
         $data = [
             'name' => trim($request->name),
             'description' => $request->filled('description') ? trim($request->description) : null,
+            'printer_name' => $request->filled('printer_name') ? trim((string) $request->printer_name) : null,
             'image' => $imageName,
             'sort_order' => $request->filled('sort_order') ? (int) $request->sort_order : null,
             'is_active' => $request->has('is_active') ? (bool) $request->is_active : true,
@@ -101,6 +115,89 @@ class ProductDepartmentController extends Controller
         $request->merge(['edit_id' => $id]);
 
         return $this->store($request);
+    }
+
+    public function updatePrinter(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'printer_name' => 'nullable|string|max:150',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $validator->errors()->first(),
+                ], 422);
+            }
+
+            return redirect()->back()->withErrors($validator)->withInput();
+        }
+
+        $department = ProductDepartment::findOrFail($id);
+        $department->printer_name = $request->filled('printer_name') ? trim((string) $request->printer_name) : null;
+        $department->save();
+
+        $message = 'Printer saved for ' . $department->name . '.';
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['status' => 'success', 'message' => $message]);
+        }
+
+        return redirect()->route('departments.index')->with('success', $message);
+    }
+
+    public function updatePrinterSettings(Request $request, PrinterService $printers)
+    {
+        $validator = Validator::make($request->all(), [
+            'default_printer' => 'nullable|string|max:150',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $validator->errors()->first(),
+                ], 422);
+            }
+
+            return redirect()->back()->withErrors($validator)->withInput();
+        }
+
+        $printers->setDefaultPrinter($request->filled('default_printer') ? trim((string) $request->default_printer) : null);
+        $message = 'Default KOT printer saved.';
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['status' => 'success', 'message' => $message]);
+        }
+
+        return redirect()->route('departments.index')->with('success', $message);
+    }
+
+    public function testPrinter(Request $request, KotPrintService $kotPrint)
+    {
+        $validator = Validator::make($request->all(), [
+            'printer_name' => 'required|string|max:150',
+            'department_id' => 'nullable|integer',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['status' => 'error', 'message' => $validator->errors()->first()], 422);
+        }
+
+        $printer = trim((string) $request->printer_name);
+        $result = $kotPrint->testPrinter($printer);
+
+        if (! empty($result['success'])) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Test print sent to "' . $printer . '".',
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Print failed: ' . ($result['error'] ?: 'Unknown printer error.'),
+        ], 422);
     }
 
     public function destroy($id)

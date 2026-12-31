@@ -13,6 +13,7 @@ class ProductDepartment extends Model
         'branch_id',
         'name',
         'description',
+        'printer_name',
         'image',
         'sort_order',
         'is_active',

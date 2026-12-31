@@ -125,6 +125,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/product-departments', [ProductDepartmentController::class, 'index'])->middleware('permission:products.view')->name('departments.index');
     Route::post('/product-departments', [ProductDepartmentController::class, 'store'])->middleware('permission:products.create|products.edit')->name('departments.store');
     Route::put('/product-departments/{id}', [ProductDepartmentController::class, 'update'])->middleware('permission:products.edit')->name('departments.update');
+    Route::post('/product-departments/printer-settings', [ProductDepartmentController::class, 'updatePrinterSettings'])->middleware('permission:products.create|products.edit')->name('departments.printer_settings');
+    Route::post('/product-departments/test-printer', [ProductDepartmentController::class, 'testPrinter'])->middleware('permission:products.create|products.edit')->name('departments.test_printer');
+    Route::post('/product-departments/{id}/printer', [ProductDepartmentController::class, 'updatePrinter'])->middleware('permission:products.create|products.edit')->name('departments.printer');
     Route::delete('/product-departments/{id}', [ProductDepartmentController::class, 'destroy'])->middleware('permission:products.delete|products.edit')->name('departments.destroy');
 
     Route::get('/product-catalog', [ProductController::class, 'Product'])->middleware('permission:products.view')->name('product');
@@ -333,6 +336,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sales/{id}/dc-thermal', [SaleController::class, 'saledcThermal'])->middleware('permission:sales.view|sales.view_own')->name('sales.dc_thermal');
     Route::get('/sales/{id}/recepit', [SaleController::class, 'salereceipt'])->middleware('permission:sales.view|sales.view_own')->name('sales.receipt');
     Route::get('/sales/{id}/kot', [SaleController::class, 'kotReceipt'])->middleware('permission:sales.view|sales.view_own')->name('sales.kot');
+    Route::post('/sales/{id}/kot/print', [SaleController::class, 'printKot'])->middleware('permission:sales.view|sales.view_own')->name('sales.kot.print');
 
     // Restaurant Operations
     Route::get('/restaurant/online-orders', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'index'])->name('restaurant.online_orders');
@@ -342,6 +346,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/restaurant/online-orders/{id}/assign-rider', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'assignRider'])->name('restaurant.online_orders.assign_rider');
     Route::get('/restaurant/online-orders/{id}/slip', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'deliverySlip'])->name('restaurant.online_orders.slip');
     Route::get('/restaurant/online-orders/{id}/kot', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'kotSlip'])->name('restaurant.online_orders.kot');
+    Route::post('/restaurant/online-orders/{id}/kot/print', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'printKot'])->name('restaurant.online_orders.kot.print');
     Route::get('/restaurant/online-orders/api/stats', [\App\Http\Controllers\RestaurantOnlineOrderController::class, 'getStatsJson'])->name('restaurant.online_orders.stats');
 
     Route::get('/restaurant/pos', [\App\Http\Controllers\RestaurantController::class, 'pos'])->middleware('permission:restaurant.pos.view|sales.create')->name('restaurant.pos');
@@ -559,6 +564,13 @@ Route::middleware('auth')->group(function () {
     // Settings & Notifications
     Route::get('/settings', [App\Http\Controllers\SettingsController::class, 'index'])->middleware('permission:settings.view|settings.read')->name('settings.index');
     Route::post('/settings', [App\Http\Controllers\SettingsController::class, 'update'])->middleware('permission:settings.edit|settings.update')->name('settings.update');
+
+    // Software Update
+    Route::get('/software-update', [App\Http\Controllers\SoftwareUpdateController::class, 'index'])->middleware('permission:settings.view|settings.read')->name('software.update');
+    Route::post('/software-update/feed-url', [App\Http\Controllers\SoftwareUpdateController::class, 'saveFeedUrl'])->middleware('permission:settings.edit|settings.update')->name('software.update.feed-url');
+    Route::post('/software-update/check', [App\Http\Controllers\SoftwareUpdateController::class, 'check'])->middleware('permission:settings.view|settings.read')->name('software.update.check');
+    Route::post('/software-update/install', [App\Http\Controllers\SoftwareUpdateController::class, 'install'])->middleware('permission:settings.edit|settings.update')->name('software.update.install');
+    Route::get('/software-update/status', [App\Http\Controllers\SoftwareUpdateController::class, 'status'])->middleware('permission:settings.view|settings.read')->name('software.update.status');
     // Return Policy Settings
     Route::get('/settings/return-policy', [App\Http\Controllers\SettingsController::class, 'returnSettings'])->middleware('permission:settings.view|settings.read')->name('settings.return-policy');
     Route::post('/settings/return-policy', [App\Http\Controllers\SettingsController::class, 'updateReturnSettings'])->middleware('permission:settings.edit|settings.update')->name('settings.return-policy.update');
@@ -578,3 +590,11 @@ Route::get('/notifications/fetch', [\App\Http\Controllers\SystemNotificationCont
     ->name('notifications.fetch');
 
 require __DIR__.'/auth.php';
+
+// License pages (no auth, stay open while locked)
+Route::get('/license/locked', function (\App\Services\LicenseService $license) {
+    return response()->view('license.locked', $license->lockData());
+})->name('license.locked');
+
+Route::get('/license', [\App\Http\Controllers\LicenseController::class, 'show'])->name('license.status');
+Route::post('/license/upload', [\App\Http\Controllers\LicenseController::class, 'upload'])->name('license.upload');

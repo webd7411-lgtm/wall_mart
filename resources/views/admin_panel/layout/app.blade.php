@@ -1294,7 +1294,7 @@
                     <!-- Left: Dynamic Brand Logo + Company Name Pill -->
                     <div class="d-flex align-items-center" style="min-width: 0; flex-shrink: 1;">
                         @php
-                            $dynCompName = \App\Models\Setting::get('company_name', 'TrendHub');
+                            $dynCompName = \App\Models\Setting::get('company_name', 'Gupshup Restaurant');
                             $init1 = strtoupper(substr($dynCompName, 0, 1));
                             $init2 = strlen($dynCompName) > 1 ? strtoupper(substr($dynCompName, 1, 1)) : '';
                         @endphp
@@ -1352,6 +1352,12 @@
                             </a>
                         @endcanany
 
+                        <!-- License Update Button -->
+                        <a href="{{ route('license.status') }}" class="header-support-btn d-none d-md-flex" title="License Status &amp; Update" style="text-decoration: none;">
+                            <i class="fas fa-id-card" style="color: #38bdf8; font-size: 13.5px;"></i>
+                            <span>License</span>
+                        </a>
+
                         <!-- Stacked on mobile: Branch Dropdown on top, Notification Bell underneath -->
                         <div class="header-branch-bell-wrapper">
 
@@ -1406,6 +1412,9 @@
                                         <i class="fas fa-cog text-secondary mr-2"></i> Settings
                                     </a>
                                 @endcanany
+                                <a class="dropdown-item d-flex align-items-center text-dark font-weight-bold py-2 mb-1" href="{{ route('license.status') }}" style="border-radius: 8px;">
+                                    <i class="fas fa-id-card text-secondary mr-2"></i> License &amp; Update
+                                </a>
                                 <form method="POST" action="{{ route('logout') }}" class="m-0">
                                     @csrf
                                     <button type="submit" class="dropdown-item d-flex align-items-center text-danger font-weight-bold py-2" style="border-radius: 8px; cursor: pointer;">
@@ -1904,7 +1913,7 @@
 
                             {{-- 9. Settings & Roles --}}
                             @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update', 'users.view', 'roles.view', 'permissions.view'])
-                            <li class="nav-item has-dropdown {{ request()->is('settings*') || request()->is('users*') || request()->is('roles*') || request()->is('permissions*') ? 'active' : '' }}">
+                            <li class="nav-item has-dropdown {{ request()->is('settings*') || request()->is('software-update*') || request()->is('users*') || request()->is('roles*') || request()->is('permissions*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-user-cog text-info"></i>
                                     <span class="menu-title">Settings &amp; Roles</span>
@@ -1916,6 +1925,11 @@
                                         <li>
                                             <a href="{{ route('settings.index') }}">
                                                 <i class="fas fa-sliders-h text-secondary"></i> POS Settings
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a href="{{ route('software.update') }}">
+                                                <i class="fas fa-cloud-download-alt text-primary"></i> Software Update
                                             </a>
                                         </li>
                                         @endcanany
@@ -2343,6 +2357,9 @@
                                         </div>
                                     </div>
                                 </div>
+                                <a href="{{ route('license.status') }}" class="btn btn-outline-primary btn-block font-weight-bold d-flex align-items-center justify-content-center py-2 mb-2" style="border-radius: 8px; font-size: 13px; gap: 6px;">
+                                    <i class="fas fa-id-card"></i> License &amp; Update
+                                </a>
                                 <form method="POST" action="{{ route('logout') }}" class="px-2">
                                     @csrf
                                     <button type="submit" class="btn btn-danger btn-block font-weight-bold d-flex align-items-center justify-content-center py-2" style="border-radius: 8px; font-size: 13px; gap: 6px;">
@@ -2412,6 +2429,7 @@
         @endif
 
         <div class="app-page-body">
+            @include('license.banner')
             @yield('content')
         </div>
 
