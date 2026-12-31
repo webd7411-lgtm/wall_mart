@@ -1318,10 +1318,10 @@
                     <!-- Right: Actions -->
                     <div class="d-flex align-items-center header-right-actions">
                         
-                        <!-- Phone Number -->
-                        <a href="tel:+923173836223" class="d-none d-md-flex align-items-center text-decoration-none" style="gap: 8px; color: #ffffff; font-size: 13.5px; font-weight: 600;">
-                            <div style="width: 26px; height: 26px; border-radius: 50%; background: #2563eb; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; flex-shrink: 0;">
-                                <i class="fas fa-phone-alt"></i>
+                        <!-- Phone Number (WhatsApp) -->
+                        <a href="https://wa.me/923173836223" target="_blank" rel="noopener noreferrer" title="Chat on WhatsApp" class="d-none d-md-flex align-items-center text-decoration-none" style="gap: 8px; color: #ffffff; font-size: 13.5px; font-weight: 600;">
+                            <div style="width: 26px; height: 26px; border-radius: 50%; background: #25D366; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; flex-shrink: 0;">
+                                <i class="fab fa-whatsapp"></i>
                             </div>
                             <span class="text-white">+92 317 3836223</span>
                         </a>
@@ -1329,21 +1329,20 @@
                         <!-- Vertical Divider -->
                         <div class="d-none d-md-block" style="height: 20px; width: 1px; background: rgba(255,255,255,0.18);"></div>
 
-                        <!-- Support Button -->
-                        <a href="https://wa.me/923173836223" target="_blank" class="header-support-btn d-none d-md-flex" title="Contact ProWave Support">
-                            <i class="fas fa-headset" style="color: #38bdf8; font-size: 13.5px;"></i>
-                            <span>Support</span>
-                        </a>
+                        <!-- Sync to Cloud Button (Permission gated) -->
+                        @auth
+                            @can('sync.push')
+                                <button type="button" id="btnSyncCloudNavbar" class="header-support-btn d-flex" title="Push local data to live cloud" style="cursor: pointer; border-color: rgba(99, 102, 241, 0.45); background: rgba(99, 102, 241, 0.16);">
+                                    <i class="fas fa-cloud-arrow-up" style="color: #818cf8; font-size: 13.5px;"></i>
+                                    <span class="d-none d-sm-inline">Sync to Cloud</span>
+                                </button>
+                            @endcan
+                        @endauth
 
                         <!-- Online Status Pill -->
                         <div class="header-online-pill d-none d-md-flex">
                             <span class="online-dot"></span>
                             <span class="d-none d-sm-inline">Online</span>
-                        </div>
-
-                        <!-- Sun / Theme Toggle -->
-                        <div class="d-none d-sm-flex align-items-center justify-content-center text-white-50" style="width: 28px; height: 28px; cursor: pointer; font-size: 15px;">
-                            <i class="fas fa-sun"></i>
                         </div>
 
                         <!-- Settings Link -->
@@ -2530,6 +2529,26 @@
             // Run on page load
             clearStuckOverlays();
 
+            // ✅ Bootstrap 5 -> Bootstrap 4 Modal Compatibility Bridge
+            // Ensures buttons using data-bs-dismiss="modal" or data-bs-toggle="modal" work in BS4
+            document.addEventListener('click', function (e) {
+                var dismissBtn = e.target.closest('[data-bs-dismiss="modal"]');
+                if (dismissBtn && !dismissBtn.hasAttribute('data-dismiss')) {
+                    var modal = dismissBtn.closest('.modal');
+                    if (modal && window.jQuery) {
+                        window.jQuery(modal).modal('hide');
+                    }
+                }
+
+                var toggleBtn = e.target.closest('[data-bs-toggle="modal"]');
+                if (toggleBtn && !toggleBtn.hasAttribute('data-toggle')) {
+                    var targetSelector = toggleBtn.getAttribute('data-bs-target') || toggleBtn.getAttribute('data-target');
+                    if (targetSelector && window.jQuery) {
+                        window.jQuery(targetSelector).modal('show');
+                    }
+                }
+            });
+
             // Emergency: Press Escape key to clear all stuck overlays/modals
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape') {
@@ -2768,6 +2787,61 @@
     </script>
     <script src="{{ asset('assets/js/mobile-responsive.js') }}?v=20261217"></script>
     <script src="{{ asset('assets/js/offline-sync.js') }}?v=20261228"></script>
+    @auth
+    <script>
+        (function () {
+            var syncBtn = document.getElementById('btnSyncCloudNavbar');
+            if (!syncBtn) return;
+            var defaultHtml = syncBtn.innerHTML;
+            syncBtn.addEventListener('click', function () {
+                syncBtn.disabled = true;
+                syncBtn.innerHTML = '<i class="fas fa-sync-alt fa-spin" style="color: #818cf8; font-size: 13.5px;"></i> <span class="d-none d-sm-inline">Syncing...</span>';
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ title: 'Syncing Cloud...', allowOutsideClick: false, didOpen: function () { Swal.showLoading(); } });
+                }
+                var csrf = document.querySelector('meta[name="csrf-token"]');
+                fetch('{{ route('admin.sync_to_cloud') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf ? csrf.getAttribute('content') : '{{ csrf_token() }}'
+                    }
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    syncBtn.disabled = false;
+                    syncBtn.innerHTML = defaultHtml;
+                    if (d && d.status === 'success') {
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({ icon: 'success', title: 'Sync Successful', text: d.message, confirmButtonColor: '#6366f1' })
+                                .then(function () { location.reload(); });
+                        } else {
+                            alert(d.message || 'Sync Successful');
+                            location.reload();
+                        }
+                    } else {
+                        var errMsg = (d && d.message) ? d.message : 'Error occurred.';
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({ icon: 'error', title: 'Sync Failed', text: errMsg, confirmButtonColor: '#6366f1' });
+                        } else {
+                            alert('Sync Failed: ' + errMsg);
+                        }
+                    }
+                })
+                .catch(function () {
+                    syncBtn.disabled = false;
+                    syncBtn.innerHTML = defaultHtml;
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({ icon: 'error', title: 'Connection Error', text: 'Could not reach cloud server.', confirmButtonColor: '#6366f1' });
+                    } else {
+                        alert('Connection Error: Could not reach cloud server.');
+                    }
+                });
+            });
+        })();
+    </script>
+    @endauth
     @stack('scripts')
 </body>
 

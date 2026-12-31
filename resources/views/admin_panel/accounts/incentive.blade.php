@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <title>Expense Entry Enhanced</title>
-    <link href="{{ asset('assets/vendors/bootstrap5/css/bootstrap.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('assets/css/bootstrap.min.css') }}" rel="stylesheet">
+    <style>
         td, th {
             padding: 0 !important;
             vertical-align: middle !important;

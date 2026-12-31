@@ -618,7 +618,7 @@
                         <div class="col-sm-4">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <label class="form-label fw-bold text-secondary mb-0" style="font-size:0.7rem;">Customer</label>
-                                <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" data-bs-toggle="modal" data-bs-target="#addCustomerModal" style="font-size: 0.65rem;">
+                                <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill fw-bold" data-toggle="modal" data-target="#addCustomerModal" data-bs-toggle="modal" data-bs-target="#addCustomerModal" style="font-size: 0.65rem;">
                                     <i class="fas fa-user-plus me-1"></i>New
                                 </button>
                             </div>
@@ -675,7 +675,7 @@
                                 </div>
 
                                 <div class="d-flex gap-1">
-                                    <button type="button" class="btn btn-outline-success btn-sm py-1 px-3 rounded-pill fw-bold" data-bs-toggle="modal" data-bs-target="#quickAddProductModal" style="font-size:0.75rem;">
+                                    <button type="button" class="btn btn-outline-success btn-sm py-1 px-3 rounded-pill fw-bold" data-toggle="modal" data-target="#quickAddProductModal" data-bs-toggle="modal" data-bs-target="#quickAddProductModal" style="font-size:0.75rem;">
                                         <i class="fas fa-bolt text-warning me-1"></i>Create Product
                                     </button>
                                     <button type="button" class="btn btn-primary btn-sm py-1 px-3 rounded-pill fw-bold" id="btnAdd" style="font-size:0.75rem;">
@@ -962,7 +962,7 @@
                     <h5 class="modal-title" id="addCustomerModalLabel">
                         <i class="fas fa-user-plus text-primary me-2"></i>New Customer
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <form id="ajaxAddCustomerForm">
@@ -995,7 +995,7 @@
                     </form>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" id="btnSaveAjaxCustomer">Save Customer</button>
                 </div>
             </div>
@@ -1010,7 +1010,7 @@
                 <h5 class="modal-title fw-bold" id="quickAddProductModalLabel">
                     <i class="fa fa-plus-circle text-primary me-2"></i>Quick Add Product
                 </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="quickAddProductForm">
                 @csrf
@@ -1072,7 +1072,7 @@
                     <input type="hidden" name="piece_quantity" value="0">
                 </div>
                 <div class="modal-footer border-top-0 pt-0">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-light" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary px-4 fw-bold" id="btnQuickSaveProduct">
                         <i class="fa fa-save me-1"></i>Save Product
                     </button>
@@ -1423,7 +1423,7 @@
                     <h6 class="modal-title fw-bold text-dark mb-0" id="modalAddInvoiceSeriesLabel">
                         <i class="fas fa-barcode text-success me-1"></i> Add Invoice Series
                     </h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form id="formAddInvoiceSeries">
                     @csrf
@@ -1446,7 +1446,7 @@
                         </div>
                     </div>
                     <div class="modal-footer bg-light border-top p-2 px-3">
-                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                         <button type="submit" class="btn btn-success btn-sm fw-bold px-3" id="btnSaveSeries">
                             <i class="fas fa-save me-1"></i> Save &amp; Select
                         </button>

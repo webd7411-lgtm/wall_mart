@@ -682,7 +682,7 @@
                         <i class="fa fa-key"></i>
                         <span>Add New Permission</span>
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal"></button>
                 </div>
                 <form id="permForm" class="myform" action="{{ route('permissions.store') }}" method="POST">
                     @csrf
@@ -721,7 +721,7 @@
                     </div>
 
                     <div class="modal-footer-modern">
-                        <button type="button" class="btn btn-cancel" data-bs-dismiss="modal">
+                        <button type="button" class="btn btn-cancel" data-dismiss="modal" data-bs-dismiss="modal">
                             <i class="fa fa-times me-2"></i>Cancel
                         </button>
                         <button type="submit" class="btn btn-save">

@@ -473,7 +473,7 @@
                     <i class="fas fa-receipt fs-5 text-warning"></i>
                     <h6 class="modal-title fw-bold mb-0" id="odModalTitle">Order Details</h6>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4" id="odModalBody">
                 <div class="text-center py-5 text-muted">
@@ -490,7 +490,7 @@
                         <i class="fas fa-print me-1"></i> Provisional Slip
                     </button>
                 </div>
-                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -507,7 +507,7 @@
                     <i class="fas fa-exchange-alt"></i>
                     <h6 class="modal-title fw-bold mb-0">Transfer Item to Another Bill / Table</h6>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <input type="hidden" id="trItemId">
@@ -529,7 +529,7 @@
                 <small class="text-muted d-block mt-2"><i class="fas fa-info-circle me-1"></i>Item source bill se remove ho kar destination bill mein add ho jayega. Dono bills ke totals update ho jayenge.</small>
             </div>
             <div class="modal-footer bg-light py-2 px-3">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary btn-sm fw-bold px-3" id="btnConfirmTransfer" onclick="submitItemTransfer()">
                     <i class="fas fa-exchange-alt me-1"></i> Confirm Transfer
                 </button>
@@ -552,7 +552,7 @@
                         <small class="text-white-50" id="arOrderInvoice">Order #</small>
                     </div>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-3 bg-light" style="max-height: 65vh; overflow-y: auto;">
                 <input type="hidden" id="arOrderId">
@@ -595,7 +595,7 @@
                 </div>
             </div>
             <div class="modal-footer bg-white py-2 px-3">
-                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
             </div>
         </div>
     </div>
@@ -615,7 +615,7 @@
                         <small style="opacity: 0.9;" id="csModalSubtitle">Invoice: #</small>
                     </div>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="formCompleteSettle" onsubmit="submitCompleteSettle(event)">
                 <div class="modal-body p-4">
@@ -668,7 +668,7 @@
                     </div>
                 </div>
                 <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-success fw-bold px-4 py-2" id="btnSubmitCs">
                         <i class="fas fa-check-double me-1"></i> Confirm & Print Receipt
                     </button>

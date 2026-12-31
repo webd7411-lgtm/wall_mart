@@ -92,6 +92,10 @@ class AllModulesPermissionsSeeder extends Seeder
             'vendor.ledger.view',
             'inventory.onhand.view',
             'profit.loss.report.view',
+            // Sync & Licensing
+            'sync.push',
+            'sync.pull',
+            'license.manage',
         ];
 
         foreach ($specificPermissions as $perm) {

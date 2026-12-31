@@ -648,7 +648,7 @@
                             <div class="d-flex justify-content-between align-items-center mb-0">
                                 <label class="form-label fw-bold text-secondary mb-0" style="font-size: 0.72rem;">Customer:</label>
                                 <div class="d-flex align-items-center gap-2">
-                                    <button type="button" class="btn btn-outline-success py-0 px-1" data-bs-toggle="modal" data-bs-target="#addCustomerModal" title="Add New Customer" style="font-size: 0.68rem; height: 18px; line-height: 16px;">
+                                    <button type="button" class="btn btn-outline-success py-0 px-1" data-toggle="modal" data-target="#addCustomerModal" data-bs-toggle="modal" data-bs-target="#addCustomerModal" title="Add New Customer" style="font-size: 0.68rem; height: 18px; line-height: 16px;">
                                         <i class="fas fa-plus"></i> New
                                     </button>
                                     <div class="form-check form-switch mb-0 d-flex align-items-center" style="min-height: 0; padding-left: 2.5em;">

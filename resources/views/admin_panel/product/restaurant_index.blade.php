@@ -132,7 +132,7 @@
                 <i class="fas fa-file-export me-1"></i> Export
             </a>
             @if (auth()->user()->can('products.create') || auth()->user()->email === 'admin@admin.com')
-                <button type="button" class="btn btn-outline-info" style="border-radius:10px; font-weight:600;" data-bs-toggle="modal" data-bs-target="#importProductsModal" data-toggle="modal" data-target="#importProductsModal">
+                <button type="button" class="btn btn-outline-info" style="border-radius:10px; font-weight:600;" data-toggle="modal" data-target="#importProductsModal" data-bs-toggle="modal" data-bs-target="#importProductsModal" data-toggle="modal" data-target="#importProductsModal">
                     <i class="fas fa-file-import me-1"></i> Import
                 </button>
                 <a href="{{ route('store') }}" class="btn btn-primary" style="border-radius:10px; font-weight:700; background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%); border:none;">
@@ -353,6 +353,9 @@
                                             @if ($variantCount > 0)
                                                 &middot; <span class="badge bg-info text-dark" style="font-size:0.68rem;">{{ $variantCount }} variant{{ $variantCount > 1 ? 's' : '' }}</span>
                                             @endif
+                                            @if ($product->activeDiscount)
+                                                &middot; <span class="badge" style="font-size:0.68rem;background:#fef3c7;color:#b45309;border:1px solid #fde68a;"><i class="fas fa-tags me-1"></i>Offer: Rs. {{ number_format((float) $product->activeDiscount->final_price, 2) }}</span>
+                                            @endif
                                         </div>
                                     </div>
                                 </div>
@@ -409,10 +412,18 @@
                                     <i class="fas fa-eye me-1"></i> View
                                 </button>
                                 @if (auth()->user()->can('products.edit') || auth()->user()->email === 'admin@admin.com')
-                                    <a href="{{ route('products.edit', $product->id) }}" class="btn btn-outline-primary btn-sm" style="border-radius:8px; font-weight:600;">
+                                    <a href="{{ route('products.edit', $product->id) }}" class="btn btn-outline-primary btn-sm me-1" style="border-radius:8px; font-weight:600;">
                                         <i class="fas fa-pencil-alt me-1"></i> Edit
                                     </a>
                                 @endif
+                                <button type="button" class="pqa-kebab js-pqa-kebab" title="More Actions"
+                                    data-id="{{ $product->id }}"
+                                    data-name="{{ $product->item_name }}"
+                                    data-active="{{ $product->is_active ? '1' : '0' }}"
+                                    data-type="{{ $product->product_type ?? '' }}"
+                                    data-can-edit="{{ (auth()->user()->can('products.edit') || auth()->user()->email === 'admin@admin.com') ? '1' : '0' }}">
+                                    <i class="fas fa-ellipsis-v"></i>
+                                </button>
                             </td>
                         </tr>
                     @empty
@@ -450,7 +461,7 @@
                 <h5 class="modal-title fw-bold mb-0" id="importProductsModalLabel">
                     <i class="fas fa-file-import me-2"></i>Import Products
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <p class="text-muted small mb-3">
@@ -481,7 +492,7 @@
                 </div>
             </div>
             <div class="modal-footer bg-light">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary fw-bold">
                     <i class="fas fa-upload me-1"></i> Validate &amp; Preview
                 </button>
@@ -598,4 +609,5 @@
         $('#productViewModal').modal('show');
     });
 </script>
+@include('admin_panel.product.partials.quick_actions')
 @endpush

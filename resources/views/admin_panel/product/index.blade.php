@@ -707,6 +707,9 @@
                                         @if($product->barcode_path)
                                             <span class="meta-chip" title="Main Barcode"><i class="fas fa-barcode" style="font-size:.6rem;"></i> {{ $product->barcode_path }}</span>
                                         @endif
+                                        @if($product->activeDiscount)
+                                            <span class="badge" style="font-size:.68rem;background:#fef3c7;color:#b45309;border:1px solid #fde68a;"><i class="fas fa-tags me-1"></i>Offer: Rs. {{ number_format((float) $product->activeDiscount->final_price, 2) }}</span>
+                                        @endif
                                     </div>
                                     @if(request('search'))
                                         @php
@@ -780,6 +783,14 @@
                                                 <i class="fas {{ $product->is_active ? 'fa-ban' : 'fa-check' }}"></i>
                                             </button>
                                         @endif
+                                        <button type="button" class="pqa-kebab js-pqa-kebab" title="More Actions"
+                                            data-id="{{ $product->id }}"
+                                            data-name="{{ $product->item_name }}"
+                                            data-active="{{ $product->is_active ? '1' : '0' }}"
+                                            data-type="{{ $product->product_type ?? '' }}"
+                                            data-can-edit="{{ (auth()->user()->can('products.edit') || auth()->user()->email === 'admin@admin.com') ? '1' : '0' }}">
+                                            <i class="fas fa-ellipsis-v"></i>
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -878,6 +889,14 @@
                                 <i class="fas {{ $product->is_active ? 'fa-ban' : 'fa-check' }}"></i>
                             </button>
                         @endif
+                        <button type="button" class="pqa-kebab js-pqa-kebab" title="More Actions"
+                            data-id="{{ $product->id }}"
+                            data-name="{{ $product->item_name }}"
+                            data-active="{{ $product->is_active ? '1' : '0' }}"
+                            data-type="{{ $product->product_type ?? '' }}"
+                            data-can-edit="{{ (auth()->user()->can('products.edit') || auth()->user()->email === 'admin@admin.com') ? '1' : '0' }}">
+                            <i class="fas fa-ellipsis-v"></i>
+                        </button>
                     </div>
                 </div>
             @endforeach
@@ -1231,3 +1250,7 @@ $(document).ready(function () {
 });  // ── end $(document).ready ──
 </script>
 @endsection
+
+@push('scripts')
+@include('admin_panel.product.partials.quick_actions')
+@endpush

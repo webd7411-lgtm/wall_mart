@@ -366,8 +366,7 @@
             $('#btn-save .btn-text').text('Add Stock');
 
             // Reset state handled by hidden event, but ensure UI is ready
-            var myModal = new bootstrap.Modal(document.getElementById('stockModal'));
-            myModal.show();
+            $('#stockModal').modal('show');
         }
 
         function editStock(id) {
@@ -421,8 +420,7 @@
                 $('#remarks').val(data.remarks);
 
                 // Show Modal
-                var myModal = new bootstrap.Modal(document.getElementById('stockModal'));
-                myModal.show();
+                $('#stockModal').modal('show');
             }).fail(function() {
                 Swal.fire('Error', 'Could not fetch stock data.', 'error');
             });

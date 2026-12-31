@@ -624,11 +624,40 @@
             <h1>Welcome back, {{ Auth::user()->name }}! 👋</h1>
             <p>Here's what's happening with your business today — <span id="db-live-date">{{ date('l, d M Y') }}</span> &nbsp;|&nbsp; <span id="db-live-time">{{ date('h:i:s A') }}</span></p>
         </div>
-        @if(Auth::user()->usertype == 'admin')
-            <button class="db-btn-sync" id="btnSyncCloud">
-                <i class="fas fa-cloud-arrow-up"></i> Sync to Cloud
-            </button>
-        @endif
+        <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+            @can('sync.push')
+                <button type="button" id="btnDashboardPushSync" class="db-btn-sync" style="background: #4f46e5; color: #fff; border: none; border-radius: 9px; padding: 0.48rem 0.95rem; font-size: 0.8rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <i class="fas fa-cloud-arrow-up"></i>
+                    <span>Push to Live</span>
+                </button>
+            @endcan
+
+            @can('sync.pull')
+                <button type="button" id="btnDashboardPullSync" class="db-btn-sync" style="background: #0d9488; color: #fff; border: none; border-radius: 9px; padding: 0.48rem 0.95rem; font-size: 0.8rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <i class="fas fa-cloud-arrow-down"></i>
+                    <span>Pull from Live</span>
+                </button>
+            @endcan
+
+            @can('license.manage')
+                @php
+                    $licenseUrl = null;
+                    if (\Illuminate\Support\Facades\Route::has('license.status')) {
+                        $licenseUrl = route('license.status');
+                    } elseif (\Illuminate\Support\Facades\Route::has('license.index')) {
+                        $licenseUrl = route('license.index');
+                    } elseif (\Illuminate\Support\Facades\Route::has('admin.license.index')) {
+                        $licenseUrl = route('admin.license.index');
+                    }
+                @endphp
+                @if($licenseUrl)
+                    <a href="{{ $licenseUrl }}" class="db-btn-sync text-decoration-none" style="background: #d97706; color: #fff; border: none; border-radius: 9px; padding: 0.48rem 0.95rem; font-size: 0.8rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fas fa-key"></i>
+                        <span>License</span>
+                    </a>
+                @endif
+            @endcan
+        </div>
     </div>
 
     {{-- =============================================
@@ -1578,33 +1607,64 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    // ── 7. SYNC BUTTON ─────────────────────────────────────
-    const syncBtn = document.getElementById('btnSyncCloud');
-    if (syncBtn) {
-        syncBtn.addEventListener('click', function () {
-            syncBtn.disabled = true;
-            syncBtn.innerHTML = '<i class="fa fa-sync-alt fa-spin"></i> Syncing...';
-            Swal.fire({ title: 'Syncing Cloud...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            fetch('{{ route('admin.sync_to_cloud') }}', {
+    // ── 7. DASHBOARD PUSH & PULL SYNC HANDLERS ─────────────
+    function bindDashboardSyncBtn(btnId, url, loadingTitle, successTitle) {
+        const btn = document.getElementById(btnId);
+        if (!btn) return;
+        const originalHtml = btn.innerHTML;
+        btn.addEventListener('click', function () {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-sync-alt fa-spin"></i> <span>Syncing...</span>';
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ title: loadingTitle, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            }
+            fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' }
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                },
+                body: JSON.stringify({})
             })
-            .then(r => r.json()).then(d => {
-                syncBtn.disabled = false;
-                syncBtn.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Sync to Cloud';
-                if (d.status === 'success') {
-                    Swal.fire({ icon:'success', title:'Sync Successful', text:d.message, confirmButtonColor:'#6366f1' })
-                        .then(() => location.reload());
+            .then(async res => {
+                let d = {};
+                try { d = await res.json(); } catch (e) {}
+                return { ok: res.ok, d };
+            })
+            .then(({ ok, d }) => {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                if (ok && d.status === 'success') {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({ icon: 'success', title: successTitle, text: d.message, confirmButtonColor: '#4f46e5' })
+                            .then(() => { if (btnId === 'btnDashboardPullSync') window.location.reload(); });
+                    } else {
+                        alert(d.message || successTitle);
+                    }
                 } else {
-                    Swal.fire({ icon:'error', title:'Sync Failed', text: d.message || 'Error occurred.', confirmButtonColor:'#6366f1' });
+                    const errMsg = d.message || 'Sync failed. Please check connection and permissions.';
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({ icon: 'error', title: 'Sync Failed', text: errMsg, confirmButtonColor: '#4f46e5' });
+                    } else {
+                        alert('Sync Failed: ' + errMsg);
+                    }
                 }
-            }).catch(() => {
-                syncBtn.disabled = false;
-                syncBtn.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Sync to Cloud';
-                Swal.fire({ icon:'error', title:'Connection Error', text:'Could not reach cloud server.', confirmButtonColor:'#6366f1' });
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ icon: 'error', title: 'Connection Error', text: err.message });
+                } else {
+                    alert('Connection Error: ' + err.message);
+                }
             });
         });
     }
+
+    bindDashboardSyncBtn('btnDashboardPushSync', '{{ route('admin.sync_to_cloud') }}', 'Pushing to Live...', 'Push Successful');
+    bindDashboardSyncBtn('btnDashboardPullSync', '{{ route('admin.pull_from_cloud') }}', 'Pulling from Live...', 'Pull Successful');
 
 });
 </script>

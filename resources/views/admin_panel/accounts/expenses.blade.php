@@ -12,7 +12,7 @@
                         <p class="text-muted mb-0 small">Manage and view all {{ strtolower($type ?? 'voucher') }} entries</p>
                     </div>
                     @can('expense.voucher.create')
-                        <button class="btn btn-primary shadow-sm fw-bold d-inline-flex align-items-center" data-toggle="modal" data-target="#voucherModal" data-bs-toggle="modal" data-bs-target="#voucherModal" style="height: 38px; border-radius: 6px;">
+                        <button class="btn btn-primary shadow-sm fw-bold d-inline-flex align-items-center" data-toggle="modal" data-target="#voucherModal" data-toggle="modal" data-target="#voucherModal" data-bs-toggle="modal" data-bs-target="#voucherModal" style="height: 38px; border-radius: 6px;">
                             <i class="fas fa-plus mr-1" style="margin-right: 5px;"></i> Add {{ ucwords($type ?? 'Voucher') }}
                         </button>
                     @endcan
@@ -51,7 +51,7 @@
                                                         data-sub_head="{{ $voucher->sub_head }}"
                                                         data-narration="{{ $voucher->narration }}" data-amount="{{ $voucher->amount }}"
                                                         data-toggle="modal" data-target="#voucherModal"
-                                                        data-bs-toggle="modal" data-bs-target="#voucherModal">
+                                                        data-toggle="modal" data-target="#voucherModal" data-bs-toggle="modal" data-bs-target="#voucherModal">
                                                         <i class="fas fa-edit me-1"></i> Edit
                                                     </button>
                                                 @endcan

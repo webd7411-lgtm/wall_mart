@@ -17,4 +17,5 @@ use Illuminate\Support\Facades\Route;
 |
 */
 Route::post('/receive-sync', [SyncController::class, 'receiveSync'])->name('api.receive_sync');
+Route::post('/pull-sync', [SyncController::class, 'exportPullSync'])->name('api.pull_sync');
 

@@ -100,6 +100,45 @@ class UnitConversionService
         return $units;
     }
 
+    /**
+     * Only the units configured while creating/editing the product:
+     * its base stock unit and (if enabled) its secondary/bulk unit.
+     *
+     * @return array<int, array{label:string, factor:float, is_base:bool}>
+     */
+    public function configuredUnits(Product $product): array
+    {
+        $units = [];
+        $seen = [];
+
+        $add = function (string $label, float $factor, bool $isBase = false) use (&$units, &$seen): void {
+            $clean = trim($label);
+            if ($clean === '' || $factor <= 0) {
+                return;
+            }
+            $key = strtolower($clean);
+            if (isset($seen[$key])) {
+                return;
+            }
+            $seen[$key] = true;
+            $units[] = [
+                'label'   => $clean,
+                'factor'  => (float) $factor,
+                'is_base' => $isBase,
+            ];
+        };
+
+        $add($this->baseUnitLabel($product), 1.0, true);
+
+        $subLabel = trim((string) ($product->sub_unit_label ?? ''));
+        $subConversion = (float) ($product->sub_unit_conversion ?? 0);
+        if ($subLabel !== '' && $subConversion > 0) {
+            $add($subLabel, $subConversion, false);
+        }
+
+        return $units;
+    }
+
     public function factorFor(Product $product, ?string $selectedUnit): float
     {
         $clean = trim((string) $selectedUnit);

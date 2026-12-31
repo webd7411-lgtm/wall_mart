@@ -61,7 +61,8 @@ Route::get('/software', function () {
 Route::post('/software', [\App\Http\Controllers\Auth\AuthenticatedSessionController::class, 'store']);
 
 Route::get('/home', [HomeController::class, 'index'])->middleware('auth')->name('home');
-Route::post('/admin/sync-to-cloud', [SyncController::class, 'syncToCloud'])->middleware('auth')->name('admin.sync_to_cloud');
+Route::post('/admin/sync-to-cloud', [SyncController::class, 'syncToCloud'])->middleware(['auth', 'permission:sync.push'])->name('admin.sync_to_cloud');
+Route::post('/admin/pull-from-cloud', [SyncController::class, 'pullFromCloud'])->middleware(['auth', 'permission:sync.pull'])->name('admin.pull_from_cloud');
 
 // Route::get('/adminpage', [HomeController::class, 'adminpage'])->middleware(['auth','admin'])->name('adminpage');
 
@@ -144,6 +145,15 @@ Route::middleware('auth')->group(function () {
     Route::put('/product/update/{id}', [ProductController::class, 'update'])->middleware('permission:products.edit')->name('product.update');
     Route::post('/products/bulk-update', [ProductController::class, 'bulkUpdate'])->middleware('permission:products.edit')->name('products.bulk-update');
     Route::post('/product/{id}/toggle-active', [ProductController::class, 'toggleActive'])->middleware('permission:products.edit')->name('product.toggle.active');
+
+    // Product row quick actions (offer, stock adjustment, recipes, history, waste)
+    Route::get('/products/{product}/quick/offer', [\App\Http\Controllers\ProductQuickActionController::class, 'offerInfo'])->middleware('permission:products.edit')->name('products.quick.offer.info');
+    Route::post('/products/{product}/quick/offer', [\App\Http\Controllers\ProductQuickActionController::class, 'offerStore'])->middleware('permission:products.edit')->name('products.quick.offer.store');
+    Route::get('/products/{product}/quick/stock', [\App\Http\Controllers\ProductQuickActionController::class, 'stockInfo'])->middleware('permission:products.edit')->name('products.quick.stock.info');
+    Route::post('/products/{product}/quick/adjust-stock', [\App\Http\Controllers\ProductQuickActionController::class, 'adjustStock'])->middleware('permission:products.edit')->name('products.quick.adjust_stock');
+    Route::post('/products/{product}/quick/waste', [\App\Http\Controllers\ProductQuickActionController::class, 'wasteStore'])->middleware('permission:products.edit')->name('products.quick.waste');
+    Route::get('/products/{product}/quick/history', [\App\Http\Controllers\ProductQuickActionController::class, 'history'])->middleware('permission:products.view')->name('products.quick.history');
+    Route::get('/products/{product}/quick/recipe', [\App\Http\Controllers\ProductQuickActionController::class, 'recipeInfo'])->middleware('permission:products.view|products.edit')->name('products.quick.recipe.info');
 
     Route::post('/product/validate-form', [ProductController::class, 'validateForm'])->name('product.validate');
     Route::get('/products/{id}/edit', [ProductController::class, 'edit'])->middleware('permission:products.edit')->name('products.edit');
