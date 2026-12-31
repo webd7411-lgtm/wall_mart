@@ -280,11 +280,11 @@
                         <a href="{{ route('stock_in.index') }}" class="btn btn-outline-secondary" style="border-radius:10px; font-weight:600; padding:10px 20px;">
                             Reset
                         </a>
-                        @canany(['products.create', 'products.edit'])
+                        @can('stock.in.create')
                             <button type="submit" class="btn btn-si-primary">
                                 <i class="fas fa-check me-1"></i> Save Stock In
                             </button>
-                        @endcanany
+                        @endcan
                     </div>
                 </form>
             </div>

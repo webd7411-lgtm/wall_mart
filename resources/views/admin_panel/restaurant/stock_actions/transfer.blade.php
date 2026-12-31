@@ -8,6 +8,7 @@
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger py-2">{{ $errors->first() }}</div>@endif
     <div class="row g-3">
+        @can('stock.transfer.create')
         <div class="col-lg-4"><div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">New Transfer</div><div class="card-body">
 @php $unitConv = $unitService ?? app(\App\Services\UnitConversionService::class); @endphp
 @if($branches->count() > 0)
@@ -53,7 +54,8 @@
             <div class="text-muted small py-3 text-center">No other shop is available for stock transfer in restaurant mode.</div>
 @endif
         </div></div></div>
-        <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
+        @endcan
+        <div class="{{ auth()->user()->can('stock.transfer.create') ? 'col-lg-8' : 'col-12' }}"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
             <table class="table table-sm table-hover mb-0"><thead class="table-light"><tr><th>Date</th><th>Product</th><th>From</th><th>To</th><th class="text-end">Qty</th><th>Remarks</th></tr></thead><tbody>
             @forelse($transfers as $t)
                 <tr><td>{{ $t->created_at?->format('d M Y H:i') }}</td><td>{{ optional($t->product)->item_name ?? '-' }}</td><td>{{ optional($t->fromBranch)->name ?? '-' }}</td><td>{{ optional($t->toBranch)->name ?? '-' }}</td><td class="text-end">{{ number_format((float)$t->quantity, 3) }}</td><td>{{ $t->remarks }}</td></tr>

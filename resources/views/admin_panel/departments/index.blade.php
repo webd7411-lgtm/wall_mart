@@ -175,7 +175,7 @@
             <a href="{{ route('product') }}" class="btn btn-outline-secondary" style="border-radius:10px; font-weight:600;">
                 <i class="fas fa-arrow-left me-1"></i> Products / Menu
             </a>
-            @can('products.create')
+            @can('product.departments.create')
                 <button type="button" class="btn-dept-primary" data-toggle="modal" data-target="#departmentModal" id="btnAddDepartment">
                     <i class="fas fa-plus"></i> Add Department
                 </button>
@@ -243,7 +243,7 @@
                     Windows par koi printer install/pair nahi mila. Printer ko Windows mein install karein (USB ya Bluetooth), phir is page ko refresh karein. Jab tak printer assign nahi, KOT browser print view mein khulegi.
                 </div>
             @endif
-            @canany(['products.create', 'products.edit'])
+            @can('product.departments.edit')
                 <form action="{{ route('departments.printer_settings') }}" method="POST" class="row g-2 align-items-end">
                     @csrf
                     <div class="col-12 col-md-6">
@@ -277,7 +277,7 @@
                 </form>
             @else
                 <div class="text-muted small">Current default printer: <strong>{{ $defaultPrinter ?: 'Not set' }}</strong></div>
-            @endcanany
+            @endcan
         </div>
     </div>
 
@@ -325,7 +325,7 @@
                             </td>
                             <td>
                                 @php $currentPrinter = trim((string) ($department->printer_name ?? '')); @endphp
-                                @canany(['products.create', 'products.edit'])
+                                @can('product.departments.edit')
                                     <div class="d-flex align-items-center gap-1">
                                         <select class="form-select form-select-sm dept-printer-select"
                                             data-save-url="{{ route('departments.printer', $department->id) }}"
@@ -346,10 +346,10 @@
                                     <span class="small fw-semibold dept-printer-status d-block mt-1"></span>
                                 @else
                                     <span class="text-muted">{{ $currentPrinter !== '' ? $currentPrinter : 'Default / Not assigned' }}</span>
-                                @endcanany
+                                @endcan
                             </td>
                             <td class="text-end">
-                                @can('products.edit')
+                                @can('product.departments.edit')
                                     <button type="button"
                                         class="btn btn-outline-primary btn-dept-sm btn-edit-department"
                                         data-name="{{ $department->name }}"
@@ -362,7 +362,7 @@
                                         <i class="fas fa-pencil-alt me-1"></i> Edit
                                     </button>
                                 @endcan
-                                @canany(['products.delete', 'products.edit'])
+                                @can('product.departments.delete')
                                     <form action="{{ route('departments.destroy', $department->id) }}" method="POST" class="dept-action-form"
                                         onsubmit="return confirm('Delete department {{ addslashes($department->name) }}? Iske products unassigned ho jayenge.');">
                                         @csrf
@@ -371,7 +371,7 @@
                                             <i class="fas fa-trash-alt me-1"></i> Delete
                                         </button>
                                     </form>
-                                @endcanany
+                                @endcan
                             </td>
                         </tr>
                     @empty

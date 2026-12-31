@@ -249,9 +249,12 @@
                             </td>
                             <td class="text-end">
                                 @if ($product->recipe)
+                                    @can('recipes.edit')
                                     <a href="{{ route('recipes.edit', $product->recipe->id) }}" class="btn btn-outline-primary btn-rc-sm">
                                         <i class="fas fa-pencil-alt me-1"></i> Edit Recipe
                                     </a>
+                                    @endcan
+                                    @can('recipes.delete')
                                     <form action="{{ route('recipes.destroy', $product->recipe->id) }}" method="POST" class="rc-action-form"
                                         onsubmit="return confirm('Delete recipe for {{ addslashes($product->item_name) }}?');">
                                         @csrf
@@ -260,10 +263,13 @@
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </form>
+                                    @endcan
                                 @else
+                                    @can('recipes.create')
                                     <a href="{{ route('recipes.create', ['product_id' => $product->id]) }}" class="btn btn-primary btn-rc-sm">
                                         <i class="fas fa-plus me-1"></i> Assign Recipe
                                     </a>
+                                    @endcan
                                 @endif
                             </td>
                         </tr>

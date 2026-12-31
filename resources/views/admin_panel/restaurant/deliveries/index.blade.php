@@ -237,19 +237,23 @@
                                     <td class="text-center align-middle">
                                         <div class="d-flex align-items-center justify-content-center" style="gap: 4px;">
                                             @if($st === 'pending' || $st === 'dispatched')
+                                                @can('restaurant.deliveries.edit')
                                                 <button type="button" class="btn btn-sm btn-primary font-weight-bold py-1 px-2"
                                                         onclick="openAssignRiderModal({{ $ord->id }}, @js($ord->invoice_no), {{ $ord->rider_id ?: 'null' }})"
                                                         title="{{ $st === 'pending' ? 'Assign Rider & Dispatch' : 'Change Rider' }}" style="font-size: 0.72rem;">
                                                     <i class="fas fa-motorcycle mr-1"></i> {{ $st === 'pending' ? 'Dispatch' : 'Reassign' }}
                                                 </button>
+                                                @endcan
                                             @endif
 
                                             @if($st === 'dispatched')
+                                                @canany(['restaurant.deliveries.status_update', 'restaurant.deliveries.edit'])
                                                 <button type="button" class="btn btn-sm btn-success font-weight-bold py-1 px-2"
                                                         onclick="confirmMarkDelivered({{ $ord->id }}, @js($ord->invoice_no))"
                                                         title="Mark as Delivered & Collected" style="font-size: 0.72rem;">
                                                     <i class="fas fa-check"></i>
                                                 </button>
+                                                @endcanany
                                             @endif
 
                                             <a href="{{ route('restaurant.deliveries.slip', $ord->id) }}" target="_blank"
@@ -258,15 +262,19 @@
                                             </a>
 
                                             @if($st !== 'delivered' && $st !== 'cancelled')
+                                                @canany(['restaurant.pos.edit_order', 'sales.edit'])
                                                 <a href="{{ route('restaurant.pos') }}?recall_id={{ $ord->id }}"
                                                    class="btn btn-sm btn-outline-info py-1 px-2" title="Edit Order in POS" style="font-size: 0.72rem;">
                                                     <i class="fas fa-edit"></i>
                                                 </a>
+                                                @endcanany
+                                                @can('restaurant.deliveries.delete')
                                                 <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2"
                                                         onclick="confirmCancelDelivery({{ $ord->id }}, @js($ord->invoice_no))"
                                                         title="Cancel Delivery" style="font-size: 0.72rem;">
                                                     <i class="fas fa-times"></i>
                                                 </button>
+                                                @endcan
                                             @endif
                                         </div>
                                     </td>

@@ -18,40 +18,64 @@ class AllModulesPermissionsSeeder extends Seeder
 
         // Active Standard modules with (view, create, edit, delete)
         $standardModules = [
+            // Menu & Catalog
             'products',
+            'product.departments',
+            'product.deals',
+            'recipes',
             'discount.products',
             'categories',
             'subcategories',
             'brands',
             'units',
+
+            // Inventory & Stock
             'warehouse',
             'warehouse.stock',
+            'stock.in',
             'stock.transfer',
             'stock.adjust',
+
+            // Purchases & Vendors
             'purchases',
             'purchase.returns',
             'vendors',
             'vendor.payments',
+
+            // Sales & Customers
             'sales',
             'sales.returns',
             'customers',
             'customer.payments',
+
+            // Finance & Accounting
             'chart.of.accounts',
             'expense.voucher',
+            'expense.categories',
+            'pay_outs',
+            'pay_ins',
             'receipts.voucher',
             'journal.voucher',
             'payment.voucher',
             'income.voucher',
+            'narrations',
+
+            // Restaurant Operations
             'restaurant.tables',
             'restaurant.riders',
             'restaurant.deliveries',
             'restaurant.waiters',
-            'product.departments',
-            'product.deals',
+            'restaurant.deals',
+            'restaurant.waste',
+            'restaurant.till',
+            'restaurant.clocking',
+            'restaurant.shifts',
+
+            // System & Admin
             'users',
             'roles',
             'permissions',
-            'settings'
+            'settings',
         ];
 
         // Standard actions
@@ -60,31 +84,56 @@ class AllModulesPermissionsSeeder extends Seeder
         foreach ($standardModules as $module) {
             foreach ($actions as $action) {
                 $permissionName = strtolower("{$module}.{$action}");
-                Permission::firstOrCreate(['name' => $permissionName]);
+                Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
             }
         }
 
         // Custom / Granular permissions
         $specificPermissions = [
+            // Dashboard
             'dashboard.view',
             'home.view',
+
+            // POS Screen (Granular A-to-Z POS permissions)
+            'restaurant.pos.view',
+            'restaurant.pos.create_order',
+            'restaurant.pos.edit_order',
+            'restaurant.pos.settle',
+            'restaurant.pos.discount',
+            'restaurant.pos.discount_lock',
+            'restaurant.pos.complementary',
+            'restaurant.pos.return',
+            'restaurant.pos.cancel_order',
+            'restaurant.pos.day_close',
+            'restaurant.pos.running_orders',
+
+            // Restaurant Extra
+            'restaurant.deliveries.status_update',
+            'restaurant.kds.view',
+            'restaurant.online_orders.view',
+            'restaurant.online_orders.edit',
+            'restaurant.reports.view',
+            'restaurant.till.open',
+            'restaurant.till.transaction',
+            'restaurant.till.close',
+
+            // Sales & Payments Granular
             'sales.view_own',
             'sales.discount',
             'sales.cancel',
             'sales.day_close',
             'sales.return_approve',
-            'customer.payments.reminder',
-            'customer.ledger.view',
             'payments.pos_split',
             'payments.refund',
+            'purchase_pos.create',
+
+            // Customer & Finance Extra
+            'customer.payments.reminder',
+            'customer.ledger.view',
             'payment.voucher.print',
-            'settings.update',
-            'restaurant.deliveries.status_update',
-            'restaurant.kds.view',
-            'restaurant.pos.view',
-            'restaurant.online_orders.view',
-            'restaurant.online_orders.edit',
-            'restaurant.reports.view',
+            'pay_outs.print',
+            'pay_ins.print',
+
             // Reports (Read-only View)
             'item.stock.report.view',
             'purchase.report.view',
@@ -92,14 +141,18 @@ class AllModulesPermissionsSeeder extends Seeder
             'vendor.ledger.view',
             'inventory.onhand.view',
             'profit.loss.report.view',
-            // Sync & Licensing
+
+            // Settings, Update, Sync & Licensing
+            'settings.update',
+            'software.update.view',
+            'software.update.install',
             'sync.push',
             'sync.pull',
             'license.manage',
         ];
 
         foreach ($specificPermissions as $perm) {
-            Permission::firstOrCreate(['name' => $perm]);
+            Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
         }
 
         // Remove obsolete / unused permissions from deleted or non-existent modules
@@ -111,7 +164,6 @@ class AllModulesPermissionsSeeder extends Seeder
             'vendor.bilties.view', 'vendor.bilties.create', 'vendor.bilties.edit', 'vendor.bilties.delete',
             'checkbook.view', 'checkbook.create', 'checkbook.edit', 'checkbook.delete',
             'zones.view', 'zones.create', 'zones.edit', 'zones.delete',
-            'purchase_pos.create',
             'executive.report.view',
             'recovery.report.view',
             'payable.report.view',

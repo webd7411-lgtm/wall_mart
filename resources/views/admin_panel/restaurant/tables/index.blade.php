@@ -186,15 +186,19 @@
                 <p class="text-muted small mb-0">Create, edit, and manage floor seating layouts and live table occupancy.</p>
             </div>
             <div class="d-flex align-items-center mt-2 mt-md-0 flex-wrap" style="gap: 8px;">
+                @canany(['restaurant.pos.view', 'sales.create'])
                 <a href="{{ route('restaurant.pos') }}" class="btn btn-outline-primary btn-sm font-weight-bold">
                     <i class="fas fa-cash-register mr-1"></i> POS Counter
                 </a>
+                @endcanany
+                @can('restaurant.tables.create')
                 <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold" onclick="openBatchGenerateModal()">
                     <i class="fas fa-layer-group mr-1"></i> Quick Batch Generate
                 </button>
                 <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="openAddTableModal()">
                     <i class="fas fa-plus-circle mr-1"></i> Add New Table
                 </button>
+                @endcan
             </div>
         </div>
 
@@ -366,6 +370,7 @@
 
                             <!-- Card Bottom Actions -->
                             <div class="table-card-actions">
+                                @can('restaurant.tables.edit')
                                 <label class="tbl-switch" title="Active / Inactive Status">
                                     <input type="checkbox"
                                            id="switch-{{ $t->id }}"
@@ -374,18 +379,25 @@
                                     <span class="tbl-switch-slider"></span>
                                     <span class="small text-muted font-weight-bold tbl-switch-label">{{ $t->is_active ? 'Active' : 'Disabled' }}</span>
                                 </label>
+                                @else
+                                <span class="small text-muted font-weight-bold">{{ $t->is_active ? 'Active' : 'Disabled' }}</span>
+                                @endcan
 
                                 <div class="d-flex align-items-center" style="gap: 4px;">
+                                    @can('restaurant.tables.edit')
                                     <button type="button" class="btn btn-sm btn-outline-primary"
                                             onclick='openEditTableModal(@json($t))'
                                             title="Edit Table Details" style="padding: 3px 8px;">
                                         <i class="fas fa-edit"></i>
                                     </button>
+                                    @endcan
+                                    @can('restaurant.tables.delete')
                                     <button type="button" class="btn btn-sm btn-outline-danger"
                                             onclick="confirmDeleteTable({{ $t->id }}, @js($t->table_no), {{ $isOcc ? 'true' : 'false' }})"
                                             title="Delete Table" style="padding: 3px 8px;">
                                         <i class="fas fa-trash-alt"></i>
                                     </button>
+                                    @endcan
                                 </div>
                             </div>
                         </div>

@@ -399,45 +399,59 @@
                                     </button>
 
                                     <!-- Edit / Recall into POS -->
+                                    @canany(['restaurant.pos.edit_order', 'sales.edit'])
                                     <a href="{{ route('restaurant.pos') }}?recall_id={{ $o->id }}" class="btn-action-icon" title="Edit / Add Items in POS">
                                         <i class="fas fa-edit text-info"></i>
                                     </a>
+                                    @endcanany
 
                                     <!-- Kitchen Slip (KOT) -->
+                                    @canany(['restaurant.pos.create_order', 'sales.create'])
                                     @if($o->items->contains(fn($it) => (float) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty ?: 1)) > (float) ($it->kot_printed_qty ?? 0)))
                                         <button type="button" class="btn-action-icon" onclick="autoPrintKot({{ $o->id }})" title="Print pending new items KOT">
                                             <i class="fas fa-utensils text-warning"></i>
                                         </button>
                                     @endif
+                                    @endcanany
 
                                     <!-- Provisional Bill / Slip Print (Pre-payment) -->
+                                    @canany(['restaurant.pos.settle', 'restaurant.pos.create_order', 'sales.create', 'sales.view'])
                                     <button type="button" class="btn-action-icon" onclick="printThermalWindow('{{ route('restaurant.bill_slip', $o->id) }}')" title="Print Provisional Bill (Guest Check)">
                                         <i class="fas fa-file-invoice text-secondary"></i>
                                     </button>
+                                    @endcanany
 
                                     <!-- Dine-In Serve Action (No waiter required) -->
+                                    @canany(['restaurant.pos.edit_order', 'sales.edit'])
                                     @if($o->order_type === 'dine_in' && $orderStatus !== 'served')
                                         <button type="button" class="btn-action-serve" onclick="markOrderServed({{ $o->id }})" title="Mark Served to Table">
                                             <i class="fas fa-check"></i> Serve
                                         </button>
                                     @endif
+                                    @endcanany
 
                                     <!-- Delivery Assign Rider Action -->
+                                    @canany(['restaurant.pos.edit_order', 'restaurant.deliveries.edit', 'sales.edit'])
                                     @if($o->order_type === 'delivery' && $orderStatus !== 'on_delivery')
                                         <button type="button" class="btn-action-dispatch" onclick="openAssignRiderModal({{ $o->id }}, '{{ $o->invoice_no }}', '{{ $o->rider_id }}')" title="Assign Rider & Dispatch">
                                             <i class="fas fa-motorcycle"></i> Deliver
                                         </button>
                                     @endif
+                                    @endcanany
 
                                     <!-- Unified Complete & Settle Action -->
+                                    @canany(['restaurant.pos.settle', 'sales.create', 'sales.edit'])
                                     <button type="button" class="btn-action-complete" onclick="openCompleteSettleModal({{ $o->id }}, '{{ $o->invoice_no }}', {{ (float)($o->total_net ?: $o->total_bill_amount) }})" title="Complete Order & Receive Payment">
                                         <i class="fas fa-dollar-sign"></i> Complete
                                     </button>
+                                    @endcanany
 
                                     <!-- Cancel Order -->
+                                    @canany(['restaurant.pos.cancel_order', 'sales.cancel', 'sales.edit'])
                                     <button type="button" class="btn-action-icon text-danger" onclick="cancelOrderAction({{ $o->id }}, '{{ $o->invoice_no }}')" title="Cancel Order">
                                         <i class="fas fa-times"></i>
                                     </button>
+                                    @endcanany
                                 </div>
                             </td>
                         </tr>

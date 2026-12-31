@@ -745,7 +745,12 @@ class RestaurantController extends Controller
                 $activeBranchId = $sale->branch_id ?? BranchHelper::getActiveBranchId();
                 $posDiscountLocked = (bool) \App\Models\SystemSetting::get('restaurant_pos_discount_locked', true, $activeBranchId);
                 $user = auth()->user();
-                $canBypassLock = $user && ($user->email === 'admin@admin.com' || (method_exists($user, 'hasRole') && $user->hasRole(['Super Admin', 'Admin'])));
+                $canBypassLock = $user && (
+                    $user->email === 'admin@admin.com'
+                    || $user->can('restaurant.pos.discount')
+                    || $user->can('sales.discount')
+                    || (method_exists($user, 'hasRole') && $user->hasRole(['Super Admin', 'Admin']))
+                );
 
                 if ($posDiscountLocked && ! $canBypassLock) {
                     $pwd = (string) $request->input('discount_password', '');

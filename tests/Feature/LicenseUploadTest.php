@@ -96,7 +96,14 @@ class LicenseUploadTest extends TestCase
         $response->assertSessionHas('license_success');
         $this->assertFileExists($this->licensePath);
 
-        $status = $this->get('/license');
+        // Unlocked license page requires authentication + license.manage permission.
+        $this->get('/license')->assertForbidden();
+
+        $user = \App\Models\User::factory()->create();
+        $permission = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'license.manage', 'guard_name' => 'web']);
+        $user->givePermissionTo($permission);
+
+        $status = $this->actingAs($user)->get('/license');
         $status->assertOk();
         $status->assertSee('Feature Client');
         $status->assertSee('active');

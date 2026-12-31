@@ -1353,10 +1353,12 @@
                         @endcanany
 
                         <!-- License Update Button -->
-                        <a href="{{ route('license.status') }}" class="header-support-btn d-none d-md-flex" title="License Status &amp; Update" style="text-decoration: none;">
-                            <i class="fas fa-id-card" style="color: #38bdf8; font-size: 13.5px;"></i>
-                            <span>License</span>
-                        </a>
+                        @can('license.manage')
+                            <a href="{{ route('license.status') }}" class="header-support-btn d-none d-md-flex" title="License Status &amp; Update" style="text-decoration: none;">
+                                <i class="fas fa-id-card" style="color: #38bdf8; font-size: 13.5px;"></i>
+                                <span>License</span>
+                            </a>
+                        @endcan
 
                         <!-- Stacked on mobile: Branch Dropdown on top, Notification Bell underneath -->
                         <div class="header-branch-bell-wrapper">
@@ -1412,9 +1414,11 @@
                                         <i class="fas fa-cog text-secondary mr-2"></i> Settings
                                     </a>
                                 @endcanany
-                                <a class="dropdown-item d-flex align-items-center text-dark font-weight-bold py-2 mb-1" href="{{ route('license.status') }}" style="border-radius: 8px;">
-                                    <i class="fas fa-id-card text-secondary mr-2"></i> License &amp; Update
-                                </a>
+                                @can('license.manage')
+                                    <a class="dropdown-item d-flex align-items-center text-dark font-weight-bold py-2 mb-1" href="{{ route('license.status') }}" style="border-radius: 8px;">
+                                        <i class="fas fa-id-card text-secondary mr-2"></i> License &amp; Update
+                                    </a>
+                                @endcan
                                 <form method="POST" action="{{ route('logout') }}" class="m-0">
                                     @csrf
                                     <button type="submit" class="dropdown-item d-flex align-items-center text-danger font-weight-bold py-2" style="border-radius: 8px; cursor: pointer;">
@@ -1425,9 +1429,11 @@
                         </div>
 
                         <!-- Quick Mobile POS Shortcut -->
-                        <a href="{{ route('pos.index') }}" class="btn-mobile-quick-pos d-inline-flex d-lg-none" title="Open POS" aria-label="Open POS">
-                            <i class="fas fa-cash-register"></i>
-                        </a>
+                        @canany(['restaurant.pos.view', 'sales.create'])
+                            <a href="{{ !empty($is_restaurant_branch) ? route('restaurant.pos') : route('pos.index') }}" class="btn-mobile-quick-pos d-inline-flex d-lg-none" title="Open POS" aria-label="Open POS">
+                                <i class="fas fa-cash-register"></i>
+                            </a>
+                        @endcanany
 
                         <!-- Dedicated Mobile Hamburger Button -->
                         <button class="btn-mobile-sidebar-toggle d-lg-none" type="button" id="openMobileDrawerBtn" aria-label="Open Navigation Sidebar">
@@ -1450,6 +1456,107 @@
                     }, 5000);
                 });
 
+                const _canFetchCustomerReminders = {{ (auth()->check() && (auth()->user()->can('customer.payments.reminder') || auth()->user()->can('customers.view'))) ? 'true' : 'false' }};
+
+                function renderNotificationDropdown(notifications, count, reminders) {
+                    let totalCount = count + reminders.length;
+                    if (totalCount > 0) {
+                        $('.notification-badge').text(totalCount).show();
+                    } else {
+                        $('.notification-badge').hide();
+                    }
+
+                    let html = '';
+                    reminders.forEach(r => {
+                        html += `
+                        <div class="dropdown-item p-3 notification-item reminder-item" style="white-space: normal; background-color: #fef2f2;">
+                            <div class="d-flex align-items-start">
+                                <div class="me-3 mt-1" style="min-width: 36px;">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center" 
+                                         style="width:36px; height:36px; background-color: #fee2e2; color: #ef4444;">
+                                        <i class="fas fa-money-bill-wave" style="font-size:14px;"></i>
+                                    </div>
+                                </div>
+                                <div class="flex-grow-1 ms-3">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <h6 class="font-weight-bold text-dark mb-1" style="font-size:14px; line-height:1.2;">Payment Due: ${r.name}</h6>
+                                        <button class="btn btn-xs btn-outline-danger snooze-btn" data-id="${r.id}" title="Snooze for today" style="padding: 2px 5px; font-size: 10px;">
+                                            <i class="fa fa-times"></i>
+                                        </button>
+                                    </div>
+                                    <p class="text-danger small mb-1" style="font-size:12px; line-height:1.4;">
+                                        Remaining Balance: <b>${r.balance}</b>
+                                    </p>
+                                    <p class="text-secondary small mb-0" style="font-size:10px; font-weight: 500;">
+                                        <i class="far fa-calendar-alt me-1"></i> Due Date: ${r.date}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>`;
+                    });
+
+                    if (notifications.length === 0 && reminders.length === 0) {
+                        html = `
+                            <div class="text-center p-5">
+                                <i class="fas fa-bell-slash text-muted mb-2" style="font-size: 24px;"></i>
+                                <p class="text-muted small mb-0">No new notifications</p>
+                            </div>`;
+                    } else {
+                        notifications.forEach(n => {
+                            let iconBg = '#e3f2fd'; 
+                            let iconColor = '#2196f3'; 
+                            let iconClass = 'fa-info';
+                            if (n.type === 'sale_return') {
+                                iconBg = '#fff3e0'; 
+                                iconColor = '#ff9800'; 
+                                iconClass = 'fa-undo';
+                            }
+
+                            html += `
+                            <a class="dropdown-item p-3 notification-item" href="${n.action_url || '#'}" style="white-space: normal;">
+                                <div class="d-flex align-items-start">
+                                    <div class="me-3 mt-1" style="min-width: 36px;">
+                                        <div class="rounded-circle d-flex align-items-center justify-content-center" 
+                                             style="width:36px; height:36px; background-color: ${iconBg}; color: ${iconColor};">
+                                            <i class="fas ${iconClass}" style="font-size:14px;"></i>
+                                        </div>
+                                    </div>
+                                    <div class="flex-grow-1 ms-3">
+                                        <h6 class="font-weight-bold text-dark mb-1" style="font-size:14px; line-height:1.2;">${n.title}</h6>
+                                        <p class="text-muted small mb-1" style="font-size:12px; line-height:1.4; color: #6c757d;">
+                                            ${n.message.substring(0, 60)}${n.message.length > 60 ? '...' : ''}
+                                        </p>
+                                        <p class="text-secondary small mb-0" style="font-size:10px; font-weight: 500;">
+                                            <i class="far fa-clock me-1"></i> ${new Date(n.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                        </p>
+                                    </div>
+                                </div>
+                            </a>`;
+                        });
+                    }
+                    $('#notificationList').html(html);
+
+                    $('.snooze-btn').off('click').on('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        let id = $(this).data('id');
+                        let row = $(this).closest('.reminder-item');
+                        $.post("{{ url('customers/snooze-reminder') }}/" + id, { _token: "{{ csrf_token() }}" }, function(res) {
+                            if (res.success) {
+                                row.fadeOut(300, function() {
+                                    $(this).remove();
+                                    let currentCount = parseInt($('.notification-badge').text());
+                                    if (currentCount > 1) {
+                                        $('.notification-badge').text(currentCount - 1);
+                                    } else {
+                                        $('.notification-badge').hide();
+                                    }
+                                });
+                            }
+                        });
+                    });
+                }
+
                 function fetchNotifications() {
                     if (typeof $ === 'undefined') return;
                     if (_notifXhr1) { try { _notifXhr1.abort(); } catch(e){} _notifXhr1 = null; }
@@ -1463,108 +1570,20 @@
                             let notifications = data.notifications || [];
                             let count = data.count || 0;
 
+                            if (!_canFetchCustomerReminders) {
+                                renderNotificationDropdown(notifications, count, []);
+                                return;
+                            }
+
                             _notifXhr2 = $.ajax({
                                 url: "{{ route('customers.reminders') }}",
                                 method: 'GET',
                                 timeout: 8000,
                                 success: function(reminderData) {
-                                    let reminders = reminderData.reminders || [];
-                                    let totalCount = count + reminders.length;
-                                    if (totalCount > 0) {
-                                        $('.notification-badge').text(totalCount).show();
-                                    } else {
-                                        $('.notification-badge').hide();
-                                    }
-
-                                    let html = '';
-                                    reminders.forEach(r => {
-                                        html += `
-                                        <div class="dropdown-item p-3 notification-item reminder-item" style="white-space: normal; background-color: #fef2f2;">
-                                            <div class="d-flex align-items-start">
-                                                <div class="me-3 mt-1" style="min-width: 36px;">
-                                                    <div class="rounded-circle d-flex align-items-center justify-content-center" 
-                                                         style="width:36px; height:36px; background-color: #fee2e2; color: #ef4444;">
-                                                        <i class="fas fa-money-bill-wave" style="font-size:14px;"></i>
-                                                    </div>
-                                                </div>
-                                                <div class="flex-grow-1 ms-3">
-                                                    <div class="d-flex justify-content-between align-items-start">
-                                                        <h6 class="font-weight-bold text-dark mb-1" style="font-size:14px; line-height:1.2;">Payment Due: ${r.name}</h6>
-                                                        <button class="btn btn-xs btn-outline-danger snooze-btn" data-id="${r.id}" title="Snooze for today" style="padding: 2px 5px; font-size: 10px;">
-                                                            <i class="fa fa-times"></i>
-                                                        </button>
-                                                    </div>
-                                                    <p class="text-danger small mb-1" style="font-size:12px; line-height:1.4;">
-                                                        Remaining Balance: <b>${r.balance}</b>
-                                                    </p>
-                                                    <p class="text-secondary small mb-0" style="font-size:10px; font-weight: 500;">
-                                                        <i class="far fa-calendar-alt me-1"></i> Due Date: ${r.date}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>`;
-                                    });
-
-                                    if (notifications.length === 0 && reminders.length === 0) {
-                                        html = `
-                                            <div class="text-center p-5">
-                                                <i class="fas fa-bell-slash text-muted mb-2" style="font-size: 24px;"></i>
-                                                <p class="text-muted small mb-0">No new notifications</p>
-                                            </div>`;
-                                    } else {
-                                        notifications.forEach(n => {
-                                            let iconBg = '#e3f2fd'; 
-                                            let iconColor = '#2196f3'; 
-                                            let iconClass = 'fa-info';
-                                            if (n.type === 'sale_return') {
-                                                iconBg = '#fff3e0'; 
-                                                iconColor = '#ff9800'; 
-                                                iconClass = 'fa-undo';
-                                            }
-
-                                            html += `
-                                            <a class="dropdown-item p-3 notification-item" href="${n.action_url || '#'}" style="white-space: normal;">
-                                                <div class="d-flex align-items-start">
-                                                    <div class="me-3 mt-1" style="min-width: 36px;">
-                                                        <div class="rounded-circle d-flex align-items-center justify-content-center" 
-                                                             style="width:36px; height:36px; background-color: ${iconBg}; color: ${iconColor};">
-                                                            <i class="fas ${iconClass}" style="font-size:14px;"></i>
-                                                        </div>
-                                                    </div>
-                                                    <div class="flex-grow-1 ms-3">
-                                                        <h6 class="font-weight-bold text-dark mb-1" style="font-size:14px; line-height:1.2;">${n.title}</h6>
-                                                        <p class="text-muted small mb-1" style="font-size:12px; line-height:1.4; color: #6c757d;">
-                                                            ${n.message.substring(0, 60)}${n.message.length > 60 ? '...' : ''}
-                                                        </p>
-                                                        <p class="text-secondary small mb-0" style="font-size:10px; font-weight: 500;">
-                                                            <i class="far fa-clock me-1"></i> ${new Date(n.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </a>`;
-                                        });
-                                    }
-                                    $('#notificationList').html(html);
-
-                                    $('.snooze-btn').off('click').on('click', function(e) {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        let id = $(this).data('id');
-                                        let row = $(this).closest('.reminder-item');
-                                        $.post("{{ url('customers/snooze-reminder') }}/" + id, { _token: "{{ csrf_token() }}" }, function(res) {
-                                            if (res.success) {
-                                                row.fadeOut(300, function() {
-                                                    $(this).remove();
-                                                    let currentCount = parseInt($('.notification-badge').text());
-                                                    if (currentCount > 1) {
-                                                        $('.notification-badge').text(currentCount - 1);
-                                                    } else {
-                                                        $('.notification-badge').hide();
-                                                    }
-                                                });
-                                            }
-                                        });
-                                    });
+                                    renderNotificationDropdown(notifications, count, reminderData.reminders || []);
+                                },
+                                error: function() {
+                                    renderNotificationDropdown(notifications, count, []);
                                 }
                             });
                         }
@@ -1590,12 +1609,14 @@
                             @endcanany
 
                             {{-- 2. POS Counter Action Button --}}
-                            <li class="nav-item nav-item-pos {{ request()->is('pos*') ? 'active' : '' }}">
-                                <a href="{{ route('pos.index') }}" class="nav-link font-weight-bold" style="color: #ffffff !important;">
+                            @canany(['restaurant.pos.view', 'sales.create'])
+                            <li class="nav-item nav-item-pos {{ request()->is('restaurant/pos*') || request()->is('pos*') ? 'active' : '' }}">
+                                <a href="{{ route('restaurant.pos') }}" class="nav-link font-weight-bold" style="color: #ffffff !important;">
                                     <i class="menu_icon fas fa-cash-register" style="color: #ffffff !important;"></i>
                                     <span class="menu-title" style="color: #ffffff !important; font-weight: 700 !important;">POS Counter</span>
                                 </a>
                             </li>
+                            @endcanany
 
                             {{-- 3. Tables, Deliveries & Riders Dropdown --}}
                             @canany(['restaurant.tables.view', 'restaurant.deliveries.view', 'restaurant.riders.view'])
@@ -1636,6 +1657,7 @@
                             <li class="nav-item-divider d-none d-md-block"></li>
 
                             {{-- 6. Menu & Catalog Dropdown --}}
+                            @canany(['products.view', 'product.departments.view', 'recipes.view', 'categories.view', 'discount.products.view', 'product.deals.view'])
                             <li class="nav-item has-dropdown {{ request()->is('product*') || request()->is('create*') || request()->is('category*') || request()->is('discount*') || request()->is('product-deals*') || request()->is('recipes*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-utensils text-success"></i>
@@ -1644,26 +1666,34 @@
                                 </a>
                                 <div class="submenu">
                                     <ul class="submenu-item">
+                                        @can('products.view')
                                         <li>
                                             <a href="{{ url('product-catalog') }}">
                                                 <i class="fas fa-boxes text-success"></i> Products / Menu Items
                                             </a>
                                         </li>
+                                        @endcan
+                                        @can('product.departments.view')
                                         <li>
                                             <a href="{{ route('departments.index') }}">
                                                 <i class="fas fa-sitemap text-primary"></i> Product Departments
                                             </a>
                                         </li>
+                                        @endcan
+                                        @can('recipes.view')
                                         <li>
                                             <a href="{{ route('recipes.index') }}">
                                                 <i class="fas fa-blender text-warning"></i> Recipes
                                             </a>
                                         </li>
+                                        @endcan
+                                        @can('categories.view')
                                         <li>
                                             <a href="{{ route('Category.home') }}">
                                                 <i class="fas fa-tags text-info"></i> Food Categories
                                             </a>
                                         </li>
+                                        @endcan
                                         @can('discount.products.view')
                                         <li>
                                             <a href="{{ route('discount.index') }}">
@@ -1671,17 +1701,20 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        @can('product.deals.view')
                                         <li>
                                             <a href="{{ route('product_deals.index') }}">
                                                 <i class="fas fa-box-open text-danger"></i> Product Deals
                                             </a>
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                             </li>
+                            @endcanany
 
                             {{-- 6.1 Inventory / Shop Stock, Warehouse & Purchases Dropdown --}}
-                            @canany(['products.view', 'products.edit', 'purchases.view', 'purchases.create', 'warehouse.view', 'warehouse.stock.view', 'stock.transfer.view', 'stock.adjust.view'])
+                            @canany(['purchases.view', 'purchases.create', 'purchase.returns.view', 'stock.in.view', 'stock.in.create', 'inventory.onhand.view', 'item.stock.report.view'])
                             <li class="nav-item has-dropdown {{ request()->is('stock-in*') || request()->is('stock-movements*') || request()->is('report/item-stock*') || request()->is('reports/onhand*') || request()->is('Purchase*') || request()->is('add/Purchase*') || request()->is('purchase*') || request()->is('warehouse*') || request()->is('stock_transfers*') || request()->is('stock-adjustments*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-boxes text-success"></i>
@@ -1708,22 +1741,28 @@
                                                 <i class="fas fa-shopping-bag text-primary"></i> All Purchases
                                             </a>
                                         </li>
+                                        @endcan
+                                        @canany(['purchase.returns.view', 'purchases.view'])
                                         <li>
                                             <a href="{{ route('purchase.return.index') }}">
                                                 <i class="fas fa-undo-alt text-danger"></i> Purchase Returns
                                             </a>
                                         </li>
-                                        @endcan
+                                        @endcanany
+                                        @canany(['stock.in.view', 'stock.in.create'])
                                         <li>
                                             <a href="{{ route('stock_in.index') }}">
                                                 <i class="fas fa-boxes text-success"></i> Stock In (No Purchase)
                                             </a>
                                         </li>
+                                        @endcanany
+                                        @can('stock.in.view')
                                         <li>
                                             <a href="{{ route('stock_in.history') }}">
                                                 <i class="fas fa-history text-primary"></i> Stock Movement History
                                             </a>
                                         </li>
+                                        @endcan
                                         @can('inventory.onhand.view')
                                         <li>
                                             <a href="{{ route('reports.onhand') }}">
@@ -1744,6 +1783,7 @@
                             @endcanany
 
                             {{-- 7. Orders & Reports Dropdown --}}
+                            @canany(['sales.view', 'sales.view_own', 'sale.report.view', 'customer.ledger.view', 'restaurant.reports.view', 'item.stock.report.view'])
                             <li class="nav-item has-dropdown {{ request()->is('sale*') || request()->is('report/sale*') || request()->is('report/product-sale-customer-wise*') || request()->is('restaurant/reports*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-receipt text-warning"></i>
@@ -1752,17 +1792,19 @@
                                 </a>
                                 <div class="submenu">
                                     <ul class="submenu-item">
+                                        @canany(['sales.view', 'sales.view_own'])
                                         <li>
                                             <a href="{{ url('sale') }}">
                                                 <i class="fas fa-receipt text-warning"></i> Sales / Orders History
                                             </a>
                                         </li>
+                                        @endcanany
+                                        @can('sale.report.view')
                                         <li>
                                             <a href="{{ route('report.sale') }}">
                                                 <i class="fas fa-chart-line text-info"></i> Sale Report &amp; Analytics
                                             </a>
                                         </li>
-                                        @can('sale.report.view')
                                         <li>
                                             <a href="{{ route('report.sale_calendar') }}">
                                                 <i class="fas fa-calendar-alt text-success"></i> Sale Calendar Report
@@ -1781,7 +1823,7 @@
                                             </a>
                                         </li>
                                         @endcan
-                                        @canany(['sale.report.view', 'products.view', 'item.stock.report.view'])
+                                        @canany(['restaurant.reports.view', 'sale.report.view', 'item.stock.report.view'])
                                         <li>
                                             <a href="{{ route('restaurant.reports.index') }}">
                                                 <i class="fas fa-chart-pie text-danger"></i> Reports Center (All Reports)
@@ -1791,8 +1833,10 @@
                                     </ul>
                                 </div>
                             </li>
+                            @endcanany
 
-{{-- 7.0 Restaurant Operations Dropdown --}}
+                            {{-- 7.0 Restaurant Operations Dropdown --}}
+                            @canany(['restaurant.waiters.view', 'restaurant.deals.view', 'restaurant.waste.view', 'stock.adjust.view', 'restaurant.till.view', 'restaurant.clocking.view', 'restaurant.shifts.view'])
                             <li class="nav-item has-dropdown {{ request()->is('restaurant/waiters*') || request()->is('restaurant/deals*') || request()->is('restaurant/waste*') || request()->is('restaurant/stock-adjustment*') || request()->is('restaurant/stock-transfers*') || request()->is('restaurant/till*') || request()->is('restaurant/clocking*') || request()->is('restaurant/shifts*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-sliders-h text-danger"></i>
@@ -1801,16 +1845,31 @@
                                 </a>
                                 <div class="submenu">
                                     <ul class="submenu-item">
+                                        @can('restaurant.waiters.view')
                                         <li><a href="{{ route('restaurant.waiters.index') }}"><i class="fas fa-user-tie text-primary"></i> Waiters</a></li>
+                                        @endcan
+                                        @can('restaurant.deals.view')
                                         <li><a href="{{ route('restaurant.deals.index') }}"><i class="fas fa-tags text-danger"></i> Order Deals</a></li>
+                                        @endcan
+                                        @can('restaurant.waste.view')
                                         <li><a href="{{ route('restaurant.stock_waste.index') }}"><i class="fas fa-trash text-danger"></i> Waste / Damage Entry</a></li>
+                                        @endcan
+                                        @can('stock.adjust.view')
                                         <li><a href="{{ route('restaurant.stock_adjustment.index') }}"><i class="fas fa-sliders text-warning"></i> Stock Adjustment</a></li>
+                                        @endcan
+                                        @can('restaurant.till.view')
                                         <li><a href="{{ route('restaurant.till.index') }}"><i class="fas fa-cash-register text-success"></i> Cash Float &amp; Till</a></li>
+                                        @endcan
+                                        @can('restaurant.clocking.view')
                                         <li><a href="{{ route('restaurant.clocking.index') }}"><i class="fas fa-clock text-primary"></i> Employee Clocking</a></li>
+                                        @endcan
+                                        @can('restaurant.shifts.view')
                                         <li><a href="{{ route('restaurant.shifts.index') }}"><i class="fas fa-business-time text-info"></i> Staff Shifts</a></li>
+                                        @endcan
                                     </ul>
                                 </div>
                             </li>
+                            @endcanany
 
                                                         {{-- 7.1 Customers & Suppliers Dropdown --}}
                             @canany(['customers.view', 'vendors.view'])
@@ -1877,6 +1936,7 @@
                             @endcanany
 
                             {{-- 8. Finance Dropdown --}}
+                            @canany(['expense.voucher.view', 'pay_outs.view', 'pay_ins.view', 'chart.of.accounts.view'])
                             <li class="nav-item has-dropdown {{ request()->is('*expense*') || request()->is('view_all*') || request()->is('accounts*') || request()->is('pay-outs*') || request()->is('receive-payments*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-wallet text-danger"></i>
@@ -1885,34 +1945,43 @@
                                 </a>
                                 <div class="submenu">
                                     <ul class="submenu-item">
+                                        @can('expense.voucher.view')
                                         <li>
                                             <a href="{{ route('all_expense_vochers') }}">
                                                 <i class="fas fa-file-invoice-dollar text-danger"></i> Expense Vouchers
                                             </a>
                                         </li>
+                                        @endcan
+                                        @can('pay_outs.view')
                                         <li>
                                             <a href="{{ route('pay_outs.index') }}">
                                                 <i class="fas fa-money-bill-wave text-warning"></i> Pay Out
                                             </a>
                                         </li>
+                                        @endcan
+                                        @can('pay_ins.view')
                                         <li>
                                             <a href="{{ route('pay_ins.index') }}">
                                                 <i class="fas fa-hand-holding-usd text-success"></i> Receive Payment
                                             </a>
                                         </li>
+                                        @endcan
+                                        @can('chart.of.accounts.view')
                                         <li>
                                             <a href="{{ route('view_all') }}">
                                                 <i class="fas fa-university text-primary"></i> Accounts / Ledger
                                             </a>
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                             </li>
+                            @endcanany
 
                             <li class="nav-item-divider d-none d-md-block"></li>
 
                             {{-- 9. Settings & Roles --}}
-                            @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update', 'users.view', 'roles.view', 'permissions.view'])
+                            @canany(['settings.view', 'settings.read', 'settings.edit', 'settings.update', 'software.update.view', 'users.view', 'roles.view', 'permissions.view'])
                             <li class="nav-item has-dropdown {{ request()->is('settings*') || request()->is('software-update*') || request()->is('users*') || request()->is('roles*') || request()->is('permissions*') ? 'active' : '' }}">
                                 <a href="javascript:void(0);" class="nav-link dropdown-toggle-nav">
                                     <i class="menu_icon fas fa-user-cog text-info"></i>
@@ -1927,6 +1996,8 @@
                                                 <i class="fas fa-sliders-h text-secondary"></i> POS Settings
                                             </a>
                                         </li>
+                                        @endcanany
+                                        @canany(['software.update.view', 'settings.view', 'settings.read'])
                                         <li>
                                             <a href="{{ route('software.update') }}">
                                                 <i class="fas fa-cloud-download-alt text-primary"></i> Software Update

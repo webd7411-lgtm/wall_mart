@@ -11,6 +11,7 @@
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger py-2">{{ $errors->first() }}</div>@endif
     <div class="row g-3">
+        @can('restaurant.shifts.create')
         <div class="col-lg-4"><div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">Add Shift</div><div class="card-body">
             <form method="POST" action="{{ route('restaurant.shifts.store') }}">@csrf
                 <div class="mb-2"><label class="form-label small fw-bold">Shift Name *</label><input name="name" class="form-control form-control-sm" required placeholder="e.g. Morning"></div>
@@ -21,11 +22,12 @@
                 <button class="btn btn-sm btn-primary w-100">Save Shift</button>
             </form>
         </div></div></div>
-        <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
+        @endcan
+        <div class="{{ auth()->user()->can('restaurant.shifts.create') ? 'col-lg-8' : 'col-12' }}"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle"><thead class="table-light"><tr><th>Name</th><th>Start</th><th>End</th><th></th></tr></thead><tbody>
             @forelse($shifts as $s)
                 <tr><td class="fw-bold">{{ $s->name }}</td><td>{{ $s->start_time }}</td><td>{{ $s->end_time }}</td>
-                <td><form method="POST" action="{{ route('restaurant.shifts.destroy', $s->id) }}" onsubmit="return confirm('Delete shift?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button></form></td></tr>
+                <td>@can('restaurant.shifts.delete')<form method="POST" action="{{ route('restaurant.shifts.destroy', $s->id) }}" onsubmit="return confirm('Delete shift?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button></form>@endcan</td></tr>
             @empty
                 <tr><td colspan="4" class="text-center text-muted py-4">No shifts defined yet.</td></tr>
             @endforelse

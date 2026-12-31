@@ -12,13 +12,28 @@ class LicenseController extends Controller
     {
     }
 
+    private function authorizeIfUnlocked(): void
+    {
+        // Keep license page accessible when software is locked so the owner can upload a new key.
+        if (! $this->license->isLocked()) {
+            if (! auth()->check()) {
+                abort(403, 'Authentication required.');
+            }
+            if (! auth()->user()->can('license.manage')) {
+                abort(403, 'You do not have permission to manage the software license.');
+            }
+        }
+    }
+
     public function show()
     {
+        $this->authorizeIfUnlocked();
         return response()->view('license.status', $this->license->statusData());
     }
 
     public function upload(Request $request)
     {
+        $this->authorizeIfUnlocked();
         $request->validate([
             'license_file' => ['required', 'file', 'max:64'],
         ], [

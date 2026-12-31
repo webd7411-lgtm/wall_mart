@@ -309,7 +309,7 @@
 
                         <div class="rcf-actions">
                             <a href="{{ route('recipes.index') }}" class="btn btn-outline-secondary" style="border-radius:10px; font-weight:600; padding:10px 20px;">Cancel</a>
-                            @canany(['products.create', 'products.edit'])
+                            @canany(['recipes.create', 'recipes.edit'])
                                 <button type="submit" class="btn btn-rcf-primary">
                                     <i class="fas fa-check me-1"></i> {{ $recipe ? 'Update Recipe' : 'Save Recipe' }}
                                 </button>

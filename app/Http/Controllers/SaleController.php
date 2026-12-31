@@ -1518,7 +1518,35 @@ class SaleController extends Controller
                 $sale->waiter_name = null;
             }
             $sale->service_charge = max(0, (float) $request->input('service_charge', 0));
-            $sale->is_complementary = $request->boolean('is_complementary') ? 1 : 0;
+
+            // Backend enforcement for POS Complimentary & Direct Settlement permissions
+            $authUser = auth()->user();
+            if ($request->boolean('is_complementary')) {
+                if ($authUser && ! $authUser->can('restaurant.pos.complementary')) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'You do not have permission to mark orders as complimentary.',
+                    ], 403);
+                }
+                $sale->is_complementary = 1;
+            } else {
+                $sale->is_complementary = 0;
+            }
+
+            if (
+                \App\Helpers\BranchHelper::isRestaurantBranch()
+                && $status === 'posted'
+                && $authUser
+                && ! $authUser->can('restaurant.pos.settle')
+                && ! $authUser->can('sales.create')
+            ) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You do not have permission to settle/pay orders directly.',
+                ], 403);
+            }
             $sale->order_deal_id = $request->filled('order_deal_id') ? (int) $request->order_deal_id : null;
             $sale->deal_discount = max(0, (float) $request->input('deal_discount', 0));
             if ($request->filled('rider_id')) {
@@ -2021,6 +2049,8 @@ class SaleController extends Controller
                 $currentUser = auth()->user();
                 $canBypassLock = $currentUser && (
                     $currentUser->email === 'admin@admin.com'
+                    || $currentUser->can('restaurant.pos.discount')
+                    || $currentUser->can('sales.discount')
                     || (method_exists($currentUser, 'hasRole') && $currentUser->hasRole(['Super Admin', 'Admin']))
                 );
 

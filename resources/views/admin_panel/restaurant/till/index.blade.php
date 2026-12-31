@@ -22,20 +22,27 @@
                         <div class="d-flex justify-content-between small mb-1"><span>Cash Pay Outs &amp; Refunds</span><b class="text-danger">- Rs {{ number_format((float)$totals['cashOutflows'], 2) }}</b></div>
                     @endif
                     <div class="d-flex justify-content-between small mb-2 pt-1 border-top"><span class="fw-bold">Expected Cash in Drawer</span><b class="text-primary">Rs {{ number_format((float)($totals['expected'] ?? 0), 2) }}</b></div>
+                    @canany(['restaurant.till.close', 'restaurant.till.edit'])
                     <form method="POST" action="{{ route('restaurant.till.close') }}">@csrf
                         <label class="form-label small fw-bold">Actual Cash in Drawer</label>
                         <input type="number" step="0.01" min="0" name="actual_balance" class="form-control form-control-sm mb-2" required>
                         <button class="btn btn-sm btn-danger w-100" onclick="return confirm('Close till?')">Close Till</button>
                     </form>
+                    @endcanany
                 @else
+                    @canany(['restaurant.till.open', 'restaurant.till.create'])
                     <form method="POST" action="{{ route('restaurant.till.open') }}">@csrf
                         <label class="form-label small fw-bold">Opening Cash Float *</label>
                         <input type="number" step="0.01" min="0" name="opening_balance" class="form-control form-control-sm mb-2" required>
                         <button class="btn btn-sm btn-success w-100">Open Till</button>
                     </form>
+                    @else
+                        <div class="text-muted small">Till is currently closed.</div>
+                    @endcanany
                 @endif
             </div></div>
             @if($activeShift)
+            @canany(['restaurant.till.transaction', 'restaurant.till.edit'])
             <div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">Add Cash In / Out</div><div class="card-body">
                 <form method="POST" action="{{ route('restaurant.till.transaction') }}">@csrf
                     <div class="row g-2 mb-2">
@@ -47,6 +54,7 @@
                     <button class="btn btn-sm btn-primary w-100">Save Entry</button>
                 </form>
             </div></div>
+            @endcanany
             @endif
         </div>
         <div class="col-lg-7">

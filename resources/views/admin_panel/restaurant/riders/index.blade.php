@@ -96,9 +96,11 @@
                 <a href="{{ route('restaurant.pos') }}" class="btn btn-outline-secondary btn-sm font-weight-bold">
                     <i class="fas fa-cash-register mr-1"></i> POS Counter
                 </a>
+                @can('restaurant.riders.create')
                 <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="openAddRiderModal()">
                     <i class="fas fa-plus-circle mr-1"></i> Add New Rider
                 </button>
+                @endcan
             </div>
         </div>
 
@@ -262,11 +264,13 @@
                                     <td class="text-right align-middle">
                                         @if($r->unsettled_cash > 0)
                                             <div class="font-weight-bold text-danger">Rs. {{ number_format($r->unsettled_cash, 0) }}</div>
+                                            @can('restaurant.riders.edit')
                                             <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 font-weight-bold mt-1"
                                                     onclick="confirmSettleCash({{ $r->id }}, @js($r->name), {{ $r->unsettled_cash }})"
                                                     title="Collect and settle cash from rider" style="font-size: 0.7rem;">
                                                 <i class="fas fa-hand-holding-usd mr-1"></i> Settle Cash
                                             </button>
+                                            @endcan
                                         @else
                                             <span class="text-success small font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Cleared</span>
                                         @endif
@@ -278,16 +282,20 @@
                                                title="Open {{ $r->name }}'s Live Mobile Screen (Super Admin)" style="padding: 3px 8px;">
                                                 <i class="fas fa-mobile-alt"></i>
                                             </a>
+                                            @can('restaurant.riders.edit')
                                             <button type="button" class="btn btn-sm btn-outline-primary"
                                                     onclick='openEditRiderModal(@json($r))'
                                                     title="Edit Rider" style="padding: 3px 8px;">
                                                 <i class="fas fa-edit"></i>
                                             </button>
+                                            @endcan
+                                            @can('restaurant.riders.delete')
                                             <button type="button" class="btn btn-sm btn-outline-danger"
                                                     onclick="confirmDeleteRider({{ $r->id }}, @js($r->name), {{ $r->active_deliveries_count }})"
                                                     title="Delete Rider" style="padding: 3px 8px;">
                                                 <i class="fas fa-trash-alt"></i>
                                             </button>
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>

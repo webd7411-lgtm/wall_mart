@@ -8,6 +8,7 @@
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger py-2">{{ $errors->first() }}</div>@endif
     <div class="row g-3">
+        @can('restaurant.waiters.create')
         <div class="col-lg-4">
             <div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">Add Waiter</div>
             <div class="card-body">
@@ -19,7 +20,8 @@
                 </form>
             </div></div>
         </div>
-        <div class="col-lg-8">
+        @endcan
+        <div class="{{ auth()->user()->can('restaurant.waiters.create') ? 'col-lg-8' : 'col-12' }}">
             <div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
                 <table class="table table-sm table-hover mb-0 align-middle">
                     <thead class="table-light"><tr><th>Name</th><th>Phone</th><th>Commission %</th><th>Status</th><th>Update</th><th></th></tr></thead>
@@ -27,13 +29,13 @@
                     @forelse($waiters as $w)
                         <tr>
                             <form method="POST" action="{{ route('restaurant.waiters.update', $w->id) }}">@csrf @method('PUT')
-                            <td><input name="name" value="{{ $w->name }}" class="form-control form-control-sm" required></td>
-                            <td><input name="phone" value="{{ $w->phone }}" class="form-control form-control-sm"></td>
-                            <td style="width:110px"><input type="number" step="0.01" name="commission_rate" value="{{ $w->commission_rate }}" class="form-control form-control-sm"></td>
-                            <td><select name="is_active" class="form-select form-select-sm"><option value="1" {{ $w->is_active ? 'selected' : '' }}>Active</option><option value="0" {{ !$w->is_active ? 'selected' : '' }}>Inactive</option></select></td>
-                            <td><button class="btn btn-sm btn-outline-primary">Update</button></td>
+                            <td><input name="name" value="{{ $w->name }}" class="form-control form-control-sm" required {{ auth()->user()->can('restaurant.waiters.edit') ? '' : 'disabled' }}></td>
+                            <td><input name="phone" value="{{ $w->phone }}" class="form-control form-control-sm" {{ auth()->user()->can('restaurant.waiters.edit') ? '' : 'disabled' }}></td>
+                            <td style="width:110px"><input type="number" step="0.01" name="commission_rate" value="{{ $w->commission_rate }}" class="form-control form-control-sm" {{ auth()->user()->can('restaurant.waiters.edit') ? '' : 'disabled' }}></td>
+                            <td><select name="is_active" class="form-select form-select-sm" {{ auth()->user()->can('restaurant.waiters.edit') ? '' : 'disabled' }}><option value="1" {{ $w->is_active ? 'selected' : '' }}>Active</option><option value="0" {{ !$w->is_active ? 'selected' : '' }}>Inactive</option></select></td>
+                            <td>@can('restaurant.waiters.edit')<button class="btn btn-sm btn-outline-primary">Update</button>@endcan</td>
                             </form>
-                            <td><form method="POST" action="{{ route('restaurant.waiters.destroy', $w->id) }}" onsubmit="return confirm('Remove waiter?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button></form></td>
+                            <td>@can('restaurant.waiters.delete')<form method="POST" action="{{ route('restaurant.waiters.destroy', $w->id) }}" onsubmit="return confirm('Remove waiter?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button></form>@endcan</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="text-center text-muted py-4">No waiters added yet.</td></tr>

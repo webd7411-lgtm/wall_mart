@@ -344,70 +344,84 @@
             }
 
             $pageBoxes = [
+                // POS & Sales
                 'restaurant.pos'           => ['title' => 'POS Screen',              'icon' => 'fa-cash-register',    'order' => 1],
                 'payments'                 => ['title' => 'POS Payments & Refunds',  'icon' => 'fa-credit-card',      'order' => 2],
                 'sales'                    => ['title' => 'Sales / Sale Details',    'icon' => 'fa-shopping-cart',    'order' => 3],
                 'sales.returns'            => ['title' => 'Sale Returns',            'icon' => 'fa-undo',             'order' => 4],
 
+                // Restaurant Operations
                 'restaurant.tables'        => ['title' => 'Tables',                  'icon' => 'fa-chair',            'order' => 10],
                 'restaurant.deliveries'    => ['title' => 'Deliveries',              'icon' => 'fa-shipping-fast',    'order' => 11],
                 'restaurant.riders'        => ['title' => 'Riders',                  'icon' => 'fa-motorcycle',       'order' => 12],
                 'restaurant.waiters'       => ['title' => 'Waiters',                 'icon' => 'fa-user-tie',         'order' => 13],
-                'restaurant.kds'           => ['title' => 'Kitchen Display (KDS)',   'icon' => 'fa-fire',             'order' => 14],
-                'restaurant.online_orders' => ['title' => 'Online Orders',           'icon' => 'fa-globe',            'order' => 15],
+                'restaurant.deals'         => ['title' => 'Order Deals',             'icon' => 'fa-tags',             'order' => 14],
+                'restaurant.waste'         => ['title' => 'Waste / Damage Entry',    'icon' => 'fa-trash',            'order' => 15],
+                'restaurant.till'          => ['title' => 'Cash Float & Till',       'icon' => 'fa-cash-register',    'order' => 16],
+                'restaurant.clocking'      => ['title' => 'Employee Clocking',       'icon' => 'fa-clock',            'order' => 17],
+                'restaurant.shifts'        => ['title' => 'Staff Shifts',            'icon' => 'fa-business-time',    'order' => 18],
+                'restaurant.kds'           => ['title' => 'Kitchen Display (KDS)',   'icon' => 'fa-fire',             'order' => 19],
+                'restaurant.online_orders' => ['title' => 'Online Orders',           'icon' => 'fa-globe',            'order' => 20],
 
-                'products'                 => ['title' => 'Products / Menu Items',   'icon' => 'fa-box-open',         'order' => 20],
-                'product.deals'            => ['title' => 'Product Deals',           'icon' => 'fa-tags',             'order' => 21],
+                // Menu & Catalog
+                'products'                 => ['title' => 'Products / Menu Items',   'icon' => 'fa-box-open',         'order' => 21],
                 'product.departments'      => ['title' => 'Product Departments',     'icon' => 'fa-sitemap',          'order' => 22],
-                'discount.products'        => ['title' => 'Discount Products',       'icon' => 'fa-percent',          'order' => 23],
-                'categories'               => ['title' => 'Categories',              'icon' => 'fa-folder',           'order' => 24],
-                'subcategories'            => ['title' => 'Subcategories',           'icon' => 'fa-folder-open',      'order' => 25],
-                'brands'                   => ['title' => 'Brands',                  'icon' => 'fa-copyright',        'order' => 26],
-                'units'                    => ['title' => 'Units',                   'icon' => 'fa-balance-scale',    'order' => 27],
+                'recipes'                  => ['title' => 'Recipes',                 'icon' => 'fa-blender',          'order' => 23],
+                'product.deals'            => ['title' => 'Product Deals',           'icon' => 'fa-tags',             'order' => 24],
+                'discount.products'        => ['title' => 'Discount Products',       'icon' => 'fa-percent',          'order' => 25],
+                'categories'               => ['title' => 'Categories',              'icon' => 'fa-folder',           'order' => 26],
+                'subcategories'            => ['title' => 'Subcategories',           'icon' => 'fa-folder-open',      'order' => 27],
+                'brands'                   => ['title' => 'Brands',                  'icon' => 'fa-copyright',        'order' => 28],
+                'units'                    => ['title' => 'Units',                   'icon' => 'fa-balance-scale',    'order' => 29],
 
+                // Customers
                 'customers'                => ['title' => 'Customers',               'icon' => 'fa-user-tag',         'order' => 30],
                 'customer.payments'        => ['title' => 'Customer Payments',       'icon' => 'fa-money-bill-wave',  'order' => 31],
                 'customer.ledger'          => ['title' => 'Customer Ledger',         'icon' => 'fa-file-invoice-dollar', 'order' => 32],
 
+                // Purchases & Vendors
                 'purchases'                => ['title' => 'Purchases',               'icon' => 'fa-cart-plus',        'order' => 40],
                 'purchase.returns'         => ['title' => 'Purchase Returns',        'icon' => 'fa-undo-alt',         'order' => 41],
                 'purchase_pos'             => ['title' => 'Purchase POS',            'icon' => 'fa-cash-register',    'order' => 42],
                 'vendors'                  => ['title' => 'Vendors',                 'icon' => 'fa-truck',            'order' => 43],
                 'vendor.payments'          => ['title' => 'Vendor Payments',         'icon' => 'fa-hand-holding-usd', 'order' => 44],
                 'vendor.ledger'            => ['title' => 'Vendor Ledger',           'icon' => 'fa-book',             'order' => 45],
-                'vendor.bilties'           => ['title' => 'Vendor Bilties',          'icon' => 'fa-file-invoice',     'order' => 46],
-                'inward.gatepass'          => ['title' => 'Inward Gatepass',         'icon' => 'fa-dolly',            'order' => 47],
 
+                // Inventory & Warehouse
                 'warehouse'                => ['title' => 'Warehouses',              'icon' => 'fa-warehouse',        'order' => 50],
                 'warehouse.stock'          => ['title' => 'Warehouse Stock',         'icon' => 'fa-cubes',            'order' => 51],
-                'stock.adjust'             => ['title' => 'Stock Adjustment',        'icon' => 'fa-sliders-h',        'order' => 52],
-                'stock.transfer'           => ['title' => 'Stock Transfer',          'icon' => 'fa-exchange-alt',     'order' => 53],
-                'inventory.onhand'         => ['title' => 'Inventory On Hand',       'icon' => 'fa-boxes',            'order' => 54],
+                'stock.in'                 => ['title' => 'Stock In & Movements',    'icon' => 'fa-boxes',            'order' => 52],
+                'stock.adjust'             => ['title' => 'Stock Adjustment',        'icon' => 'fa-sliders-h',        'order' => 53],
+                'stock.transfer'           => ['title' => 'Stock Transfer',          'icon' => 'fa-exchange-alt',     'order' => 54],
+                'inventory.onhand'         => ['title' => 'Inventory On Hand',       'icon' => 'fa-boxes',            'order' => 55],
 
+                // Reports
                 'sale.report'              => ['title' => 'Sale Report',             'icon' => 'fa-chart-line',       'order' => 60],
                 'purchase.report'          => ['title' => 'Purchase Report',         'icon' => 'fa-chart-bar',        'order' => 61],
                 'item.stock.report'        => ['title' => 'Item Stock Report',       'icon' => 'fa-chart-pie',        'order' => 62],
                 'profit.loss.report'       => ['title' => 'Profit & Loss Report',    'icon' => 'fa-chart-area',       'order' => 63],
                 'restaurant.reports'       => ['title' => 'Restaurant Reports',      'icon' => 'fa-chart-bar',        'order' => 64],
-                'executive.report'         => ['title' => 'Executive Report',        'icon' => 'fa-chart-line',       'order' => 65],
-                'recovery.report'          => ['title' => 'Recovery Report',         'icon' => 'fa-chart-bar',        'order' => 66],
-                'payable.report'           => ['title' => 'Payable Report',          'icon' => 'fa-chart-bar',        'order' => 67],
-                'parties.balance.report'   => ['title' => 'Parties Balance Report',  'icon' => 'fa-balance-scale',    'order' => 68],
-                'aging.report'             => ['title' => 'Aging Report',            'icon' => 'fa-clock',            'order' => 69],
-                'balance.sheet.report'     => ['title' => 'Balance Sheet Report',    'icon' => 'fa-file-alt',         'order' => 70],
 
+                // Finance & Vouchers
                 'chart.of.accounts'        => ['title' => 'Chart of Accounts',       'icon' => 'fa-sitemap',          'order' => 80],
                 'expense.voucher'          => ['title' => 'Expense Voucher',         'icon' => 'fa-file-invoice',     'order' => 81],
-                'income.voucher'           => ['title' => 'Income Voucher',          'icon' => 'fa-coins',            'order' => 82],
-                'journal.voucher'          => ['title' => 'Journal Voucher',         'icon' => 'fa-book',             'order' => 83],
-                'payment.voucher'          => ['title' => 'Payment Voucher',         'icon' => 'fa-wallet',           'order' => 84],
-                'receipts.voucher'         => ['title' => 'Receipts Voucher',        'icon' => 'fa-receipt',          'order' => 85],
+                'expense.categories'       => ['title' => 'Expense Categories',      'icon' => 'fa-list-check',       'order' => 82],
+                'pay_outs'                 => ['title' => 'Pay Out',                 'icon' => 'fa-money-bill-wave',  'order' => 83],
+                'pay_ins'                  => ['title' => 'Receive Payment (Pay In)','icon' => 'fa-hand-holding-usd', 'order' => 84],
+                'income.voucher'           => ['title' => 'Income Voucher',          'icon' => 'fa-coins',            'order' => 85],
+                'journal.voucher'          => ['title' => 'Journal Voucher',         'icon' => 'fa-book',             'order' => 86],
+                'payment.voucher'          => ['title' => 'Payment Voucher',         'icon' => 'fa-wallet',           'order' => 87],
+                'receipts.voucher'         => ['title' => 'Receipts Voucher',        'icon' => 'fa-receipt',          'order' => 88],
+                'narrations'               => ['title' => 'Narrations',              'icon' => 'fa-align-left',       'order' => 89],
 
+                // Admin, Users & System
                 'users'                    => ['title' => 'Users',                   'icon' => 'fa-user',             'order' => 90],
                 'roles'                    => ['title' => 'Roles',                   'icon' => 'fa-user-shield',      'order' => 91],
                 'permissions'              => ['title' => 'Permissions',             'icon' => 'fa-key',              'order' => 92],
                 'settings'                 => ['title' => 'Settings',                'icon' => 'fa-cog',              'order' => 93],
-                'branches'                 => ['title' => 'Branches',                'icon' => 'fa-code-branch',      'order' => 94],
+                'software.update'          => ['title' => 'Software Update',         'icon' => 'fa-cloud-download-alt','order' => 94],
+                'sync'                     => ['title' => 'Cloud Sync',              'icon' => 'fa-cloud-arrow-up',   'order' => 95],
+                'license'                  => ['title' => 'License Management',      'icon' => 'fa-id-card',          'order' => 96],
             ];
 
             if (isset($pageBoxes[$mod])) {

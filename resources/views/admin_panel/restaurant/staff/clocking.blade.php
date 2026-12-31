@@ -11,6 +11,7 @@
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger py-2">{{ $errors->first() }}</div>@endif
     <div class="row g-3">
+        @can('restaurant.clocking.create')
         <div class="col-lg-4"><div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">Clock In</div><div class="card-body">
             <form method="POST" action="{{ route('restaurant.clocking.in') }}">@csrf
                 <div class="mb-2"><label class="form-label small fw-bold">Staff User (optional)</label>
@@ -27,11 +28,12 @@
                 <button class="btn btn-sm btn-primary w-100">Clock In</button>
             </form>
         </div></div></div>
-        <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
+        @endcan
+        <div class="{{ auth()->user()->can('restaurant.clocking.create') ? 'col-lg-8' : 'col-12' }}"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle"><thead class="table-light"><tr><th>Date</th><th>Employee</th><th>Shift</th><th>Clock In</th><th>Clock Out</th><th>Notes</th><th></th></tr></thead><tbody>
             @forelse($clockings as $c)
                 <tr><td>{{ $c->date?->format('d M Y') }}</td><td class="fw-bold">{{ $c->employee_name }}</td><td>{{ optional($c->shift)->name ?? '-' }}</td><td>{{ $c->clock_in?->format('h:i A') }}</td><td>{{ $c->clock_out?->format('h:i A') ?? '-' }}</td><td>{{ $c->notes }}</td>
-                <td>@if(!$c->clock_out)<form method="POST" action="{{ route('restaurant.clocking.out', $c->id) }}">@csrf<button class="btn btn-sm btn-outline-danger">Clock Out</button></form>@endif</td></tr>
+                <td>@if(!$c->clock_out)@can('restaurant.clocking.edit')<form method="POST" action="{{ route('restaurant.clocking.out', $c->id) }}">@csrf<button class="btn btn-sm btn-outline-danger">Clock Out</button></form>@endcan@endif</td></tr>
             @empty
                 <tr><td colspan="7" class="text-center text-muted py-4">No clocking entries yet.</td></tr>
             @endforelse

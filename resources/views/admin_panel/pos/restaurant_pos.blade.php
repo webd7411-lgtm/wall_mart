@@ -2273,15 +2273,21 @@
         </div>
 
         <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            @canany(['restaurant.riders.create', 'restaurant.riders.edit'])
             <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="openQuickRiderModal()" style="font-size: 0.72rem; border-radius: 6px;">
                 <i class="fas fa-motorcycle"></i> <span class="m-rider-label">+ Rider</span>
             </button>
+            @endcanany
+            @canany(['restaurant.pos.running_orders', 'restaurant.pos.view', 'sales.view'])
             <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="toggleRunningOrdersSidebar()" style="font-size: 0.72rem; border-radius: 6px;">
                 <i class="fas fa-clock"></i> <span id="mHeaderActiveCount">{{ count($runningOrders) }}</span>
             </button>
+            @endcanany
+            @canany(['restaurant.pos.return', 'sales.returns.create'])
             <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="openPosReturnModal()" style="font-size: 0.72rem; border-radius: 6px; background:#fff5f5;" title="Return Item / Refund">
                 <i class="fas fa-rotate-left"></i> <span class="m-return-label">Return</span>
             </button>
+            @endcanany
             <style media="screen">
                 @media (max-width: 420px) { .mobile-app-header .m-return-label { display: none; } }
             </style>
@@ -2316,23 +2322,29 @@
             </div>
 
             <!-- Quick Add Rider Button directly with Munch Fried Chicken -->
+            @canany(['restaurant.riders.create', 'restaurant.riders.edit'])
             <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2 d-flex align-items-center gap-1" onclick="openQuickRiderModal()" title="Add / View Riders">
                 <i class="fas fa-motorcycle text-primary"></i>
                 <span style="font-size: 0.78rem;">+ Rider</span>
             </button>
+            @endcanany
 
             <!-- Running Orders Toggle Button (Left Side) -->
+            @canany(['restaurant.pos.running_orders', 'restaurant.pos.view', 'sales.view'])
             <button type="button" class="btn btn-sm btn-outline-danger fw-bold position-relative d-flex align-items-center gap-2 py-1 px-3 shadow-sm" onclick="toggleRunningOrdersSidebar()" style="font-size: 0.82rem; border-radius: 8px; border-width: 1.5px; background: #fff5f5;" title="Toggle Active Running Orders Sidebar">
                 <i class="fas fa-clock text-danger"></i>
                 <span class="fw-bold text-danger">Running Orders</span>
                 <span class="badge bg-danger rounded-pill px-2 py-1" id="badgeRunningCount" style="font-size: 0.75rem;">{{ count($runningOrders) }}</span>
             </button>
+            @endcanany
 
             <!-- Return / Refund Button -->
+            @canany(['restaurant.pos.return', 'sales.returns.create'])
             <button type="button" class="btn btn-sm btn-outline-danger fw-bold d-flex align-items-center gap-2 py-1 px-3 shadow-sm" onclick="openPosReturnModal()" id="btnPosReturn" style="font-size: 0.82rem; border-radius: 8px; border-width: 1.5px; background: #fff7ed; border-color: #f97316; color: #c2410c;" title="Search Bill & Return Item">
                 <i class="fas fa-rotate-left" style="color:#ea580c;"></i>
                 <span>Return</span>
             </button>
+            @endcanany
 
             <!-- Deals Button (shows deal cards in main POS grid) -->
             <button type="button" class="btn btn-sm btn-outline-warning fw-bold d-flex align-items-center gap-2 py-1 px-3 shadow-sm" onclick="showDealsView(this)" id="btnPosDeals" style="font-size: 0.82rem; border-radius: 8px; border-width: 1.5px; background: #fefce8; border-color: #eab308; color: #a16207;" title="Show Combo Deals">
@@ -2342,10 +2354,12 @@
             </button>
 
             <!-- Day Close Summary Button -->
+            @canany(['restaurant.pos.day_close', 'sales.day_close'])
             <button type="button" class="btn btn-sm btn-outline-dark fw-bold d-flex align-items-center gap-2 py-1 px-2 shadow-sm" onclick="openDayCloseModal()" style="font-size: 0.8rem; border-radius: 8px; border-width: 1.5px; background: #f8fafc;" title="Day Close & Pending Orders Summary">
                 <i class="fas fa-cash-register text-dark"></i>
                 <span>Day Close</span>
             </button>
+            @endcanany
 
             @php
                 $initialTable = isset($tables) && $tables->isNotEmpty() ? $tables->first() : null;
@@ -2583,7 +2597,9 @@
                                             {{ $rd->name }} ({{ ucfirst(str_replace('_', ' ', $rd->duty_status)) }})
                                         </option>
                                     @endforeach
-                                    <option value="__add_new__" style="color: #2563eb; font-weight: bold;">+ Add New Rider...</option>
+                                    @canany(['restaurant.riders.create', 'restaurant.riders.edit'])
+                                        <option value="__add_new__" style="color: #2563eb; font-weight: bold;">+ Add New Rider...</option>
+                                    @endcanany
                                 </select>
                             </div>
                             <div class="col-5">
@@ -2651,9 +2667,11 @@
                                         </option>
                                     @endforeach
                                 </select>
+                                @can('customers.create')
                                 <button type="button" class="btn btn-sm btn-outline-success px-2 py-0" title="Add New Customer" onclick="openQuickCustomerModal()" style="height: 28px; font-size: 0.75rem;">
                                     <i class="fas fa-plus"></i>
                                 </button>
+                                @endcan
                             </div>
 
                             <!-- Customer Info / Balance Badge -->
@@ -2689,9 +2707,11 @@
                         <div class="pos-more-options" id="posMoreOptionsPanel" style="display: none;">
                             <input type="text" class="form-control form-control-sm mb-2" id="orderRemarksInput" placeholder="Special Note (e.g. Less spicy, Table request)" style="font-size: 0.74rem; height: 26px; padding: 2px 6px;">
                             <div class="d-flex align-items-center justify-content-between gap-2" style="font-size:0.74rem;">
+                                @can('restaurant.pos.complementary')
                                 <label class="d-flex align-items-center gap-1 mb-0 fw-bold text-secondary" style="cursor:pointer;">
                                     <input type="checkbox" id="posComplementaryCheck" onchange="renderCart()"> Complimentary
                                 </label>
+                                @endcan
                                 <div class="d-flex align-items-center gap-1">
                                     <span class="text-muted">Service Rs:</span>
                                     <input type="number" step="any" min="0" id="posServiceCharge" class="form-control form-control-sm text-end" value="0" oninput="renderCart()" style="width:66px; height:24px; padding:1px 4px; font-size:0.74rem;">
@@ -2712,9 +2732,11 @@
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <div class="d-flex align-items-center gap-1">
                                 <span class="fw-bold text-danger"><i class="fas fa-tag me-1"></i>Discount</span>
+                                @can('restaurant.pos.discount_lock')
                                 <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" id="btnToggleDiscountLockSetting" onclick="toggleBranchDiscountLock()" title="Admin: Discount Lock ON/OFF" style="font-size: 9px; border-radius: 3px;">
                                     <i class="fas fa-lock" id="discountLockIcon"></i>
                                 </button>
+                                @endcan
                                 <div class="btn-group btn-group-sm" id="discountTypeGroup" role="group" style="scale: 0.8; transform-origin: left center;">
                                     <button type="button" class="btn btn-outline-danger py-0 px-2 fw-bold active" id="btnDiscTypeFlat" onclick="setDiscountType('flat')">Rs</button>
                                     <button type="button" class="btn btn-outline-danger py-0 px-2 fw-bold" id="btnDiscTypePercent" onclick="setDiscountType('percent')">%</button>
@@ -2761,29 +2783,39 @@
                         <!-- Standard Dine-In / Takeaway Buttons (2-Row Clear Layout) -->
                         <div id="btnGroupStandard" class="d-flex flex-column gap-1 w-100">
                             <div class="d-flex gap-1 w-100">
+                                @canany(['restaurant.pos.create_order', 'sales.create'])
                                 <button type="button" class="btn-kot-red" id="btnSendKOT" onclick="submitOrder('kot')" title="Book Order & Print Kitchen KOT - Shortcut: F8">
                                     <i class="fas fa-utensils"></i> KOT <kbd class="mode-kbd" style="background:rgba(0,0,0,0.28); font-size:9px;">F8</kbd>
                                 </button>
+                                @endcanany
+                                @canany(['restaurant.pos.settle', 'restaurant.pos.create_order', 'sales.create'])
                                 <button type="button" class="btn-bill-blue" id="btnPrintGuestBill" onclick="submitOrder('print_bill')" title="Print Guest Bill (Provisional / Without Payment)">
                                     <i class="fas fa-file-invoice"></i> Bill Slip
                                 </button>
+                                @endcanany
                             </div>
+                            @canany(['restaurant.pos.settle', 'sales.create'])
                             <button type="button" class="btn-pay-green" id="btnPayClose" onclick="openPaymentModal()" title="Direct Payment & Complete - Shortcut: Enter or F4">
                                 <i class="fas fa-cash-register"></i> Pay &amp; Settle <kbd class="mode-kbd" style="background:rgba(0,0,0,0.28); font-size:10px;">Enter</kbd>
                             </button>
+                            @endcanany
                         </div>
 
                         <!-- Delivery Specific Buttons: Direct Dispatch & Print COD Bill -->
                         <div id="btnGroupDelivery" class="d-none gap-1 w-100">
+                            @canany(['restaurant.pos.create_order', 'sales.create'])
                             <button type="button" class="btn-delivery-dispatch" id="btnDeliveryDispatch" onclick="submitOrder('delivery_dispatch')" title="Dispatch Order & Print Bill for Rider (Cash on Delivery - No cash required upfront)">
                                 <i class="fas fa-motorcycle"></i> <span>Dispatch &amp; Print Bill (COD)</span>
                             </button>
                             <button type="button" class="btn-kot-red py-1 px-2" id="btnSendKOTDelivery" onclick="submitOrder('kot')" title="Kitchen KOT Only" style="flex: 0 0 65px; font-size: 0.74rem;">
                                 <i class="fas fa-utensils"></i> KOT
                             </button>
+                            @endcanany
+                            @canany(['restaurant.pos.settle', 'sales.create'])
                             <button type="button" class="btn-pay-green py-1 px-2" id="btnPayDelivery" onclick="openPaymentModal()" title="Paid in Advance (Card / Online / Cash)" style="flex: 0 0 65px; font-size: 0.74rem;">
                                 <i class="fas fa-check"></i> Paid
                             </button>
+                            @endcanany
                         </div>
                     </div>
                 </div>
@@ -2813,6 +2845,7 @@
         <i class="fas fa-utensils"></i>
         <span>Dishes Menu</span>
     </button>
+    @canany(['restaurant.pos.running_orders', 'restaurant.pos.view', 'sales.view'])
     <button type="button" class="m-bar-tab" id="mTabTables" onclick="toggleRunningOrdersSidebar()">
         <div class="position-relative d-inline-block">
             <i class="fas fa-chair"></i>
@@ -2820,6 +2853,7 @@
         </div>
         <span>Running Orders</span>
     </button>
+    @endcanany
     <button type="button" class="m-bar-tab" id="mTabCart" onclick="switchMobileView('cart')">
         <div class="position-relative d-inline-block">
             <i class="fas fa-shopping-cart"></i>
@@ -3578,13 +3612,24 @@
 
 @section('js')
 <script>
+    // POS Granular Permissions (exposed safely for JS keyboard shortcuts & dynamic modal buttons)
+    window.POS_PERMS = {
+        createOrder: {{ (auth()->check() && (auth()->user()->can('restaurant.pos.create_order') || auth()->user()->can('sales.create'))) ? 'true' : 'false' }},
+        editOrder: {{ (auth()->check() && (auth()->user()->can('restaurant.pos.edit_order') || auth()->user()->can('sales.edit'))) ? 'true' : 'false' }},
+        settle: {{ (auth()->check() && (auth()->user()->can('restaurant.pos.settle') || auth()->user()->can('sales.create'))) ? 'true' : 'false' }},
+        cancelOrder: {{ (auth()->check() && (auth()->user()->can('restaurant.pos.cancel_order') || auth()->user()->can('sales.cancel') || auth()->user()->can('sales.edit'))) ? 'true' : 'false' }},
+        assignRider: {{ (auth()->check() && (auth()->user()->can('restaurant.pos.edit_order') || auth()->user()->can('restaurant.deliveries.edit') || auth()->user()->can('sales.edit'))) ? 'true' : 'false' }},
+        discount: {{ (auth()->check() && (auth()->user()->can('restaurant.pos.discount') || auth()->user()->can('sales.discount'))) ? 'true' : 'false' }},
+        runningOrders: {{ (auth()->check() && (auth()->user()->can('restaurant.pos.running_orders') || auth()->user()->can('restaurant.pos.view') || auth()->user()->can('sales.view'))) ? 'true' : 'false' }}
+    };
+
     // State
     let cart = [];
     let currentOrderMode = 'dine_in';
     let activeSaleId = null;
     let orderDiscountType = 'flat'; // 'flat' or 'percent'
     let orderDiscountValue = 0;
-    let posDiscountLocked = {{ ($posDiscountLocked ?? true) || !(auth()->check() && auth()->user()->can('sales.discount')) ? 'true' : 'false' }};
+    let posDiscountLocked = {{ ($posDiscountLocked ?? true) || !(auth()->check() && (auth()->user()->can('restaurant.pos.discount') || auth()->user()->can('sales.discount'))) ? 'true' : 'false' }};
     let posDiscountUnlockedForOrder = false;
     let posDiscountApprovedBy = '';
     let nextToken = {{ $nextTokenNo ?? 1 }};
@@ -4284,17 +4329,23 @@
         // F8 or Shift+Enter: Kitchen Order (KOT)
         else if (e.key === 'F8' || (e.shiftKey && e.key === 'Enter')) {
             e.preventDefault();
-            submitOrder('kot');
+            if (window.POS_PERMS && window.POS_PERMS.createOrder) {
+                submitOrder('kot');
+            }
         }
         // F9 or Alt+Enter: Instant Exact Cash Pay & Print (Fastest Checkout)
         else if (e.key === 'F9' || (e.altKey && e.key === 'Enter')) {
             e.preventDefault();
-            fastExactCashPay();
+            if (window.POS_PERMS && window.POS_PERMS.settle) {
+                fastExactCashPay();
+            }
         }
         // F4 or Ctrl+Enter: Pay & Settle Modal
         else if (e.key === 'F4' || (e.ctrlKey && e.key === 'Enter')) {
             e.preventDefault();
-            openPaymentModal();
+            if (window.POS_PERMS && window.POS_PERMS.settle) {
+                openPaymentModal();
+            }
         }
         // F2: Jump to search input
         else if (e.key === 'F2') {
@@ -6057,31 +6108,35 @@
                             </button>
 
                             <!-- Edit / Recall into POS -->
+                            ${window.POS_PERMS.editOrder ? `
                             <button type="button" class="ro-card-btn" onclick="loadRunningOrder(${o.id})" title="Edit Order in POS">
                                 <i class="fas fa-edit text-info"></i> Edit
                             </button>
+                            ` : ''}
 
                             <!-- Kitchen Slip KOT -->
-                            ${o.has_pending_kot ? `
+                            ${(o.has_pending_kot && window.POS_PERMS.createOrder) ? `
                             <button type="button" class="ro-card-btn" onclick="autoPrintKot(${o.id})" title="Print pending new items KOT">
                                 <i class="fas fa-utensils text-warning"></i> KOT
                             </button>
                             ` : ''}
 
                             <!-- Bill Slip (Pre-payment) -->
+                            ${(window.POS_PERMS.settle || window.POS_PERMS.createOrder) ? `
                             <button type="button" class="ro-card-btn" onclick="openCenteredPrintWindow('{{ url("restaurant/orders") }}/${o.id}/bill-slip', 520, 750)" title="Print Bill Slip">
                                 <i class="fas fa-file-invoice text-secondary"></i> Bill
                             </button>
+                            ` : ''}
 
                             <!-- Serve (Dine-in only, if not served) -->
-                            ${o.order_type === 'dine_in' && o.order_status !== 'served' ? `
+                            ${(o.order_type === 'dine_in' && o.order_status !== 'served' && window.POS_PERMS.editOrder) ? `
                                 <button type="button" class="ro-card-btn ro-card-btn-serve" onclick="markOrderServed(${o.id})" title="Mark Served to Table">
                                     <i class="fas fa-check"></i> Serve
                                 </button>
                             ` : ''}
 
                             <!-- Deliver (Delivery only, if not on_delivery) -->
-                            ${o.order_type === 'delivery' && o.order_status !== 'on_delivery' ? `
+                            ${(o.order_type === 'delivery' && o.order_status !== 'on_delivery' && window.POS_PERMS.assignRider) ? `
                                 <button type="button" class="ro-card-btn ro-card-btn-dispatch" onclick="openAssignRiderModal(${o.id}, '${o.invoice_no}', '${o.rider_id || ''}')" title="Assign Rider & Dispatch">
                                     <i class="fas fa-motorcycle"></i> Deliver
                                 </button>
@@ -6090,14 +6145,18 @@
 
                         <div class="d-flex gap-1">
                             <!-- Unified Complete & Settle -->
+                            ${window.POS_PERMS.settle ? `
                             <button type="button" class="ro-card-btn ro-card-btn-complete" onclick="openCompleteSettleModal(${o.id}, '${o.invoice_no}', ${o.total_bill})" title="Receive Payment & Close Order">
                                 <i class="fas fa-check-double"></i> Complete
                             </button>
+                            ` : ''}
 
                             <!-- Cancel -->
+                            ${window.POS_PERMS.cancelOrder ? `
                             <button type="button" class="ro-card-btn ro-card-btn-cancel" onclick="cancelOrderAction(${o.id}, '${o.invoice_no}')" title="Cancel Order">
                                 <i class="fas fa-times"></i>
                             </button>
+                            ` : ''}
                         </div>
                     </div>
                 </div>
@@ -6148,9 +6207,11 @@
                             <td class="text-end">Rs. ${parseFloat(it.price).toFixed(2)}</td>
                             <td class="text-end fw-bold">Rs. ${parseFloat(it.total).toFixed(2)}</td>
                             <td class="text-center">
+                                ${window.POS_PERMS.editOrder ? `
                                 <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2" style="font-size:0.72rem;" onclick="openTransferModal(${it.id})" title="Transfer this item to another bill/table">
                                     <i class="fas fa-exchange-alt me-1"></i> Transfer
                                 </button>
+                                ` : '<span class="text-muted small">-</span>'}
                             </td>
                         </tr>
                     `;

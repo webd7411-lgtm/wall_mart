@@ -25,12 +25,28 @@ class HomeController extends Controller
 
         // Check Dashboard permission: if user lacks dashboard.view and home.view
         if (!$user->can('dashboard.view') && !$user->can('home.view')) {
-            if ($user->can('sales.view') || $user->can('sales.view_own')) {
-                return redirect()->route('sale.index');
+            if ($user->can('restaurant.pos.view')) {
+                return redirect()->route('restaurant.pos');
             } elseif ($user->can('sales.create')) {
                 return redirect()->route('pos.index');
+            } elseif ($user->can('sales.view') || $user->can('sales.view_own')) {
+                return redirect()->route('sale.index');
+            } elseif ($user->can('restaurant.pos.running_orders')) {
+                return redirect()->route('restaurant.running_orders');
+            } elseif ($user->can('restaurant.tables.view')) {
+                return redirect()->route('restaurant.tables.index');
+            } elseif ($user->can('restaurant.deliveries.view')) {
+                return redirect()->route('restaurant.deliveries.index');
+            } elseif ($user->can('restaurant.riders.view')) {
+                return redirect()->route('restaurant.riders.index');
+            } elseif ($user->can('products.view')) {
+                return redirect()->route('product');
             } elseif ($user->can('purchases.view')) {
                 return redirect()->route('Purchase.home');
+            } elseif ($user->can('customers.view')) {
+                return redirect()->route('customers.index');
+            } elseif ($user->can('expense.voucher.view')) {
+                return redirect()->route('all_expense_vochers');
             } else {
                 abort(403, 'Unauthorized access to dashboard.');
             }

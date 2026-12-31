@@ -11,6 +11,7 @@
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger py-2">{{ $errors->first() }}</div>@endif
     <div class="row g-3">
+        @can('stock.adjust.create')
         <div class="col-lg-4"><div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">New Adjustment</div><div class="card-body">
 @php $unitConv = $unitService ?? app(\App\Services\UnitConversionService::class); @endphp
             <form method="POST" action="{{ route('restaurant.stock_adjustment.store') }}">@csrf
@@ -46,7 +47,8 @@
                 <button class="btn btn-sm btn-warning w-100">Save Adjustment</button>
             </form>
         </div></div></div>
-        <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
+        @endcan
+        <div class="{{ auth()->user()->can('stock.adjust.create') ? 'col-lg-8' : 'col-12' }}"><div class="card border-0 shadow-sm"><div class="card-body p-0 table-responsive">
             <table class="table table-sm table-hover mb-0"><thead class="table-light"><tr><th>Date</th><th>Product</th><th class="text-end">Change</th><th>Note</th></tr></thead><tbody>
             @forelse($entries as $e)
                 <tr><td>{{ $e->created_at?->format('d M Y H:i') }}</td><td>{{ optional($e->product)->item_name ?? '-' }}@if($e->variant) <span class="badge bg-light text-primary border">{{ $e->variant->name }}</span>@endif</td><td class="text-end fw-bold {{ (float)$e->qty >= 0 ? 'text-success' : 'text-danger' }}">{{ (float)$e->qty > 0 ? '+' : '' }}{{ number_format((float)$e->qty, 3) }}</td><td>{{ $e->note }}</td></tr>

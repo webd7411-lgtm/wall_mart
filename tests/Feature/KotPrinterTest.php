@@ -273,7 +273,7 @@ class KotPrinterTest extends TestCase
         $kitchen = $this->department('Kitchen', null);
 
         $user = User::factory()->create();
-        $permission = Permission::firstOrCreate(['name' => 'products.edit', 'guard_name' => 'web']);
+        $permission = Permission::firstOrCreate(['name' => 'product.departments.edit', 'guard_name' => 'web']);
         $user->givePermissionTo($permission);
 
         $response = $this->actingAs($user)->postJson("/product-departments/{$kitchen}/printer", [
