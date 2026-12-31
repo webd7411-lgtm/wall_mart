@@ -15,6 +15,7 @@ use App\Models\Stock;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
+use App\Services\KotPrintService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -1248,99 +1249,60 @@ class SaleController extends Controller
         return view('admin_panel.sale.saledc_thermal', ['sale' => $sale, 'saleItems' => $items]);
     }
 
-    public function kotReceipt($id)
+    public function kotReceipt($id, KotPrintService $kotPrint)
     {
         $sale = Sale::resolveByIdOrInvoice($id, ['customer_relation', 'user']);
         if (!$sale) {
             abort(404, 'Order not found');
         }
         $this->checkSaleViewPermission($sale);
-        $hadPrevKot = ! empty($sale->kot_printed_at);
-        $rawSaleItems = $sale->items()->with('product')->get();
-        $deltaItems = [];
-        $fullItems = [];
 
-        foreach ($rawSaleItems as $item) {
-            $currentQty = (float) ($item->total_pieces > 0 ? $item->total_pieces : ($item->qty ?: 1));
-            $prevPrinted = (float) ($item->kot_printed_qty ?? 0);
-            $newQty = max(0, round($currentQty - $prevPrinted, 3));
-
-            $dealItems = $item->deal_items;
-            if (is_string($dealItems)) {
-                $dealItems = json_decode($dealItems, true);
-            }
-
-            if (is_array($dealItems) && count($dealItems) > 0) {
-                $dealLabel = $item->product_name ?: 'Deal';
-                $dealNote = trim(($item->item_notes ? $item->item_notes . ' | ' : '') . 'Deal: ' . $dealLabel);
-                $ratio = ($currentQty > 0 && $newQty > 0) ? ($newQty / $currentQty) : 0;
-
-                foreach ($dealItems as $comp) {
-                    $cFullQty = (float) ($comp['qty'] ?? 1);
-                    $cNewQty = $ratio > 0 ? round($cFullQty * $ratio, 3) : 0;
-                    $entry = [
-                        'product_id' => (int) ($comp['product_id'] ?? 0),
-                        'item_name'  => (string) ($comp['name'] ?? 'Item'),
-                        'size_val'   => '',
-                        'qty'        => $cFullQty,
-                        'total_pieces' => $cFullQty,
-                        'item_notes' => $dealNote,
-                    ];
-                    $fullItems[] = $entry;
-                    if ($cNewQty > 0) {
-                        $deltaEntry = $entry;
-                        $deltaEntry['qty'] = $cNewQty;
-                        $deltaEntry['total_pieces'] = $cNewQty;
-                        $deltaItems[] = $deltaEntry;
-                    }
-                }
-            } else {
-                $displayName = trim((string) ($item->product_name ?? ''));
-                if ($displayName === '') {
-                    $displayName = optional($item->product)->item_name ?? 'Item';
-                }
-                $entry = [
-                    'product_id' => $item->product_id,
-                    'item_name'  => $displayName,
-                    'size_val'   => '',
-                    'qty'        => $currentQty,
-                    'total_pieces' => $currentQty,
-                    'item_notes' => $item->item_notes ?? '',
-                ];
-                $fullItems[] = $entry;
-                if ($newQty > 0) {
-                    $deltaEntry = $entry;
-                    $deltaEntry['qty'] = $newQty;
-                    $deltaEntry['total_pieces'] = $newQty;
-                    $deltaItems[] = $deltaEntry;
-                }
-            }
-
-            // Mark item as printed up to current quantity
-            $item->kot_printed_qty = $currentQty;
-            $item->save();
-        }
-
-        $sale->kot_printed_at = now();
-        $sale->save();
-
-        // Reprinting a previously printed bill must never send the old items to the kitchen again.
-        $kotMode = 'normal';
-        if ($hadPrevKot && count($deltaItems) > 0) {
-            $kotMode = 'addon';
-            $itemsToPrint = $deltaItems;
-        } elseif ($hadPrevKot) {
-            $kotMode = 'none';
-            $itemsToPrint = [];
-        } else {
-            $itemsToPrint = $fullItems;
-        }
+        $ticket = $kotPrint->prepareSaleTicket($sale);
+        // Browser KOT view marks all items as printed, same as before.
+        $kotPrint->markSaleTicketPrinted($sale, $ticket['all_current_qty']);
 
         return view('admin_panel.sale.kot_thermal', [
             'sale' => $sale,
-            'saleItems' => $itemsToPrint,
-            'kotMode' => $kotMode,
+            'saleItems' => $ticket['items'],
+            'kotMode' => $ticket['kot_mode'],
         ]);
+    }
+
+    /**
+     * Print a sale's pending KOT directly to its department printers.
+     */
+    public function printKot(Request $request, $id, KotPrintService $kotPrint)
+    {
+        $sale = Sale::resolveByIdOrInvoice($id, ['customer_relation', 'user']);
+        if (!$sale) {
+            return response()->json([
+                'ok' => false,
+                'status' => 'not_found',
+                'message' => 'Order not found.',
+            ], 404);
+        }
+
+        $this->checkSaleViewPermission($sale);
+
+        try {
+            $result = $kotPrint->printSaleKot($sale);
+            $result['ok'] = true;
+            $result['fallback_url'] = route('sales.kot', $sale->id);
+
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            \Log::error('KOT auto print error: ' . $e->getMessage());
+
+            return response()->json([
+                'ok' => false,
+                'status' => 'error',
+                'message' => 'KOT print failed: ' . $e->getMessage(),
+                'fallback' => true,
+                'fallback_url' => route('sales.kot', $sale->id),
+                'groups' => [],
+                'missing' => [],
+            ], 500);
+        }
     }
 
     public function salereceipt($id)

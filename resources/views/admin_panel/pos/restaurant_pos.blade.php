@@ -5425,6 +5425,129 @@
         }
     }
 
+    // Department-wise automatic KOT printing (server sends raw ESC/POS to mapped printers)
+    function escapeKotHtml(text) {
+        return String(text === null || text === undefined ? '' : text).replace(/[&<>"']/g, function (c) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+    }
+
+    function printKotAuto(saleId, fallbackUrl, options) {
+        options = options || {};
+        var usePopup = !!options.usePopup;
+        var onComplete = typeof options.onComplete === 'function' ? options.onComplete : function () {};
+        fallbackUrl = fallbackUrl || (`{{ url('sales') }}/${saleId}/kot`);
+
+        function openFallback() {
+            if (usePopup) {
+                openCenteredPrintWindow(fallbackUrl, 520, 750);
+            } else {
+                printThermalDirect(fallbackUrl);
+            }
+            onComplete(false, { fallback: true });
+        }
+
+        function handleResult(res) {
+            if (!res || res.fallback) {
+                openFallback();
+                return;
+            }
+            if (res.status === 'none') {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'KOT Already Printed',
+                    text: 'Is order ke naye items nahi hain. KOT pehle hi print ho chuki hai.',
+                    confirmButtonText: 'Theek He'
+                });
+                onComplete(true, res);
+                return;
+            }
+
+            var groups = res.groups || [];
+            var failed = groups.filter(function (g) { return !g.success; });
+            var missing = res.missing || [];
+            if (failed.length === 0 && missing.length === 0) {
+                onComplete(false, res);
+                return;
+            }
+
+            var html = '';
+            if (failed.length) {
+                html += '<div class="text-start mb-2"><strong>Print failed:</strong><ul class="mb-0 ps-3">';
+                failed.forEach(function (g) {
+                    html += '<li>' + escapeKotHtml(g.printer) + ' &mdash; ' + escapeKotHtml(g.error || 'Unknown printer error') + '</li>';
+                });
+                html += '</ul></div>';
+            }
+            if (missing.length) {
+                var depts = {};
+                missing.forEach(function (m) { depts[m.department || 'General'] = true; });
+                html += '<div class="text-start mb-2"><strong>No printer assigned:</strong><br>' + escapeKotHtml(Object.keys(depts).join(', ')) + '</div>';
+            }
+            var okGroups = groups.filter(function (g) { return g.success; });
+            if (okGroups.length) {
+                html += '<div class="text-start small text-muted mb-2">Printed on: ' + escapeKotHtml(okGroups.map(function (g) { return g.printer; }).join(', ')) + '</div>';
+            }
+            html += '<div class="small text-muted">Departments page par printer assign karein ya retry karein.</div>';
+
+            Swal.fire({
+                icon: 'warning',
+                title: 'KOT Print Issue',
+                html: html,
+                showCancelButton: true,
+                confirmButtonText: 'Retry KOT',
+                cancelButtonText: 'Open Browser KOT',
+                confirmButtonColor: '#2563eb',
+                cancelButtonColor: '#64748b',
+                allowOutsideClick: false
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    printKotAuto(saleId, fallbackUrl, options);
+                } else if (result.dismiss === Swal.DismissReason.cancel) {
+                    if (usePopup) openCenteredPrintWindow(fallbackUrl, 520, 750);
+                    else printThermalDirect(fallbackUrl);
+                    onComplete(true, res);
+                } else {
+                    onComplete(true, res);
+                }
+            });
+        }
+
+        $.ajax({
+            url: `{{ url('sales') }}/${saleId}/kot/print`,
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            },
+            success: handleResult,
+            error: function (xhr) {
+                var json = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                if (json && json.groups) {
+                    handleResult(json);
+                    return;
+                }
+                openFallback();
+            }
+        });
+    }
+
+    function autoPrintKot(saleId) {
+        var fallbackUrl = `{{ url('sales') }}/${saleId}/kot`;
+        printKotAuto(saleId, fallbackUrl, {
+            usePopup: true,
+            onComplete: function (handled, res) {
+                if (!handled && res && !res.fallback) {
+                    if (window.toastr) {
+                        toastr.success('KOT printed.');
+                    } else {
+                        Swal.fire({ icon: 'success', title: 'KOT Printed', timer: 900, showConfirmButton: false });
+                    }
+                }
+            }
+        });
+    }
+
     function openCenteredPrintWindow(url, w = 520, h = 750) {
         if (!url) return;
         let cleanUrl = url + (url.indexOf('?') > -1 ? '&' : '?') + 'from=popup';
@@ -5626,16 +5749,20 @@
 
                     if (actionType === 'kot') {
                         let kotUrl = res.kot_url || `{{ url('sales') }}/${saleId}/kot`;
-                        printThermalDirect(kotUrl);
-
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Sent to Kitchen!',
-                            html: `
-                                <div class="text-muted small mb-2">KOT ticket printed. Order is active.</div>
-                            `,
-                            timer: 1200,
-                            showConfirmButton: false
+                        printKotAuto(saleId, kotUrl, {
+                            usePopup: false,
+                            onComplete: function (handled) {
+                                if (handled) return;
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'Sent to Kitchen!',
+                                    html: `
+                                        <div class="text-muted small mb-2">KOT ticket printed. Order is active.</div>
+                                    `,
+                                    timer: 1200,
+                                    showConfirmButton: false
+                                });
+                            }
                         });
                         resetCart();
                         refreshActiveOrders();
@@ -5936,7 +6063,7 @@
 
                             <!-- Kitchen Slip KOT -->
                             ${o.has_pending_kot ? `
-                            <button type="button" class="ro-card-btn" onclick="openCenteredPrintWindow('{{ url("sales") }}/${o.id}/kot', 520, 750)" title="Print pending new items KOT">
+                            <button type="button" class="ro-card-btn" onclick="autoPrintKot(${o.id})" title="Print pending new items KOT">
                                 <i class="fas fa-utensils text-warning"></i> KOT
                             </button>
                             ` : ''}
@@ -6001,7 +6128,7 @@
                 $('#odModalTitle').text(`Order Details - #${o.invoice_no}`);
 
                 if (o.has_pending_kot) {
-                    $('#btnOdPrintKot').show().attr('onclick', `openCenteredPrintWindow('{{ url("sales") }}/${o.id}/kot', 520, 750)`);
+                    $('#btnOdPrintKot').show().attr('onclick', `autoPrintKot(${o.id})`);
                 } else {
                     $('#btnOdPrintKot').hide().removeAttr('onclick');
                 }

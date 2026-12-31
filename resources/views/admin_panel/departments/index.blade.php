@@ -183,6 +183,8 @@
         </div>
     </div>
 
+    @php $printerNames = collect($printers ?? [])->pluck('name')->all(); @endphp
+
     @if (isset($errors) && $errors->any())
         <div class="alert alert-danger mb-3" style="border-radius:12px;">
             <strong>Please fix the following:</strong>
@@ -224,6 +226,61 @@
         </div>
     </div>
 
+    <div class="dept-card mb-4">
+        <div class="dept-card-header">
+            <div class="fw-bold text-dark"><i class="fas fa-print me-1 text-muted"></i> KOT Printer Setup (80mm Thermal)</div>
+            <div class="text-muted small">USB / Bluetooth printers jo Windows mein installed hain</div>
+        </div>
+        <div class="p-4">
+            @if (!empty($printerError))
+                <div class="alert alert-warning mb-3" style="border-radius:10px;">
+                    <i class="fas fa-exclamation-triangle me-1"></i> Printer list read nahi ho saki: {{ $printerError }}
+                </div>
+            @endif
+            @if (count($printers ?? []) === 0)
+                <div class="alert alert-info mb-3" style="border-radius:10px;">
+                    <i class="fas fa-info-circle me-1"></i>
+                    Windows par koi printer install/pair nahi mila. Printer ko Windows mein install karein (USB ya Bluetooth), phir is page ko refresh karein. Jab tak printer assign nahi, KOT browser print view mein khulegi.
+                </div>
+            @endif
+            @canany(['products.create', 'products.edit'])
+                <form action="{{ route('departments.printer_settings') }}" method="POST" class="row g-2 align-items-end">
+                    @csrf
+                    <div class="col-12 col-md-6">
+                        <label for="defaultPrinterSelect" class="form-label fw-semibold small text-dark mb-1">Default / Fallback KOT Printer</label>
+                        <select name="default_printer" id="defaultPrinterSelect" class="form-select" style="border-radius:10px; border:1.5px solid #cbd5e1;">
+                            <option value="">-- No default (use browser print) --</option>
+                            @foreach ($printers as $printer)
+                                <option value="{{ $printer['name'] }}" {{ $defaultPrinter === $printer['name'] ? 'selected' : '' }}>
+                                    {{ $printer['name'] }}{{ !empty($printer['is_default']) ? ' (Windows Default)' : '' }}
+                                </option>
+                            @endforeach
+                            @if ($defaultPrinter && !in_array($defaultPrinter, $printerNames, true))
+                                <option value="{{ $defaultPrinter }}" selected>{{ $defaultPrinter }} (not found)</option>
+                            @endif
+                        </select>
+                        <small class="text-muted d-block mt-1" style="font-size:0.72rem;">
+                            Jis department ka printer assign nahi, uski KOT is printer par jayegi. Khali chhodne par browser print view khulega.
+                        </small>
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-primary fw-semibold" style="border-radius:10px; background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%); border:none;">
+                            <i class="fas fa-save me-1"></i> Save Default
+                        </button>
+                    </div>
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-outline-dark fw-semibold" id="btnTestDefaultPrinter" style="border-radius:10px;">
+                            <i class="fas fa-print me-1"></i> Test Print
+                        </button>
+                    </div>
+                    <div class="col-12"><span id="defaultPrinterStatus" class="small fw-semibold"></span></div>
+                </form>
+            @else
+                <div class="text-muted small">Current default printer: <strong>{{ $defaultPrinter ?: 'Not set' }}</strong></div>
+            @endcanany
+        </div>
+    </div>
+
     <div class="dept-card">
         <div class="dept-card-header">
             <div class="fw-bold text-dark"><i class="fas fa-list me-1 text-muted"></i> All Departments</div>
@@ -239,6 +296,7 @@
                         <th>Description</th>
                         <th style="width:130px;">Products</th>
                         <th style="width:120px;">Status</th>
+                        <th style="min-width:240px;">KOT Printer</th>
                         <th class="text-end" style="width:190px;">Action</th>
                     </tr>
                 </thead>
@@ -265,12 +323,38 @@
                                     <span class="dept-badge inactive"><i class="fas fa-ban"></i> Inactive</span>
                                 @endif
                             </td>
+                            <td>
+                                @php $currentPrinter = trim((string) ($department->printer_name ?? '')); @endphp
+                                @canany(['products.create', 'products.edit'])
+                                    <div class="d-flex align-items-center gap-1">
+                                        <select class="form-select form-select-sm dept-printer-select"
+                                            data-save-url="{{ route('departments.printer', $department->id) }}"
+                                            data-saved="{{ $currentPrinter }}"
+                                            style="border-radius:8px; min-width:145px;">
+                                            <option value="">Default / Not assigned</option>
+                                            @foreach ($printers as $printer)
+                                                <option value="{{ $printer['name'] }}" {{ $currentPrinter === $printer['name'] ? 'selected' : '' }}>{{ $printer['name'] }}</option>
+                                            @endforeach
+                                            @if ($currentPrinter !== '' && !in_array($currentPrinter, $printerNames, true))
+                                                <option value="{{ $currentPrinter }}" selected>{{ $currentPrinter }} (not found)</option>
+                                            @endif
+                                        </select>
+                                        <button type="button" class="btn btn-outline-dark btn-dept-sm btn-test-printer" title="Test print on this printer">
+                                            <i class="fas fa-print"></i>
+                                        </button>
+                                    </div>
+                                    <span class="small fw-semibold dept-printer-status d-block mt-1"></span>
+                                @else
+                                    <span class="text-muted">{{ $currentPrinter !== '' ? $currentPrinter : 'Default / Not assigned' }}</span>
+                                @endcanany
+                            </td>
                             <td class="text-end">
                                 @can('products.edit')
                                     <button type="button"
                                         class="btn btn-outline-primary btn-dept-sm btn-edit-department"
                                         data-name="{{ $department->name }}"
                                         data-description="{{ $department->description }}"
+                                        data-printer="{{ $department->printer_name }}"
                                         data-sort-order="{{ $department->sort_order !== null ? $department->sort_order : '' }}"
                                         data-image="{{ $department->image ? asset('uploads/departments/' . $department->image) : '' }}"
                                         data-active="{{ $department->is_active ? '1' : '0' }}"
@@ -292,7 +376,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center py-5 text-muted">
+                            <td colspan="7" class="text-center py-5 text-muted">
                                 <i class="fas fa-sitemap fa-2x mb-3 d-block" style="opacity:.35;"></i>
                                 Abhi koi department nahi hai. Pehla department add karein.
                             </td>
@@ -355,6 +439,16 @@
                             placeholder="Optional short note" maxlength="255"
                             style="border-radius:10px; border:1.5px solid #cbd5e1;"></textarea>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold text-dark small" for="departmentPrinter">KOT Printer (80mm Thermal)</label>
+                        <select name="printer_name" id="departmentPrinter" class="form-select" style="border-radius:10px; border:1.5px solid #cbd5e1;">
+                            <option value="">Use default / Not assigned</option>
+                            @foreach ($printers as $printer)
+                                <option value="{{ $printer['name'] }}">{{ $printer['name'] }}</option>
+                            @endforeach
+                        </select>
+                        <small class="text-muted d-block mt-1" style="font-size:0.72rem;">Is department ki KOT usi printer par jayegi. List Windows mein installed printers ki hai.</small>
+                    </div>
                     <div class="form-check">
                         <input type="hidden" name="is_active" value="0">
                         <input type="checkbox" name="is_active" value="1" id="departmentActive" class="form-check-input" checked>
@@ -386,6 +480,52 @@
         var previewWrap = document.getElementById('departmentImagePreviewWrap');
         var removeWrap = document.getElementById('departmentRemoveImageWrap');
         var removeCheckbox = document.getElementById('departmentRemoveImage');
+        var printerSelect = document.getElementById('departmentPrinter');
+        var csrfToken = @json(csrf_token());
+        var testPrinterUrl = @json(route('departments.test_printer'));
+
+        function postForm(url, data) {
+            var body = new FormData();
+            body.append('_token', csrfToken);
+            Object.keys(data || {}).forEach(function (key) {
+                body.append(key, data[key] === null || data[key] === undefined ? '' : data[key]);
+            });
+            return fetch(url, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: body,
+                credentials: 'same-origin'
+            }).then(function (response) {
+                return response.json().catch(function () { return {}; }).then(function (json) {
+                    return { ok: response.ok, status: response.status, json: json || {} };
+                });
+            });
+        }
+
+        function setStatus(el, message, ok) {
+            if (!el) return;
+            el.textContent = message || '';
+            el.style.color = ok === true ? '#059669' : (ok === false ? '#dc2626' : '#64748b');
+        }
+
+        function setPrinterSelectValue(select, value) {
+            if (!select) return;
+            Array.prototype.slice.call(select.querySelectorAll('option[data-temp="1"]')).forEach(function (opt) {
+                opt.remove();
+            });
+            select.value = value || '';
+            if (value && select.value !== value) {
+                var opt = document.createElement('option');
+                opt.value = value;
+                opt.textContent = value + ' (not found)';
+                opt.setAttribute('data-temp', '1');
+                opt.selected = true;
+                select.appendChild(opt);
+            }
+        }
 
         function setPreview(url) {
             if (!previewWrap) return;
@@ -404,6 +544,7 @@
             document.getElementById('departmentName').value = '';
             document.getElementById('departmentDescription').value = '';
             document.getElementById('departmentSortOrder').value = '';
+            if (printerSelect) setPrinterSelectValue(printerSelect, '');
             document.getElementById('departmentActive').checked = true;
             if (removeWrap) removeWrap.classList.add('d-none');
             if (removeCheckbox) removeCheckbox.checked = false;
@@ -442,6 +583,7 @@
                 document.getElementById('departmentName').value = btn.dataset.name || '';
                 document.getElementById('departmentDescription').value = btn.dataset.description || '';
                 document.getElementById('departmentSortOrder').value = btn.dataset.sortOrder !== undefined ? btn.dataset.sortOrder : '';
+                if (printerSelect) setPrinterSelectValue(printerSelect, btn.dataset.printer || '');
                 document.getElementById('departmentActive').checked = btn.dataset.active === '1';
                 var img = btn.dataset.image || '';
                 setPreview(img);
@@ -454,6 +596,69 @@
                 }
             });
         });
+
+        // Inline per-department printer assignment
+        document.querySelectorAll('.dept-printer-select').forEach(function (select) {
+            select.addEventListener('change', function () {
+                var row = select.closest('td');
+                var rowStatus = row ? row.querySelector('.dept-printer-status') : null;
+                var newValue = select.value || '';
+                select.disabled = true;
+                setStatus(rowStatus, 'Saving...', null);
+                postForm(select.dataset.saveUrl, { printer_name: newValue }).then(function (result) {
+                    if (result.ok && result.json.status === 'success') {
+                        select.dataset.saved = newValue;
+                        setStatus(rowStatus, result.json.message || 'Printer saved.', true);
+                    } else {
+                        select.value = select.dataset.saved || '';
+                        setStatus(rowStatus, result.json.message || 'Printer save nahi hua.', false);
+                    }
+                }).catch(function () {
+                    select.value = select.dataset.saved || '';
+                    setStatus(rowStatus, 'Network error: printer save nahi hua.', false);
+                }).finally(function () {
+                    select.disabled = false;
+                });
+            });
+        });
+
+        function runTestPrint(printer, statusEl, button) {
+            printer = (printer || '').trim();
+            if (!printer) {
+                setStatus(statusEl, 'Pehle printer select karein.', false);
+                return;
+            }
+            if (button) button.disabled = true;
+            setStatus(statusEl, 'Test print bheja ja raha hai...', null);
+            postForm(testPrinterUrl, { printer_name: printer }).then(function (result) {
+                if (result.ok && result.json.status === 'success') {
+                    setStatus(statusEl, result.json.message || 'Test print sent.', true);
+                } else {
+                    setStatus(statusEl, result.json.message || 'Test print failed.', false);
+                }
+            }).catch(function () {
+                setStatus(statusEl, 'Network error: test print failed.', false);
+            }).finally(function () {
+                if (button) button.disabled = false;
+            });
+        }
+
+        document.querySelectorAll('.btn-test-printer').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var cell = btn.closest('td');
+                var select = cell ? cell.querySelector('.dept-printer-select') : null;
+                var statusEl = cell ? cell.querySelector('.dept-printer-status') : null;
+                runTestPrint(select ? select.value : '', statusEl, btn);
+            });
+        });
+
+        var defaultTestBtn = document.getElementById('btnTestDefaultPrinter');
+        if (defaultTestBtn) {
+            defaultTestBtn.addEventListener('click', function () {
+                var defaultSelect = document.getElementById('defaultPrinterSelect');
+                runTestPrint(defaultSelect ? defaultSelect.value : '', document.getElementById('defaultPrinterStatus'), defaultTestBtn);
+            });
+        }
 
         if (window.jQuery) {
             jQuery('#departmentModal').on('show.bs.modal', function (e) {

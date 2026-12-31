@@ -11,6 +11,7 @@ use App\Models\EcommerceOrderItem;
 use App\Models\Product;
 use App\Models\Rider;
 use App\Models\Sale;
+use App\Services\KotPrintService;
 use App\Services\RestaurantOnlineOrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -235,6 +236,34 @@ class RestaurantOnlineOrderController extends Controller
         $branch = \App\Helpers\BranchHelper::getActiveBranch() ?? Branch::first();
 
         return view('admin_panel.restaurant.online_order_kot', compact('order', 'branch'));
+    }
+
+    /**
+     * Automatically print an online order KOT to department printers.
+     */
+    public function printKot($id, KotPrintService $kotPrint)
+    {
+        $order = EcommerceOrder::with(['items', 'rider', 'sale'])->findOrFail($id);
+
+        try {
+            $result = $kotPrint->printOnlineOrderKot($order);
+            $result['ok'] = true;
+            $result['fallback_url'] = route('restaurant.online_orders.kot', $order->id);
+
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            \Log::error('Online order KOT auto print error: ' . $e->getMessage());
+
+            return response()->json([
+                'ok' => false,
+                'status' => 'error',
+                'message' => 'KOT print failed: ' . $e->getMessage(),
+                'fallback' => true,
+                'fallback_url' => route('restaurant.online_orders.kot', $order->id),
+                'groups' => [],
+                'missing' => [],
+            ], 500);
+        }
     }
 
     /**

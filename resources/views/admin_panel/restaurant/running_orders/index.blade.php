@@ -405,7 +405,7 @@
 
                                     <!-- Kitchen Slip (KOT) -->
                                     @if($o->items->contains(fn($it) => (float) ($it->total_pieces > 0 ? $it->total_pieces : ($it->qty ?: 1)) > (float) ($it->kot_printed_qty ?? 0)))
-                                        <button type="button" class="btn-action-icon" onclick="printThermalWindow('{{ route('sales.kot', $o->id) }}')" title="Print pending new items KOT">
+                                        <button type="button" class="btn-action-icon" onclick="autoPrintKot({{ $o->id }})" title="Print pending new items KOT">
                                             <i class="fas fa-utensils text-warning"></i>
                                         </button>
                                     @endif
@@ -689,6 +689,79 @@
         window.open(url, '_blank', `width=520,height=750,left=${left},top=${top},toolbar=no,location=no,status=no,menubar=no,scrollbars=yes,resizable=yes`);
     }
 
+    function escapeKotHtml(text) {
+        return String(text === null || text === undefined ? '' : text).replace(/[&<>"']/g, function (c) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+    }
+
+    // Auto-print KOT to each department printer; falls back to browser print if no printer is mapped.
+    function autoPrintKot(saleId) {
+        var fallbackUrl = `{{ url('sales') }}/${saleId}/kot`;
+        $.ajax({
+            url: fallbackUrl + '/print',
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+            success: function (res) {
+                if (!res || res.fallback) {
+                    printThermalWindow(fallbackUrl);
+                    return;
+                }
+                if (res.status === 'none') {
+                    Swal.fire({ icon: 'info', title: 'KOT Already Printed', text: 'Is order ke naye items nahi hain. KOT pehle hi print ho chuki hai.', confirmButtonText: 'Theek He' });
+                    return;
+                }
+                var groups = res.groups || [];
+                var failed = groups.filter(function (g) { return !g.success; });
+                var missing = res.missing || [];
+                if (failed.length === 0 && missing.length === 0) {
+                    if (window.toastr) toastr.success('KOT printed.');
+                    else Swal.fire({ icon: 'success', title: 'KOT Printed', timer: 900, showConfirmButton: false });
+                    return;
+                }
+                var html = '';
+                if (failed.length) {
+                    html += '<div class="text-start mb-2"><strong>Print failed:</strong><ul class="mb-0 ps-3">';
+                    failed.forEach(function (g) {
+                        html += '<li>' + escapeKotHtml(g.printer) + ' &mdash; ' + escapeKotHtml(g.error || 'Unknown printer error') + '</li>';
+                    });
+                    html += '</ul></div>';
+                }
+                if (missing.length) {
+                    var depts = {};
+                    missing.forEach(function (m) { depts[m.department || 'General'] = true; });
+                    html += '<div class="text-start mb-2"><strong>No printer assigned:</strong><br>' + escapeKotHtml(Object.keys(depts).join(', ')) + '</div>';
+                }
+                var okGroups = groups.filter(function (g) { return g.success; });
+                if (okGroups.length) {
+                    html += '<div class="text-start small text-muted mb-2">Printed on: ' + escapeKotHtml(okGroups.map(function (g) { return g.printer; }).join(', ')) + '</div>';
+                }
+                html += '<div class="small text-muted">Departments page par printer assign karein ya retry karein.</div>';
+
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'KOT Print Issue',
+                    html: html,
+                    showCancelButton: true,
+                    confirmButtonText: 'Retry KOT',
+                    cancelButtonText: 'Open Browser KOT',
+                    confirmButtonColor: '#2563eb',
+                    cancelButtonColor: '#64748b',
+                    allowOutsideClick: false
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        autoPrintKot(saleId);
+                    } else if (result.dismiss === Swal.DismissReason.cancel) {
+                        printThermalWindow(fallbackUrl);
+                    }
+                });
+            },
+            error: function () {
+                printThermalWindow(fallbackUrl);
+            }
+        });
+    }
+
     // 1. ORDER DETAILS MODAL
     function viewOrderDetails(id) {
         $('#odModalTitle').text(`Loading Order #${id}...`);
@@ -708,7 +781,7 @@
                 $('#odModalTitle').text(`Order Details - #${o.invoice_no}`);
 
                 if (o.has_pending_kot) {
-                    $('#btnOdPrintKot').show().attr('onclick', `printThermalWindow('{{ url("sales") }}/${o.id}/kot')`);
+                    $('#btnOdPrintKot').show().attr('onclick', `autoPrintKot(${o.id})`);
                 } else {
                     $('#btnOdPrintKot').hide().removeAttr('onclick');
                 }
