@@ -58,6 +58,24 @@ class HomeController extends Controller
             $branchId = \App\Helpers\BranchHelper::getActiveBranchId();
             $isRestaurantBranch = \App\Helpers\BranchHelper::isRestaurantBranch();
 
+            // Restaurant dashboard follows the configured business day (e.g. 12:00 PM -> 04:00 AM)
+            // instead of resetting at calendar midnight.
+            $businessDayWindow = $isRestaurantBranch
+                ? \App\Helpers\BusinessDayHelper::getCurrentWindow($branchId)
+                : [
+                    'start' => Carbon::today()->startOfDay(),
+                    'end' => Carbon::today()->endOfDay(),
+                    'start_time' => '00:00',
+                    'close_time' => '23:59',
+                    'business_date' => Carbon::today()->toDateString(),
+                ];
+            $businessDayStart = $businessDayWindow['start'];
+            $businessDayEnd = $businessDayWindow['end'];
+            $businessDayStartDb = $businessDayStart->format('Y-m-d H:i:s');
+            $businessDayEndDb = $businessDayEnd->format('Y-m-d H:i:s');
+            $businessDayDateFrom = $businessDayStart->toDateString();
+            $businessDayDateTo = $businessDayEnd->toDateString();
+
             // Counts
             $categoryCount = Auth::user()->can('categories.view') ? DB::table('categories')->when($branchId, fn($q) => $q->where('branch_id', $branchId))->count() : 0;
             $subcategoryCount = Auth::user()->can('subcategories.view') ? DB::table('subcategories')->count() : 0;
@@ -218,8 +236,8 @@ class HomeController extends Controller
             }
 
             // ===== PAYMENT IN / OUT STATS =====
-            $todayStart = Carbon::today()->startOfDay();
-            $todayEnd = Carbon::today()->endOfDay();
+            $todayStart = $businessDayDateFrom;
+            $todayEnd = $businessDayDateTo;
 
             // 1. Payment IN (Today)
             $v2ReceiptsMonth = DB::table('voucher_masters')->where('voucher_type', 'receipt')->whereBetween('date', [$todayStart, $todayEnd])->when($branchId, fn($q) => $q->where('branch_id', $branchId))->sum('total_amount');
@@ -331,13 +349,13 @@ class HomeController extends Controller
                 ->sum('net_amount') : 0;
 
             $salesToday = DB::table('sales')
-                ->whereDate('created_at', \Carbon\Carbon::today())
+                ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                 ->whereNotIn('sale_status', ['cancelled', 'returned'])
                 ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                 ->sum('total_net');
 
             $purchasesToday = !$isRestaurantBranch ? DB::table('purchases')
-                ->whereDate('created_at', \Carbon\Carbon::today())
+                ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                 ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                 ->sum('net_amount') : 0;
 
@@ -492,18 +510,16 @@ class HomeController extends Controller
             // Restaurant Specific Stats
             $restaurantStats = [];
             if ($isRestaurantBranch) {
-                $todayDate = \Carbon\Carbon::today();
-
                 // 1. Overall Today & Month Counts & Sales
                 $todayOrdersCount = DB::table('sales')
-                    ->whereDate('created_at', $todayDate)
+                    ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                     ->count();
 
                 // Group by order_type for today in single query
                 $todayOrderTypeStats = DB::table('sales')
-                    ->whereDate('created_at', $todayDate)
+                    ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                     ->select('order_type', DB::raw('COUNT(*) as orders_count'), DB::raw('COALESCE(SUM(total_net), 0) as total_sales'))
@@ -536,7 +552,7 @@ class HomeController extends Controller
 
                 // 2. Delivery Pipeline Stats
                 $deliveryPendingCount = DB::table('sales')
-                    ->whereDate('created_at', $todayDate)
+                    ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                     ->where('order_type', 'delivery')
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->where(function($q) {
@@ -546,7 +562,7 @@ class HomeController extends Controller
                     ->count();
 
                 $deliveryOutCount = DB::table('sales')
-                    ->whereDate('created_at', $todayDate)
+                    ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                     ->where('order_type', 'delivery')
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->whereIn('delivery_status', ['assigned', 'out_for_delivery'])
@@ -554,7 +570,7 @@ class HomeController extends Controller
                     ->count();
 
                 $deliveryDeliveredCount = DB::table('sales')
-                    ->whereDate('created_at', $todayDate)
+                    ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                     ->where('order_type', 'delivery')
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->where('delivery_status', 'delivered')
@@ -563,7 +579,7 @@ class HomeController extends Controller
 
                 // Unsettled Rider Cash Today (net of returned change)
                 $riderUnsettledCash = (float) (DB::table('sales')
-                    ->whereDate('created_at', $todayDate)
+                    ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                     ->where('order_type', 'delivery')
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->where(function($q) {
@@ -620,9 +636,9 @@ class HomeController extends Controller
                     $onlineRow = DB::table('ecommerce_orders')
                         ->selectRaw(
                             "COALESCE(SUM(CASE WHEN order_status = 'pending' THEN 1 ELSE 0 END), 0) as pending_count, " .
-                            "COALESCE(SUM(CASE WHEN DATE(created_at) = ? AND order_status != 'cancelled' THEN 1 ELSE 0 END), 0) as today_count, " .
-                            "COALESCE(SUM(CASE WHEN DATE(created_at) = ? AND order_status != 'cancelled' THEN total ELSE 0 END), 0) as today_sales",
-                            [$todayDate, $todayDate]
+                            "COALESCE(SUM(CASE WHEN created_at BETWEEN ? AND ? AND order_status != 'cancelled' THEN 1 ELSE 0 END), 0) as today_count, " .
+                            "COALESCE(SUM(CASE WHEN created_at BETWEEN ? AND ? AND order_status != 'cancelled' THEN total ELSE 0 END), 0) as today_sales",
+                            [$businessDayStartDb, $businessDayEndDb, $businessDayStartDb, $businessDayEndDb]
                         )
                         ->first();
                     $onlineOrdersPending = (int) ($onlineRow->pending_count ?? 0);
@@ -632,7 +648,7 @@ class HomeController extends Controller
 
                 // 6. Cash & Card Breakdown Today (net of returned change)
                 $todayPaymentStats = DB::table('sales')
-                    ->whereDate('created_at', $todayDate)
+                    ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                     ->whereNotIn('sale_status', ['cancelled'])
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                     ->select(
@@ -702,9 +718,9 @@ class HomeController extends Controller
                 ->limit(5)
                 ->get();
 
-            // Expenses Today
-            $expensesTodayV1 = DB::table('expense_vouchers')->whereDate('entry_date', \Carbon\Carbon::today())->when($branchId, fn($q) => $q->where('branch_id', $branchId))->sum('total_amount');
-            $expensesTodayV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->whereDate('date', \Carbon\Carbon::today())->when($branchId, fn($q) => $q->where('branch_id', $branchId))->sum('total_amount');
+            // Expenses Today (respects restaurant business day)
+            $expensesTodayV1 = DB::table('expense_vouchers')->whereBetween('entry_date', [$businessDayDateFrom, $businessDayDateTo])->when($branchId, fn($q) => $q->where('branch_id', $branchId))->sum('total_amount');
+            $expensesTodayV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->whereBetween('date', [$businessDayDateFrom, $businessDayDateTo])->when($branchId, fn($q) => $q->where('branch_id', $branchId))->sum('total_amount');
             $expensesToday = $expensesTodayV1 + $expensesTodayV2;
 
             // Expenses This Month
@@ -814,7 +830,7 @@ class HomeController extends Controller
 
                     $todaySr = DB::table('sale_returns')
                         ->when($hasBranchCol && $branchId, fn($q) => $q->where('branch_id', $branchId))
-                        ->whereDate('created_at', today())
+                        ->whereBetween('created_at', [$businessDayStartDb, $businessDayEndDb])
                         ->get();
 
                     foreach ($todaySr as $sr) {
@@ -856,7 +872,7 @@ class HomeController extends Controller
 
                 $returnRefundStats['today_cancelled_count'] = (int) DB::table('sales')
                     ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                    ->whereDate('updated_at', today())
+                    ->whereBetween('updated_at', [$businessDayStartDb, $businessDayEndDb])
                     ->where(function ($q) {
                         $q->where('sale_status', 'cancelled')->orWhere('order_status', 'cancelled');
                     })
@@ -867,6 +883,7 @@ class HomeController extends Controller
 
             return view('admin_panel.dashboard', compact(
                 'isRestaurantBranch',
+                'businessDayWindow',
                 'restaurantStats',
                 'returnRefundStats',
                 'categoryCount',

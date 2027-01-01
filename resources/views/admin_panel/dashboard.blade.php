@@ -607,11 +607,13 @@
 <div class="db-wrap">
     @php
         $isRestaurant = !empty($isRestaurantBranch) || \App\Helpers\BranchHelper::isRestaurantBranch();
-        $kpiToday = \Carbon\Carbon::today()->toDateString();
+        $kpiToday = !empty($businessDayWindow['business_date']) ? $businessDayWindow['business_date'] : \Carbon\Carbon::today()->toDateString();
         $kpiMonthStart = \Carbon\Carbon::now()->startOfMonth()->toDateString();
         $kpiMonthEnd = \Carbon\Carbon::now()->endOfMonth()->toDateString();
-        $kpiTodayStart = $kpiToday . ' 00:00:00';
-        $kpiTodayEnd = $kpiToday . ' 23:59:59';
+        $kpiTodayStart = !empty($businessDayWindow['start']) ? \Carbon\Carbon::parse($businessDayWindow['start'])->format('Y-m-d H:i:s') : $kpiToday . ' 00:00:00';
+        $kpiTodayEnd = !empty($businessDayWindow['end']) ? \Carbon\Carbon::parse($businessDayWindow['end'])->format('Y-m-d H:i:s') : $kpiToday . ' 23:59:59';
+        $kpiTodayFromDate = !empty($businessDayWindow['start']) ? \Carbon\Carbon::parse($businessDayWindow['start'])->toDateString() : $kpiToday;
+        $kpiTodayToDate = !empty($businessDayWindow['end']) ? \Carbon\Carbon::parse($businessDayWindow['end'])->toDateString() : $kpiToday;
         $kpiMonthStartDt = $kpiMonthStart . ' 00:00:00';
         $kpiMonthEndDt = $kpiMonthEnd . ' 23:59:59';
     @endphp
@@ -703,7 +705,7 @@
                 <span class="kpi-trend up"><i class="fas fa-calendar-alt"></i> Current Month Sales</span>
             </a>
 
-            <a href="{{ route('restaurant.reports.show', ['report' => 'history', 'from' => $kpiToday, 'to' => $kpiToday]) }}"
+            <a href="{{ route('restaurant.reports.show', ['report' => 'history', 'from' => $kpiTodayFromDate, 'to' => $kpiTodayToDate]) }}"
                class="kpi-card kpi-card-link" title="Open today's orders report"
                style="--kpi-color: var(--blue); --kpi-icon-bg: #eff6ff;">
                 <div class="kpi-top">
@@ -714,7 +716,7 @@
                 <span class="kpi-trend up"><i class="fas fa-utensils"></i> Total Invoices Billed</span>
             </a>
 
-            <a href="{{ route('restaurant.reports.show', ['report' => 'sales-days', 'from' => $kpiToday, 'to' => $kpiToday]) }}"
+            <a href="{{ route('restaurant.reports.show', ['report' => 'sales-days', 'from' => $kpiTodayFromDate, 'to' => $kpiTodayToDate]) }}"
                class="kpi-card kpi-card-link" title="Open today's cash collection report"
                style="--kpi-color: var(--green); --kpi-icon-bg: #ecfdf5;">
                 <div class="kpi-top">
@@ -725,7 +727,7 @@
                 <span class="kpi-trend up"><i class="fas fa-arrow-up"></i> Counter Cash Billed</span>
             </a>
 
-            <a href="{{ route('restaurant.reports.show', ['report' => 'sales-days', 'from' => $kpiToday, 'to' => $kpiToday]) }}"
+            <a href="{{ route('restaurant.reports.show', ['report' => 'sales-days', 'from' => $kpiTodayFromDate, 'to' => $kpiTodayToDate]) }}"
                class="kpi-card kpi-card-link" title="Open today's card & digital payments report"
                style="--kpi-color: var(--cyan); --kpi-icon-bg: #ecfeff;">
                 <div class="kpi-top">
@@ -736,7 +738,7 @@
                 <span style="font-size: 0.68rem; color: var(--muted); font-weight: 600;">POS Terminal Payments</span>
             </a>
 
-            <a href="{{ route('all_expense_vochers', ['from_date' => $kpiToday, 'to_date' => $kpiToday]) }}"
+            <a href="{{ route('all_expense_vochers', ['from_date' => $kpiTodayFromDate, 'to_date' => $kpiTodayToDate]) }}"
                class="kpi-card kpi-card-link" title="Open today's expense vouchers"
                style="--kpi-color: var(--red); --kpi-icon-bg: #fff1f2;">
                 <div class="kpi-top">
