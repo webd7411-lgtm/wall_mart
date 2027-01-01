@@ -2413,6 +2413,9 @@
 
                 <!-- Category Pills (Smooth Single Row Scroller) -->
                 <div class="rest-category-bar flex-grow-1">
+                    <div class="category-chip active" data-category="all" onclick="filterCategory('all', this)">
+                        All
+                    </div>
                     @foreach($categories as $cat)
                         <div class="category-chip" data-category="{{ $cat->id }}" onclick="filterCategory('{{ $cat->id }}', this)" style="display: none;">
                             {{ $cat->name }}
@@ -2502,8 +2505,12 @@
             <!-- PRODUCT DEPARTMENTS SECTION (FIXED AT BOTTOM) -->
             <div class="rest-departments-bar" id="departmentsBar">
                 <div class="rest-departments-scroll">
+                    <button type="button" class="department-chip department-chip-no-img active" data-department="all" onclick="filterDepartment('all', this)">
+                        <span class="department-chip-icon"><i class="fas fa-border-all"></i></span>
+                        <span>All</span>
+                    </button>
                     @foreach($departments ?? [] as $dept)
-                        <button type="button" class="department-chip {{ $dept->image ? '' : 'department-chip-no-img' }} {{ $loop->first ? 'active' : '' }}" data-department="{{ $dept->id }}" onclick="filterDepartment('{{ $dept->id }}', this)">
+                        <button type="button" class="department-chip {{ $dept->image ? '' : 'department-chip-no-img' }}" data-department="{{ $dept->id }}" onclick="filterDepartment('{{ $dept->id }}', this)">
                             @if($dept->image)
                                 <img src="{{ asset('uploads/departments/' . $dept->image) }}" alt="{{ $dept->name }}" class="department-chip-img" onerror="this.style.display='none'">
                             @else
@@ -3638,7 +3645,7 @@
     let currentModalProduct = null;
     let highlightedIndex = 0;
     let activeCategoryFilter = 'all';
-    let activeDepartmentFilter = '{{ isset($departments) && count($departments) > 0 ? $departments->first()->id : "all" }}';
+    let activeDepartmentFilter = 'all';
     let isDealsView = false;
     let activeMobileView = 'menu';
 
@@ -4127,23 +4134,24 @@
             }
         });
 
-        let firstVisibleChip = null;
         $('.rest-category-bar .category-chip').each(function() {
-            let chipCat = String($(this).attr('data-category') || '');
-            if (availableCats.has(chipCat)) {
+            let chipCat = String($(this).attr('data-category') || 'all');
+            if (chipCat === 'all' || availableCats.has(chipCat)) {
                 $(this).show();
-                if (!firstVisibleChip) firstVisibleChip = $(this);
             } else {
                 $(this).hide();
             }
         });
 
-        $('.rest-category-bar .category-chip').removeClass('active');
-        if (firstVisibleChip) {
-            firstVisibleChip.addClass('active');
-            activeCategoryFilter = String(firstVisibleChip.attr('data-category') || 'all');
-        } else {
+        if (activeCategoryFilter !== 'all' && !availableCats.has(String(activeCategoryFilter))) {
             activeCategoryFilter = 'all';
+        }
+
+        $('.rest-category-bar .category-chip').removeClass('active');
+        $('.rest-category-bar .category-chip[data-category="' + activeCategoryFilter + '"]').addClass('active');
+        if ($('.rest-category-bar .category-chip.active').length === 0) {
+            activeCategoryFilter = 'all';
+            $('.rest-category-bar .category-chip[data-category="all"]').addClass('active');
         }
     }
 

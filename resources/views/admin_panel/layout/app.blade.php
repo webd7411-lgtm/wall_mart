@@ -1340,9 +1340,9 @@
                         @endauth
 
                         <!-- Online Status Pill -->
-                        <div class="header-online-pill d-none d-md-flex">
+                        <div class="header-online-pill d-none d-md-flex" title="Local app works without internet">
                             <span class="online-dot"></span>
-                            <span class="d-none d-sm-inline">Online</span>
+                            <span class="d-none d-sm-inline">Offline Ready</span>
                         </div>
 
                         <!-- Settings Link -->
@@ -2875,7 +2875,22 @@
         });
     </script>
     <script src="{{ asset('assets/js/mobile-responsive.js') }}?v=20261217"></script>
-    <script src="{{ asset('assets/js/offline-sync.js') }}?v=20261228"></script>
+    <script>
+        // Local desktop app must stay fully usable without internet.
+        // Remove any previously installed service worker / page cache that forced read-only offline mode.
+        (function () {
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then(function (registrations) {
+                    registrations.forEach(function (registration) { registration.unregister(); });
+                }).catch(function () {});
+            }
+            if ('caches' in window) {
+                caches.keys().then(function (keys) {
+                    keys.forEach(function (key) { caches.delete(key); });
+                }).catch(function () {});
+            }
+        })();
+    </script>
     @auth
     <script>
         (function () {
