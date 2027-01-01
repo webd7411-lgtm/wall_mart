@@ -16,7 +16,8 @@ class Sale extends Model
         'credit_days', 'due_date',
         'order_type', 'table_no', 'token_no', 'order_status', 'order_notes', 'rider_name', 'rider_phone', 'kot_printed_at',
         'rider_id', 'delivery_address', 'delivery_charges', 'delivery_status', 'dispatched_at', 'delivered_at', 'rider_cash_settled',
-        'ecommerce_order_id'
+        'ecommerce_order_id',
+        'waiter_id', 'waiter_name', 'waiter_commission', 'service_charge', 'is_complementary', 'order_deal_id', 'deal_discount'
     ];
 
     public function rider()
