@@ -374,7 +374,7 @@ class LicenseService
 
         if (! empty($payload['machine_id'])) {
             $licensedMachine = strtoupper(trim((string) $payload['machine_id']));
-            $currentMachine = strtoupper($this->machineIds->machineId(true));
+            $currentMachine = strtoupper($this->machineIds->machineId());
 
             if (! hash_equals($licensedMachine, $currentMachine)) {
                 throw new RuntimeException(

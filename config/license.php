@@ -46,8 +46,8 @@ return [
     'not_started_message' => env('LICENSE_NOT_STARTED_MESSAGE', 'License is not active yet.'),
     'contact' => env('LICENSE_CONTACT', ''),
 
-    // Machine ID cache (saves running PowerShell on every request). Fresh check
-    // is always done when a license is uploaded.
+    // Legacy setting kept for older config files. The machine ID is now stored
+    // permanently after first generation so it never changes on a licensed PC.
     'machine_cache_minutes' => (int) env('LICENSE_MACHINE_CACHE_MINUTES', 360),
 
     // Routes that stay open while locked (login, lock/upload page, sync).

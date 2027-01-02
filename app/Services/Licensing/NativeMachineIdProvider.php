@@ -30,7 +30,17 @@ class NativeMachineIdProvider implements MachineIdProvider
         '03000200-0400-0500-0006-000700080009',
     ];
 
+    /**
+     * Keep the stored installation ID valid until 2100 so legacy cache readers
+     * (and older app builds during a rollback) never treat it as expired.
+     */
+    private const PERSISTENT_EXPIRES_AT = 4102444800;
+
     private ?string $memo = null;
+
+    public function __construct(private ?string $storageFile = null)
+    {
+    }
 
     public function machineId(bool $fresh = false): string
     {
@@ -38,8 +48,11 @@ class NativeMachineIdProvider implements MachineIdProvider
             return $this->memo;
         }
 
-        if (! $fresh && ($cached = $this->readCache()) !== null) {
-            return $this->memo = $cached;
+        // The machine ID is generated once and then permanently stored. Hardware
+        // queries can intermittently fail (WMI/PowerShell timeout), so recalculating
+        // from hardware later would make a licensed PC look like a different machine.
+        if (($stored = $this->readStoredId()) !== null) {
+            return $this->memo = $stored;
         }
 
         $components = $this->components();
@@ -51,7 +64,7 @@ class NativeMachineIdProvider implements MachineIdProvider
         $hash = strtoupper(substr(hash('sha256', 'gs-license-v1|'.implode('|', $components)), 0, 16));
         $id = 'GS-'.implode('-', str_split($hash, 4));
 
-        $this->writeCache($id);
+        $this->writeStoredId($id);
 
         return $this->memo = $id;
     }
@@ -177,10 +190,10 @@ class NativeMachineIdProvider implements MachineIdProvider
 
     private function cachePath(): string
     {
-        return storage_path('app/license/machine_id.cache');
+        return $this->storageFile ?: storage_path('app/license/machine_id.cache');
     }
 
-    private function readCache(): ?string
+    private function readStoredId(): ?string
     {
         $path = $this->cachePath();
 
@@ -194,37 +207,37 @@ class NativeMachineIdProvider implements MachineIdProvider
         }
 
         $data = json_decode($raw, true);
-        if (! is_array($data) || empty($data['id']) || empty($data['expires_at'])) {
+        if (! is_array($data) || empty($data['id'])) {
             return null;
         }
 
-        if ((int) $data['expires_at'] < time()) {
+        $id = strtoupper(trim((string) $data['id']));
+        if (! preg_match('/^GS-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/', $id)) {
             return null;
         }
 
-        if (! preg_match('/^GS-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/', (string) $data['id'])) {
-            return null;
+        // Migrate old expiring cache files (including already-expired ones) to
+        // the permanent format without changing the ID that was already shown.
+        if (empty($data['persistent']) || (int) ($data['expires_at'] ?? 0) < self::PERSISTENT_EXPIRES_AT) {
+            $this->writeStoredId($id);
         }
 
-        return (string) $data['id'];
+        return $id;
     }
 
-    private function writeCache(string $id): void
+    private function writeStoredId(string $id): void
     {
-        $minutes = (int) config('license.machine_cache_minutes', 360);
-        if ($minutes <= 0) {
-            return;
-        }
-
         try {
             $path = $this->cachePath();
             File::ensureDirectoryExists(dirname($path), 0755);
             @file_put_contents($path, json_encode([
                 'id' => $id,
-                'expires_at' => time() + ($minutes * 60),
+                'expires_at' => self::PERSISTENT_EXPIRES_AT,
+                'persistent' => true,
+                'updated_at' => now()->toDateTimeString(),
             ]), LOCK_EX);
         } catch (\Throwable $e) {
-            // A cache failure should never lock the user out.
+            // A storage failure should never lock the user out.
         }
     }
 }
