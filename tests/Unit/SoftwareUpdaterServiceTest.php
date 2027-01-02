@@ -24,6 +24,7 @@ class SoftwareUpdaterServiceTest extends TestCase
             'updater.status_file' => $this->tmpDir.'/status.json',
             'updater.lock_file' => $this->tmpDir.'/update.lock',
             'updater.default_feed_url' => 'https://example.com/updates/latest.json',
+            'updater.version_files' => [$this->tmpDir.'/version.txt'],
             'updater.fallback_version' => '1.0.0',
             'updater.timeout' => 5,
         ]);
@@ -42,6 +43,17 @@ class SoftwareUpdaterServiceTest extends TestCase
 
         file_put_contents($this->tmpDir.'/install.json', json_encode(['version' => '1.2.3']));
         $this->assertSame('1.2.3', $service->getCurrentVersion());
+    }
+
+    public function test_current_version_prefers_newest_version_file_over_stale_install_and_env(): void
+    {
+        file_put_contents($this->tmpDir.'/install.json', json_encode(['version' => '1.0.5']));
+        file_put_contents($this->tmpDir.'/version.txt', "1.0.6\n");
+
+        config(['updater.fallback_version' => '1.0.2']);
+
+        $service = new SoftwareUpdaterService();
+        $this->assertSame('1.0.6', $service->getCurrentVersion());
     }
 
     public function test_saves_and_reads_feed_url(): void

@@ -22,7 +22,21 @@ return [
     */
     'install_info_path' => base_path('../installer/install.json'),
 
-    'fallback_version' => env('APP_VERSION', '1.0.0'),
+    /*
+    |--------------------------------------------------------------------------
+    | Version Files
+    |--------------------------------------------------------------------------
+    | Source-controlled version metadata. These are checked together with
+    | install.json and APP_VERSION and the highest valid version wins, so a
+    | stale .env value or missing desktop install.json cannot hide a code update.
+    */
+    'version_files' => [
+        base_path('../installer/version.txt'),
+        base_path('installer/version.txt'),
+        base_path('VERSION'),
+    ],
+
+    'fallback_version' => env('APP_VERSION', '1.0.6'),
 
     'script_path' => base_path('../installer/update.ps1'),
 

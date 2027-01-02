@@ -11,7 +11,12 @@ class SaleReturn extends Model
 
     protected $table = 'sale_returns';
 
+    public $preserveSyncState = false;
+
     protected $fillable = [
+        'uuid',
+        'is_synced',
+        'sync_hash',
         'sale_id',
         'return_invoice',
         'customer_id',
@@ -57,5 +62,35 @@ class SaleReturn extends Model
     public function items()
     {
         return $this->hasMany(SaleReturnItem::class);
+    }
+
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::creating(function ($model) {
+            if (empty($model->uuid)) {
+                $model->uuid = (string) \Illuminate\Support\Str::uuid();
+            }
+            if (!isset($model->is_synced)) {
+                $model->is_synced = 0;
+            }
+        });
+
+        static::updating(function ($model) {
+            if ($model->preserveSyncState) {
+                return;
+            }
+            if (!array_key_exists('is_synced', $model->getAttributes())) {
+                return;
+            }
+            if ($model->isDirty('is_synced') && (int) $model->is_synced === 1) {
+                return;
+            }
+            $dirty = array_diff(array_keys($model->getDirty()), ['is_synced', 'updated_at', 'created_at']);
+            if (!empty($dirty) && !array_key_exists('is_synced', $model->getDirty())) {
+                $model->is_synced = 0;
+            }
+        });
     }
 }

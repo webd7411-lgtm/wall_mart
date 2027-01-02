@@ -54,4 +54,18 @@ class SaleReturnItem extends Model
     {
         return $this->belongsTo(Warehouse::class);
     }
+
+    protected static function booted()
+    {
+        $markParentDirty = function ($item) {
+            if (!empty($item->sale_return_id)) {
+                \Illuminate\Support\Facades\DB::table('sale_returns')
+                    ->where('id', $item->sale_return_id)
+                    ->update(['is_synced' => 0]);
+            }
+        };
+
+        static::saved($markParentDirty);
+        static::deleted($markParentDirty);
+    }
 }

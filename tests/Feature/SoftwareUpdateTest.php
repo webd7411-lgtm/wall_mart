@@ -35,6 +35,8 @@ class SoftwareUpdateTest extends TestCase
             'updater.lock_file' => $this->tmpDir.'/update.lock',
             'updater.script_path' => $this->fakeScript,
             'updater.default_feed_url' => 'https://example.com/updates/latest.json',
+            'updater.fallback_version' => '1.0.0',
+            'updater.version_files' => [$this->tmpDir.'/version.txt'],
         ]);
     }
 

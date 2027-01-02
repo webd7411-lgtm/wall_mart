@@ -63,6 +63,7 @@ Route::post('/software', [\App\Http\Controllers\Auth\AuthenticatedSessionControl
 Route::get('/home', [HomeController::class, 'index'])->middleware('auth')->name('home');
 Route::post('/admin/sync-to-cloud', [SyncController::class, 'syncToCloud'])->middleware(['auth', 'permission:sync.push'])->name('admin.sync_to_cloud');
 Route::post('/admin/pull-from-cloud', [SyncController::class, 'pullFromCloud'])->middleware(['auth', 'permission:sync.pull'])->name('admin.pull_from_cloud');
+Route::post('/admin/auto-pull-from-cloud', [SyncController::class, 'autoPull'])->middleware(['auth', 'permission:sync.pull'])->name('admin.auto_pull_from_cloud');
 
 // Route::get('/adminpage', [HomeController::class, 'adminpage'])->middleware(['auth','admin'])->name('adminpage');
 

@@ -9,8 +9,11 @@ class Sale extends Model
 {
     use \App\Traits\BelongsToBranch;
 
+    public $preserveSyncState = false;
+
     protected $fillable = [
-        'customer_id', 'user_id', 'walkin_name', 'reference', 'total_amount_Words', 'total_bill_amount',
+        'uuid', 'is_synced', 'sync_hash',
+        'customer_id', 'user_id', 'walkin_name', 'reference', 'manual_invoice', 'total_amount_Words', 'total_bill_amount',
         'total_extradiscount', 'total_net', 'cash', 'card', 'change',
         'total_items', 'discount_type', 'sale_status', 'invoice_no', 'is_booking', 'branch_id',
         'credit_days', 'due_date',
@@ -110,6 +113,22 @@ class Sale extends Model
                 $model->uuid = (string) \Illuminate\Support\Str::uuid();
             }
             if (!isset($model->is_synced)) {
+                $model->is_synced = 0;
+            }
+        });
+
+        static::updating(function ($model) {
+            if ($model->preserveSyncState) {
+                return;
+            }
+            if (!array_key_exists('is_synced', $model->getAttributes())) {
+                return;
+            }
+            if ($model->isDirty('is_synced') && (int) $model->is_synced === 1) {
+                return;
+            }
+            $dirty = array_diff(array_keys($model->getDirty()), ['is_synced', 'updated_at', 'created_at']);
+            if (!empty($dirty) && !array_key_exists('is_synced', $model->getDirty())) {
                 $model->is_synced = 0;
             }
         });

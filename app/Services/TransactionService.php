@@ -440,7 +440,7 @@ class TransactionService
                 'status' => \App\Models\VoucherMaster::STATUS_POSTED,
                 'party_type' => \App\Models\Customer::class,
                 'party_id' => $return->customer_id,
-                'remarks' => $return->remarks ?? "Sale Return #{$return->return_invoice}",
+                'remarks' => trim((string) ($return->remarks ?? '') . ' - Sale Return #' . $return->return_invoice, ' -'),
             ];
 
             // 4. Create Voucher

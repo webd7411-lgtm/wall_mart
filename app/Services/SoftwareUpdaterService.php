@@ -18,15 +18,44 @@ class SoftwareUpdaterService
 
     public function getCurrentVersion(): string
     {
+        $candidates = [];
+
         $infoPath = config('updater.install_info_path');
         if ($infoPath && is_file($infoPath)) {
             $decoded = json_decode((string) file_get_contents($infoPath), true);
             if (is_array($decoded) && !empty($decoded['version']) && is_string($decoded['version'])) {
-                return ltrim(trim($decoded['version']), 'vV');
+                $candidates[] = $decoded['version'];
+            }
+            $siblingVersion = dirname((string) $infoPath).DIRECTORY_SEPARATOR.'version.txt';
+            if (is_file($siblingVersion)) {
+                $candidates[] = (string) file_get_contents($siblingVersion);
             }
         }
 
-        return ltrim((string) config('updater.fallback_version', '1.0.0'), 'vV');
+        $versionFiles = config('updater.version_files', []);
+        if (is_string($versionFiles)) {
+            $versionFiles = [$versionFiles];
+        }
+        foreach ((array) $versionFiles as $versionFile) {
+            if (is_string($versionFile) && $versionFile !== '' && is_file($versionFile)) {
+                $candidates[] = (string) file_get_contents($versionFile);
+            }
+        }
+
+        $candidates[] = (string) config('updater.fallback_version', '1.0.6');
+
+        $best = null;
+        foreach ($candidates as $candidate) {
+            $version = ltrim(trim((string) $candidate), 'vV');
+            if ($version === '' || !preg_match('/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/', $version)) {
+                continue;
+            }
+            if ($best === null || version_compare($version, $best, '>')) {
+                $best = $version;
+            }
+        }
+
+        return $best ?? ltrim((string) config('updater.fallback_version', '1.0.6'), 'vV');
     }
 
     public function getInstallDir(): string

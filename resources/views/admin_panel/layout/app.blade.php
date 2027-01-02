@@ -2945,6 +2945,87 @@
             });
         })();
     </script>
+    @can('sync.pull')
+    <script>
+        // Automatically pull Live catalog/customer/RBAC changes on page open,
+        // network reconnect and a periodic timer. Manual Pull remains a fallback.
+        (function () {
+            var autoPullUrl = '{{ route('admin.auto_pull_from_cloud') }}';
+            var inFlight = false;
+            var initialLoadDone = false;
+            var reloadGuardKey = 'gupshup_auto_pull_reloaded_at';
+
+            function csrfToken() {
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                return meta ? meta.getAttribute('content') : '{{ csrf_token() }}';
+            }
+
+            function notifyUpdated() {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'info',
+                        title: 'Live data updated. Refresh to see latest menu.',
+                        showConfirmButton: false,
+                        timer: 4500
+                    });
+                }
+            }
+
+            function shouldReloadAfterInitialPull() {
+                try {
+                    var last = parseInt(sessionStorage.getItem(reloadGuardKey) || '0', 10);
+                    if (Date.now() - last < 30000) return false;
+                    sessionStorage.setItem(reloadGuardKey, String(Date.now()));
+                    return true;
+                } catch (e) {
+                    return true;
+                }
+            }
+
+            function runAutoPull(isInitial) {
+                if (inFlight || !navigator.onLine) return;
+                inFlight = true;
+                fetch(autoPullUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken()
+                    },
+                    cache: 'no-store',
+                    body: '{}'
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d && d.status === 'success' && d.changed) {
+                        if (isInitial && shouldReloadAfterInitialPull()) {
+                            location.reload();
+                        } else {
+                            notifyUpdated();
+                        }
+                    }
+                })
+                .catch(function () {})
+                .finally(function () {
+                    inFlight = false;
+                    initialLoadDone = true;
+                });
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                runAutoPull(true);
+            });
+            window.addEventListener('online', function () {
+                runAutoPull(false);
+            });
+            setInterval(function () {
+                if (initialLoadDone) runAutoPull(false);
+            }, 120000);
+        })();
+    </script>
+    @endcan
     @endauth
     @stack('scripts')
 </body>

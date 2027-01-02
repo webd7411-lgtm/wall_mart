@@ -19,6 +19,7 @@ class RestaurantStockService
     public const REF_DIRECT = 'SALE_DIRECT';
     public const REF_RECIPE = 'SALE_RECIPE';
     public const REF_RETURN = 'SALE_RETURN';
+    public const REF_RETURN_ROLLBACK = 'SALE_RETURN_ROLLBACK';
     public const REF_CANCEL = 'SALE_CANCEL';
 
     public function __construct(private ShopStockService $shopStock)
@@ -172,7 +173,7 @@ class RestaurantStockService
                 return;
             }
 
-            if ($this->hasMovement($branchId, self::REF_RETURN, (int) $return->id)) {
+            if ($this->hasActiveReturnMovement($branchId, (int) $return->id)) {
                 return;
             }
 
@@ -222,6 +223,86 @@ class RestaurantStockService
                         $sale->order_type ?? null,
                         true,
                         self::REF_RETURN,
+                        (int) $return->id,
+                        $note
+                    );
+                }
+            }
+        });
+    }
+
+    /**
+     * Reverse a restaurant sale return's stock restore before the return is edited,
+     * cancelled/rejected or reposted. Idempotent: only the currently active restore
+     * (newer than the last rollback movement) is reversed.
+     */
+    public function rollbackForReturn(SaleReturn $return): void
+    {
+        if (! $return->id || ! $return->sale_id) {
+            return;
+        }
+
+        $sale = Sale::withoutBranch()->find($return->sale_id);
+        if (! $sale || ! $this->isRestaurantSale($sale)) {
+            return;
+        }
+
+        $branchId = $this->branchIdForSale($sale);
+
+        DB::transaction(function () use ($return, $branchId) {
+            if (! $this->hasSaleDeduction($branchId, (int) $return->sale_id)) {
+                return;
+            }
+
+            if (! $this->hasActiveReturnMovement($branchId, (int) $return->id)) {
+                return;
+            }
+
+            $return->loadMissing('items');
+            $returnLabel = $return->return_invoice ?: ('Return #' . $return->id);
+
+            foreach ($return->items as $item) {
+                foreach ($this->stockComponentsForReturnItem($item) as $component) {
+                    $productId = (int) $component['product_id'];
+                    $qty = (float) $component['qty'];
+                    if ($productId <= 0 || $qty <= 0) {
+                        continue;
+                    }
+
+                    $product = Product::withoutBranch()->find($productId);
+                    if (! $product) {
+                        continue;
+                    }
+
+                    $itemName = Str::limit((string) (($component['name'] ?? '') ?: $product->item_name), 70, '');
+                    $note = 'Sale Return Rollback: ' . $itemName . ' x' . $this->formatQty($qty) . ' - ' . $returnLabel;
+
+                    $variantId = isset($component['variant_id']) && $component['variant_id'] ? (int) $component['variant_id'] : null;
+                    $recipeQty = (float) ($component['recipe_qty'] ?? $qty);
+
+                    $this->shopStock->deductStock(
+                        $branchId,
+                        (int) $product->id,
+                        $qty,
+                        self::REF_RETURN_ROLLBACK,
+                        (int) $return->id,
+                        Str::limit($note, 250, ''),
+                        true,
+                        null,
+                        null,
+                        null,
+                        $variantId
+                    );
+
+                    $this->applyRecipeDelta(
+                        $branchId,
+                        $product,
+                        $qty,
+                        $recipeQty,
+                        $variantId,
+                        $sale->order_type ?? null,
+                        false,
+                        self::REF_RETURN_ROLLBACK,
                         (int) $return->id,
                         $note
                     );
@@ -620,8 +701,36 @@ class RestaurantStockService
             ->exists();
     }
 
+    /**
+     * Return restore is active when its latest SALE_RETURN movement is newer
+     * than the latest SALE_RETURN_ROLLBACK movement for the same return.
+     */
+    private function hasActiveReturnMovement(int $branchId, int $returnId): bool
+    {
+        $lastRestoreId = StockMovement::query()
+            ->where('branch_id', $branchId)
+            ->where('location_type', ShopStockService::LOCATION_TYPE)
+            ->where('ref_type', self::REF_RETURN)
+            ->where('ref_id', $returnId)
+            ->max('id');
+
+        if (! $lastRestoreId) {
+            return false;
+        }
+
+        $lastRollbackId = StockMovement::query()
+            ->where('branch_id', $branchId)
+            ->where('location_type', ShopStockService::LOCATION_TYPE)
+            ->where('ref_type', self::REF_RETURN_ROLLBACK)
+            ->where('ref_id', $returnId)
+            ->max('id');
+
+        return ! $lastRollbackId || (int) $lastRestoreId > (int) $lastRollbackId;
+    }
+
     private function formatQty(float $qty): string
     {
         return rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.') ?: '0';
     }
 }
+

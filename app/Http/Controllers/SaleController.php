@@ -3069,14 +3069,16 @@ class SaleController extends Controller
         return 'INV-'.date('YmdHis');
     }
 
-    public function rollbackPostedSale(Sale $sale)
+    public function rollbackPostedSale(Sale $sale, bool $includeStock = true)
     {
-        // 1. Restore Stock
-        $this->handleStockImpact($sale, 'in');
+        // 1. Restore Stock (skipped when the incoming sync payload already carried absolute shop stock)
+        if ($includeStock) {
+            $this->handleStockImpact($sale, 'in');
 
-        // Delete warehouse stock movements for this sale
-        // (restaurant shop movements are cleared inside RestaurantStockService::rollbackForSaleEdit)
-        DB::table('stock_movements')->where('ref_type', 'sale')->where('ref_id', $sale->id)->delete();
+            // Delete warehouse stock movements for this sale
+            // (restaurant shop movements are cleared inside RestaurantStockService::rollbackForSaleEdit)
+            DB::table('stock_movements')->where('ref_type', 'sale')->where('ref_id', $sale->id)->delete();
+        }
 
         // 2. Reverse and delete Vouchers & Journal Entries
         $journalService = app(\App\Services\JournalEntryService::class);

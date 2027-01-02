@@ -36,4 +36,18 @@ class SaleItem extends Model
     {
         return $this->belongsTo(Warehouse::class);
     }
+
+    protected static function booted()
+    {
+        $markParentDirty = function ($item) {
+            if (!empty($item->sale_id)) {
+                \Illuminate\Support\Facades\DB::table('sales')
+                    ->where('id', $item->sale_id)
+                    ->update(['is_synced' => 0]);
+            }
+        };
+
+        static::saved($markParentDirty);
+        static::deleted($markParentDirty);
+    }
 }
